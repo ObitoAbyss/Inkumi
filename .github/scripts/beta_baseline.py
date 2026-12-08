@@ -37,11 +37,11 @@ import urllib.error
 import urllib.request
 from typing import Any, Callable, Sequence
 
-BETA_REPO = "PineappleTwilight/houri-beta"
+BETA_REPO = "obitoabyss-forks/inkumi-beta"
 API_ROOT = "https://api.github.com"
 
-# "Houri beta r12071 (ba05f4f468bfb278571612ad4289fd0279cbfaf5)".
-RELEASE_NAME_RE = re.compile(r"^Houri beta r(\d+) \(([0-9a-f]{40})\)$")
+# "Inkumi beta r12071 (ba05f4f468bfb278571612ad4289fd0279cbfaf5)" (and legacy "Houri beta ...").
+RELEASE_NAME_RE = re.compile(r"^(?:Inkumi|Houri) beta r(\d+) \(([0-9a-f]{40})\)$")
 
 # A baseline of "no beta yet" is reported as an empty sha with count 0.
 NO_BASELINE = (0, "")
@@ -80,7 +80,7 @@ def fetch_json(url: str, token: str = "") -> Any:
     """GET a GitHub API endpoint and decode the JSON body."""
     request = urllib.request.Request(url)  # noqa: S310 - fixed https api.github.com base
     request.add_header("Accept", "application/vnd.github+json")
-    request.add_header("User-Agent", "houri-beta-baseline")
+    request.add_header("User-Agent", "inkumi-beta-baseline")
     if token:
         request.add_header("Authorization", f"Bearer {token}")
     with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310

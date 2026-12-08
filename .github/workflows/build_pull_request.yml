@@ -63,13 +63,24 @@ jobs:
         if: github.repository == github.event.pull_request.head.repo.full_name
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
-        run: printenv GOOGLE_SERVICES_JSON | base64 -d > app/google-services.json
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printenv GOOGLE_SERVICES_JSON | base64 -d > app/google-services.json
+          else
+            echo "GOOGLE_SERVICES_JSON not set; skipping"
+          fi
 
       - name: Write client_secrets.json
         if: github.repository == github.event.pull_request.head.repo.full_name
         env:
           GOOGLE_CLIENT_SECRETS_JSON: ${{ secrets.GOOGLE_CLIENT_SECRETS_JSON }}
-        run: mkdir -p app/src/main/assets && printenv GOOGLE_CLIENT_SECRETS_JSON | base64 -d > app/src/main/assets/client_secrets.json
+        run: |
+          mkdir -p app/src/main/assets
+          if [ -n "$GOOGLE_CLIENT_SECRETS_JSON" ]; then
+            printenv GOOGLE_CLIENT_SECRETS_JSON | base64 -d > app/src/main/assets/client_secrets.json
+          else
+            echo "GOOGLE_CLIENT_SECRETS_JSON not set; skipping"
+          fi
 
       - name: Cache apt packages
         uses: actions/cache@v4
@@ -188,9 +199,20 @@ jobs:
       - name: Check code format
         run: ./gradlew spotlessCheck --build-cache
 
+      - name: Resolve Gradle flags
+        id: gradle_flags
+        run: |
+          flags="-Penable-updater"
+          if [ -s app/google-services.json ]; then
+            flags="-Pinclude-telemetry $flags"
+          else
+            echo "GOOGLE_SERVICES_JSON not set; building without -Pinclude-telemetry"
+          fi
+          echo "FLAGS=$flags" >> "$GITHUB_OUTPUT"
+
       - name: Build app
         if: github.repository == github.event.pull_request.head.repo.full_name
-        run: ./gradlew assembleMtlPreview -Pinclude-telemetry -Penable-updater --build-cache --max-workers=4
+        run: ./gradlew assembleMtlPreview ${{ steps.gradle_flags.outputs.FLAGS }} --build-cache --max-workers=4
         env:
           CCACHE_DIR: /home/runner/.ccache
           CMAKE_C_COMPILER_LAUNCHER: ccache
@@ -217,8 +239,23 @@ jobs:
           name: test-report-${{ github.sha }}
           path: app/build/reports/tests/testDebugUnitTest
 
-      - name: Sign APK
+      - name: Check signing configuration
+        id: signing
         if: github.repository == github.event.pull_request.head.repo.full_name
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          ALIAS: ${{ secrets.ALIAS }}
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+        run: |
+          if [ -n "$SIGNING_KEY" ] && [ -n "$ALIAS" ] && [ -n "$KEY_STORE_PASSWORD" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Signing secrets not set; uploading debug-signed preview APK."
+          fi
+
+      - name: Sign APK
+        if: github.repository == github.event.pull_request.head.repo.full_name && steps.signing.outputs.configured == 'true'
         uses: ./.github/actions/sign-apk
         with:
           releaseDirectory: app/build/outputs/apk/mtl/preview
@@ -229,7 +266,7 @@ jobs:
 
       - name: Signed File name
         id: signed_filename
-        if: github.repository == github.event.pull_request.head.repo.full_name
+        if: github.repository == github.event.pull_request.head.repo.full_name && steps.signing.outputs.configured == 'true'
         run: |
           echo "SIGNED_TRAIL=-signed" >> $GITHUB_OUTPUT
 
@@ -244,12 +281,12 @@ jobs:
           echo "VERSION_TAG=$version_tag" >> $GITHUB_OUTPUT
           echo "COMMIT_COUNT=$commit_count"
           echo "COMMIT_COUNT=$commit_count" >> $GITHUB_OUTPUT
-          mv app/build/outputs/apk/mtl/preview/app-mtl-arm64-v8a-preview${{ steps.signed_filename.outputs.SIGNED_TRAIL }}.apk Houri-$version_tag-r$commit_count.apk
+          mv app/build/outputs/apk/mtl/preview/app-mtl-arm64-v8a-preview${{ steps.signed_filename.outputs.SIGNED_TRAIL }}.apk Inkumi-$version_tag-r$commit_count.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: Houri-${{ steps.current_commit.outputs.VERSION_TAG }}-r${{ steps.current_commit.outputs.COMMIT_COUNT }}.apk
+          name: Inkumi-${{ steps.current_commit.outputs.VERSION_TAG }}-r${{ steps.current_commit.outputs.COMMIT_COUNT }}.apk
           path: ./*.apk
 
       - name: Upload mapping

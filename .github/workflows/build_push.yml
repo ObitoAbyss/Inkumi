@@ -43,6 +43,7 @@ jobs:
     timeout-minutes: 120
     outputs:
       commit_count: ${{ steps.current_commit.outputs.COMMIT_COUNT }}
+      signed: ${{ steps.signing.outputs.configured }}
 
     steps:
       - name: Clone repo
@@ -197,8 +198,19 @@ jobs:
       # Split flavors into sequential steps: with --parallel a single invocation can
       # overlap both flavors' R8 minify tasks (preview initWith release, shrink on),
       # doubling peak heap and OOMing the runner. Sequential steps peak at one R8.
+      - name: Resolve Gradle flags
+        id: gradle_flags
+        run: |
+          flags="-Penable-updater"
+          if [ -s app/google-services.json ]; then
+            flags="-Pinclude-telemetry $flags"
+          else
+            echo "GOOGLE_SERVICES_JSON not set; building without -Pinclude-telemetry"
+          fi
+          echo "FLAGS=$flags" >> "$GITHUB_OUTPUT"
+
       - name: Build app (mtl)
-        run: ./gradlew assembleMtlPreview -Pinclude-telemetry -Penable-updater --build-cache --max-workers=4
+        run: ./gradlew assembleMtlPreview ${{ steps.gradle_flags.outputs.FLAGS }} --build-cache --max-workers=4
         env:
           CCACHE_DIR: /home/runner/.ccache
           CMAKE_C_COMPILER_LAUNCHER: ccache
@@ -206,7 +218,7 @@ jobs:
           JAVA_TOOL_OPTIONS: -Xmx4g
 
       - name: Build app (nomtl)
-        run: ./gradlew assembleNomtlPreview -Pinclude-telemetry -Penable-updater --build-cache --max-workers=4
+        run: ./gradlew assembleNomtlPreview ${{ steps.gradle_flags.outputs.FLAGS }} --build-cache --max-workers=4
         env:
           CCACHE_DIR: /home/runner/.ccache
           CMAKE_C_COMPILER_LAUNCHER: ccache
@@ -224,7 +236,22 @@ jobs:
           name: test-report-${{ github.sha }}
           path: app/build/reports/tests/testDebugUnitTest
 
+      - name: Check signing configuration
+        id: signing
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          ALIAS: ${{ secrets.ALIAS }}
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+        run: |
+          if [ -n "$SIGNING_KEY" ] && [ -n "$ALIAS" ] && [ -n "$KEY_STORE_PASSWORD" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Signing secrets not set; skipping APK signing and beta upload."
+          fi
+
       - name: Sign APK
+        if: steps.signing.outputs.configured == 'true'
         uses: ./.github/actions/sign-apk
         with:
           releaseDirectory: app/build/outputs/apk/mtl/preview
@@ -234,6 +261,7 @@ jobs:
           keyPassword: ${{ secrets.KEY_PASSWORD }}
 
       - name: Sign nomtl APK
+        if: steps.signing.outputs.configured == 'true'
         uses: ./.github/actions/sign-apk
         with:
           releaseDirectory: app/build/outputs/apk/nomtl/preview
@@ -242,7 +270,7 @@ jobs:
           keyStorePassword: ${{ secrets.KEY_STORE_PASSWORD }}
           keyPassword: ${{ secrets.KEY_PASSWORD }}
 
-      # Beta assets use the same shape as a stable release (Houri-<abi>-<tag>.apk), with the
+      # Beta assets use the same shape as a stable release (Inkumi-<abi>-<tag>.apk), with the
       # commit-count tag the preview updater compares against. ReleaseServiceImpl finds the
       # matching APK by the "-<abi>-" segment, so every asset has to keep it.
       - name: Rename apk
@@ -251,17 +279,26 @@ jobs:
           set -e
           commit_count=$(git rev-list --count HEAD)
           echo "COMMIT_COUNT=$commit_count" >> $GITHUB_OUTPUT
-          mv app/build/outputs/apk/mtl/preview/app-mtl-arm64-v8a-preview-signed.apk Houri-arm64-v8a-r$commit_count.apk
-          mv app/build/outputs/apk/mtl/preview/app-mtl-armeabi-v7a-preview-signed.apk Houri-armeabi-v7a-r$commit_count.apk
-          mv app/build/outputs/apk/mtl/preview/app-mtl-x86-preview-signed.apk Houri-x86-r$commit_count.apk
-          mv app/build/outputs/apk/mtl/preview/app-mtl-x86_64-preview-signed.apk Houri-x86_64-r$commit_count.apk
-          mv app/build/outputs/apk/nomtl/preview/app-nomtl-arm64-v8a-preview-signed.apk Houri-nomtl-arm64-v8a-r$commit_count.apk
-          mv app/build/outputs/apk/nomtl/preview/app-nomtl-armeabi-v7a-preview-signed.apk Houri-nomtl-armeabi-v7a-r$commit_count.apk
+          if [ "${{ steps.signing.outputs.configured }}" = "true" ]; then
+            mv app/build/outputs/apk/mtl/preview/app-mtl-arm64-v8a-preview-signed.apk Inkumi-arm64-v8a-r$commit_count.apk
+            mv app/build/outputs/apk/mtl/preview/app-mtl-armeabi-v7a-preview-signed.apk Inkumi-armeabi-v7a-r$commit_count.apk
+            mv app/build/outputs/apk/mtl/preview/app-mtl-x86-preview-signed.apk Inkumi-x86-r$commit_count.apk
+            mv app/build/outputs/apk/mtl/preview/app-mtl-x86_64-preview-signed.apk Inkumi-x86_64-r$commit_count.apk
+            mv app/build/outputs/apk/nomtl/preview/app-nomtl-arm64-v8a-preview-signed.apk Inkumi-nomtl-arm64-v8a-r$commit_count.apk
+            mv app/build/outputs/apk/nomtl/preview/app-nomtl-armeabi-v7a-preview-signed.apk Inkumi-nomtl-armeabi-v7a-r$commit_count.apk
+          else
+            mv app/build/outputs/apk/mtl/preview/app-mtl-arm64-v8a-preview.apk Inkumi-arm64-v8a-r$commit_count.apk
+            mv app/build/outputs/apk/mtl/preview/app-mtl-armeabi-v7a-preview.apk Inkumi-armeabi-v7a-r$commit_count.apk
+            mv app/build/outputs/apk/mtl/preview/app-mtl-x86-preview.apk Inkumi-x86-r$commit_count.apk
+            mv app/build/outputs/apk/mtl/preview/app-mtl-x86_64-preview.apk Inkumi-x86_64-r$commit_count.apk
+            mv app/build/outputs/apk/nomtl/preview/app-nomtl-arm64-v8a-preview.apk Inkumi-nomtl-arm64-v8a-r$commit_count.apk
+            mv app/build/outputs/apk/nomtl/preview/app-nomtl-armeabi-v7a-preview.apk Inkumi-nomtl-armeabi-v7a-r$commit_count.apk
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: Houri-preview-r${{ steps.current_commit.outputs.COMMIT_COUNT }}
+          name: Inkumi-preview-r${{ steps.current_commit.outputs.COMMIT_COUNT }}
           path: ./*.apk
 
       - name: Upload mapping
@@ -293,7 +330,7 @@ jobs:
     # way, only from master: a dispatch of an older ref must not take over a newer beta tag. The
     # concurrency group above cancels any in-progress run for this ref, so a manual run still
     # cannot publish after a newer push.
-    if: (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish-beta)) && github.ref == 'refs/heads/master'
+    if: needs.build.outputs.signed == 'true' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish-beta)) && github.ref == 'refs/heads/master'
     outputs:
       # Consumed by notify-beta-discord below. `released` gates the ping so a
       # skipped publish (no BETA_RELEASE_TOKEN, or no code changes) never
@@ -363,9 +400,9 @@ jobs:
             echo "Built from \`master\` at [\`${GITHUB_SHA::9}\`](https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA})."
             echo
             echo "##### Which APK?"
-            echo "- \`Houri-arm64-v8a-*\` — standard build with the on-device AI translation (MTL) engine. Pick this if unsure; it suits most modern devices."
-            echo "- \`Houri-armeabi-v7a-*\`, \`Houri-x86_64-*\`, \`Houri-x86-*\` — same MTL build for older ARM or Intel devices."
-            echo "- \`Houri-nomtl-*\` — lightweight builds without the MTL engine: smaller download, but AI translation is unavailable."
+            echo "- \`Inkumi-arm64-v8a-*\` — standard build with the on-device AI translation (MTL) engine. Pick this if unsure; it suits most modern devices."
+            echo "- \`Inkumi-armeabi-v7a-*\`, \`Inkumi-x86_64-*\`, \`Inkumi-x86-*\` — same MTL build for older ARM or Intel devices."
+            echo "- \`Inkumi-nomtl-*\` — lightweight builds without the MTL engine: smaller download, but AI translation is unavailable."
           } >> beta_notes.md
 
           # Handed to the Discord notifier. Same file body, so the release and
@@ -402,7 +439,7 @@ jobs:
       - name: Detect code changes
         id: code
         env:
-          PREV_SHA: ${{ steps.notes.outputs.PREV_SHA }}
+          PREV_SHA: ${{ steps.baseline.outputs.PREV_SHA }}
         run: |
           set -euo pipefail
           python3 .github/scripts/beta_change_gate.py \
@@ -439,24 +476,24 @@ jobs:
         if: steps.decision.outputs.PUBLISH == 'true'
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: Houri-preview-r${{ needs.build.outputs.commit_count }}
+          name: Inkumi-preview-r${{ needs.build.outputs.commit_count }}
 
       - name: Create beta release
         id: release
         if: steps.decision.outputs.PUBLISH == 'true'
         uses: softprops/action-gh-release@718ea10b132b3b2eba29c1007bb80653f286566b # v3.0.1
         with:
-          repository: PineappleTwilight/houri-beta
+          repository: obitoabyss-forks/inkumi-beta
           tag_name: r${{ needs.build.outputs.commit_count }}
-          name: Houri beta r${{ needs.build.outputs.commit_count }} (${{ github.sha }})
+          name: Inkumi beta r${{ needs.build.outputs.commit_count }} (${{ github.sha }})
           body_path: beta_notes.md
           files: |
-            Houri-arm64-v8a-r${{ needs.build.outputs.commit_count }}.apk
-            Houri-armeabi-v7a-r${{ needs.build.outputs.commit_count }}.apk
-            Houri-x86-r${{ needs.build.outputs.commit_count }}.apk
-            Houri-x86_64-r${{ needs.build.outputs.commit_count }}.apk
-            Houri-nomtl-arm64-v8a-r${{ needs.build.outputs.commit_count }}.apk
-            Houri-nomtl-armeabi-v7a-r${{ needs.build.outputs.commit_count }}.apk
+            Inkumi-arm64-v8a-r${{ needs.build.outputs.commit_count }}.apk
+            Inkumi-armeabi-v7a-r${{ needs.build.outputs.commit_count }}.apk
+            Inkumi-x86-r${{ needs.build.outputs.commit_count }}.apk
+            Inkumi-x86_64-r${{ needs.build.outputs.commit_count }}.apk
+            Inkumi-nomtl-arm64-v8a-r${{ needs.build.outputs.commit_count }}.apk
+            Inkumi-nomtl-armeabi-v7a-r${{ needs.build.outputs.commit_count }}.apk
           draft: false
           # Must stay false: the in-app updater reads /releases/latest, and GitHub's "latest"
           # endpoint never returns a prerelease.
@@ -506,7 +543,7 @@ jobs:
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.BETA_DISCORD_WEBHOOK }}
           DISCORD_ROLE_ID: '1564078706673057902'
-          BETA_REPO: PineappleTwilight/houri-beta
+          BETA_REPO: obitoabyss-forks/inkumi-beta
           BETA_TAG: r${{ needs.build.outputs.commit_count }}
           BETA_CHANGES: ${{ needs.publish-beta.outputs.changes }}
           BETA_CHANGE_COUNT: ${{ needs.publish-beta.outputs.change_count }}

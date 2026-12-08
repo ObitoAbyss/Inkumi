@@ -27,18 +27,18 @@ import urllib.request
 from datetime import datetime, timezone
 
 USER_AGENT = (
-    "Houri-Beta-Notifier/1.0 (GitHub Actions; "
-    "+https://github.com/PineappleTwilight/hyoukan)"
+    "Inkumi-Beta-Notifier/1.0 (GitHub Actions; "
+    "+https://github.com/obitoabyss-forks/Inkumi)"
 )
 MAX_ATTEMPTS = 4
 BASE_BACKOFF = 2
 
 ALLOWED_WEBHOOK_HOSTS = ("discord.com", "discordapp.com", "canary.discord.com", "ptb.discord.com")
 
-DEFAULT_BETA_REPO = "PineappleTwilight/houri-beta"
+DEFAULT_BETA_REPO = "obitoabyss-forks/inkumi-beta"
 DEFAULT_ROLE_ID = "1564078706673057902"
 DEFAULT_AVATAR_URL = (
-    "https://raw.githubusercontent.com/PineappleTwilight/hyoukan/master/"
+    "https://raw.githubusercontent.com/obitoabyss-forks/Inkumi/master/"
     ".github/readme-images/app-icon.png"
 )
 
@@ -92,7 +92,7 @@ def _render_changes(raw: str, limit: int = DESCRIPTION_BUDGET) -> str:
 
 
 def build_payload() -> dict:
-    repo = _env("GITHUB_REPOSITORY", "PineappleTwilight/hyoukan")
+    repo = _env("GITHUB_REPOSITORY", "obitoabyss-forks/Inkumi")
     sha = _env("GITHUB_SHA")
     short_sha = sha[:9]
     beta_repo = _env("BETA_REPO", DEFAULT_BETA_REPO)
@@ -122,10 +122,10 @@ def build_payload() -> dict:
 
     download_url = f"https://github.com/{beta_repo}/releases/download/{tag}"
     mtl_links = " · ".join(
-        f"[{label}]({download_url}/Houri-{abi}-{tag}.apk)" for abi, label in ASSET_SUFFIXES
+        f"[{label}]({download_url}/Inkumi-{abi}-{tag}.apk)" for abi, label in ASSET_SUFFIXES
     )
     nomtl_links = " · ".join(
-        f"[nomtl {abi}]({download_url}/Houri-nomtl-{abi}-{tag}.apk)"
+        f"[nomtl {abi}]({download_url}/Inkumi-nomtl-{abi}-{tag}.apk)"
         for abi in ("arm64-v8a", "armeabi-v7a")
     )
     downloads_value = (
@@ -141,11 +141,11 @@ def build_payload() -> dict:
     )
 
     embed = {
-        "author": {"name": "Houri Beta", "icon_url": avatar_url},
-        "title": f"🍍 Beta {tag} is ready",
+        "author": {"name": "Inkumi Beta", "icon_url": avatar_url},
+        "title": f"Beta {tag} is ready",
         "url": release_url,
         "description": description,
-        "color": 0xF97316,  # houri orange
+        "color": 0xF97316,
         "thumbnail": {"url": avatar_url},
         "fields": [
             {"name": "📥 Downloads", "value": downloads_value, "inline": False},
@@ -159,7 +159,7 @@ def build_payload() -> dict:
     }
 
     return {
-        "username": "Houri Betas",
+        "username": "Inkumi Betas",
         "avatar_url": avatar_url,
         "content": f"<@&{role_id}> New beta **{tag}** is up for testing!",
         "allowed_mentions": {"parse": [], "roles": [role_id]},

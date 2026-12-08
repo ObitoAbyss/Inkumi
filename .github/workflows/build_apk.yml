@@ -1,0 +1,336 @@
+name: Build APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'APK build type (normal = release signed, debug = debuggable dev, preview = beta/minified)'
+        required: true
+        default: 'normal'
+        type: choice
+        options:
+          - normal
+          - debug
+          - preview
+      flavor:
+        description: 'Engine flavor (mtl = with AI translation, nomtl = lean without MTL)'
+        required: true
+        default: 'mtl'
+        type: choice
+        options:
+          - mtl
+          - nomtl
+          - both
+      abi:
+        description: 'Which ABI APKs to sign & upload'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - arm64-v8a
+      enable_updater:
+        description: 'Enable in-app GitHub updater (-Penable-updater)'
+        required: false
+        default: true
+        type: boolean
+      run_checks:
+        description: 'Run spotlessCheck & debug unit tests'
+        required: false
+        default: false
+        type: boolean
+      clear_native_cache:
+        description: 'Bust native .cxx cache'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.build_type }}-${{ inputs.flavor }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ inputs.build_type }} (${{ inputs.flavor }})
+    runs-on: 'ubuntu-24.04'
+    timeout-minutes: 120
+    steps:
+      - name: Clone repo
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 0
+          # external/llamatik nests llama.cpp as a submodule of its own, so the checkout must be recursive.
+          submodules: recursive
+
+      - name: Set up JDK
+        uses: actions/setup-java@1bcf9fb12cf4aa7d266a90ae39939e61372fe520 # v5.4.0
+        with:
+          java-version-file: .github/.java-version
+          distribution: temurin
+
+      - name: Write google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printenv GOOGLE_SERVICES_JSON | base64 -d > app/google-services.json
+          else
+            echo "GOOGLE_SERVICES_JSON not set; skipping telemetry"
+          fi
+
+      - name: Write client_secrets.json
+        env:
+          GOOGLE_CLIENT_SECRETS_JSON: ${{ secrets.GOOGLE_CLIENT_SECRETS_JSON }}
+        run: |
+          mkdir -p app/src/main/assets
+          if [ -n "$GOOGLE_CLIENT_SECRETS_JSON" ]; then
+            printenv GOOGLE_CLIENT_SECRETS_JSON | base64 -d > app/src/main/assets/client_secrets.json
+          else
+            echo "GOOGLE_CLIENT_SECRETS_JSON not set; skipping"
+          fi
+
+      - name: Cache apt packages
+        uses: actions/cache@v4
+        with:
+          path: /var/cache/apt/archives
+          key: ${{ runner.os }}-apt-${{ hashFiles('.github/workflows/build_apk.yml') }}
+          restore-keys: |
+            ${{ runner.os }}-apt-
+
+      - name: Install Vulkan headers for the MTL on-device LLM
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y glslc
+          bash llamatik-native/wsl-setup.sh --headers-only
+          glslc --version
+          test -f /opt/vulkan-headers/vulkan/vulkan.hpp
+          test -f /opt/vulkan-headers/vk_video/vulkan_video_codec_av1std.h
+
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential autoconf automake libtool pkg-config ninja-build cmake python3 python3-pip nasm gperf libltdl-dev libglib2.0-dev texinfo ccache
+          pip3 install --upgrade meson
+
+      - name: Add swap space (8GB)
+        run: |
+          if swapon --show | grep -q /swapfile; then
+            echo "Swap already active"
+          else
+            sudo fallocate -l 8G /swapfile
+            sudo chmod 600 /swapfile
+            sudo mkswap /swapfile
+            sudo swapon /swapfile
+          fi
+          free -h
+
+      - name: Install Android SDK CMake 3.22.1
+        run: |
+          SDKMGR="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -f "$SDKMGR" ]; then SDKMGR="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"; fi
+          if [ ! -f "$SDKMGR" ]; then SDKMGR=$(find "$ANDROID_HOME" -name sdkmanager -type f 2>/dev/null | head -n1); fi
+          if [ -f "$SDKMGR" ]; then
+            yes | "$SDKMGR" --install "cmake;3.22.1" || yes | sudo "$SDKMGR" --install "cmake;3.22.1" || true
+          fi
+
+      - name: Setup ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ${{ runner.os }}-ccache-${{ hashFiles('gradle/libs.versions.toml', 'external/webgpuviewer-houri/library/src/main/cpp/**') }}
+          max-size: 2G
+          verbose: 1
+
+      - name: Clear native cache if requested
+        if: inputs.clear_native_cache
+        run: |
+          rm -rf app/.cxx upscale/.cxx llamatik-native/.cxx yakuyomi-engine/.cxx
+
+      - name: Set up gradle
+        uses: gradle/actions/setup-gradle@3f131e8634966bd73d06cc69884922b02e6faf92 # v6
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+          cache-cleanup: on-success
+          addJobSummary: onFailure
+
+      - name: Resolve build configuration
+        id: meta
+        run: |
+          set -euo pipefail
+          case "${{ inputs.build_type }}" in
+            normal)
+              variant_cap="Release"
+              variant_dir="release"
+              ;;
+            debug)
+              variant_cap="Debug"
+              variant_dir="debug"
+              ;;
+            preview)
+              variant_cap="Preview"
+              variant_dir="preview"
+              ;;
+            *)
+              echo "::error::Unsupported build_type '${{ inputs.build_type }}'"
+              exit 1
+              ;;
+          esac
+
+          extra_props=""
+          if [ -s app/google-services.json ]; then
+            extra_props="$extra_props -Pinclude-telemetry"
+          fi
+          if [ "${{ inputs.enable_updater }}" = "true" ]; then
+            extra_props="$extra_props -Penable-updater"
+          fi
+
+          commit_count=$(git rev-list --count HEAD)
+          version_name=$(grep -oP 'versionName\s*=\s*["'\'']\K[^"'\''"]+' app/build.gradle.kts || echo "0.0.0")
+
+          echo "VARIANT_CAP=$variant_cap" >> "$GITHUB_OUTPUT"
+          echo "VARIANT_DIR=$variant_dir" >> "$GITHUB_OUTPUT"
+          echo "EXTRA_PROPS=$extra_props" >> "$GITHUB_OUTPUT"
+          echo "COMMIT_COUNT=$commit_count" >> "$GITHUB_OUTPUT"
+          echo "VERSION_NAME=$version_name" >> "$GITHUB_OUTPUT"
+
+      - name: Check signing configuration
+        id: signing
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          ALIAS: ${{ secrets.ALIAS }}
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+        run: |
+          if [ -n "$SIGNING_KEY" ] && [ -n "$ALIAS" ] && [ -n "$KEY_STORE_PASSWORD" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            if [ "${{ inputs.build_type }}" = "normal" ]; then
+              echo "::error::SIGNING_KEY, ALIAS, and KEY_STORE_PASSWORD repository secrets are required for 'normal' (release) APK builds."
+              exit 1
+            elif [ "${{ inputs.build_type }}" = "preview" ]; then
+              echo "::warning::Signing secrets not set; preview APKs will keep their AGP debug signature."
+            fi
+          fi
+
+      - name: Check code format
+        if: inputs.run_checks
+        run: ./gradlew spotlessCheck --build-cache
+
+      # Split flavors into sequential steps so R8 never overlaps across both flavors.
+      - name: Build app (mtl)
+        if: inputs.flavor == 'mtl' || inputs.flavor == 'both'
+        run: ./gradlew "assembleMtl${{ steps.meta.outputs.VARIANT_CAP }}" ${{ steps.meta.outputs.EXTRA_PROPS }} --build-cache --max-workers=4
+        env:
+          CCACHE_DIR: /home/runner/.ccache
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          JAVA_TOOL_OPTIONS: -Xmx4g
+
+      - name: Build app (nomtl)
+        if: inputs.flavor == 'nomtl' || inputs.flavor == 'both'
+        run: ./gradlew "assembleNomtl${{ steps.meta.outputs.VARIANT_CAP }}" ${{ steps.meta.outputs.EXTRA_PROPS }} --build-cache --max-workers=4
+        env:
+          CCACHE_DIR: /home/runner/.ccache
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          JAVA_TOOL_OPTIONS: -Xmx4g
+
+      - name: Run unit tests
+        if: inputs.run_checks
+        run: ./gradlew testDebugUnitTest --build-cache --parallel
+
+      - name: Filter to arm64-v8a only
+        if: inputs.abi == 'arm64-v8a'
+        run: |
+          set -euo pipefail
+          for dir in app/build/outputs/apk/*/"${{ steps.meta.outputs.VARIANT_DIR }}"; do
+            [ -d "$dir" ] || continue
+            find "$dir" -maxdepth 1 -type f -name '*.apk' ! -name '*-arm64-v8a-*' -delete
+          done
+
+      - name: Sign mtl APKs
+        if: (inputs.flavor == 'mtl' || inputs.flavor == 'both') && inputs.build_type != 'debug' && steps.signing.outputs.configured == 'true'
+        uses: ./.github/actions/sign-apk
+        with:
+          releaseDirectory: app/build/outputs/apk/mtl/${{ steps.meta.outputs.VARIANT_DIR }}
+          signingKeyBase64: ${{ secrets.SIGNING_KEY }}
+          alias: ${{ secrets.ALIAS }}
+          keyStorePassword: ${{ secrets.KEY_STORE_PASSWORD }}
+          keyPassword: ${{ secrets.KEY_PASSWORD }}
+
+      - name: Sign nomtl APKs
+        if: (inputs.flavor == 'nomtl' || inputs.flavor == 'both') && inputs.build_type != 'debug' && steps.signing.outputs.configured == 'true'
+        uses: ./.github/actions/sign-apk
+        with:
+          releaseDirectory: app/build/outputs/apk/nomtl/${{ steps.meta.outputs.VARIANT_DIR }}
+          signingKeyBase64: ${{ secrets.SIGNING_KEY }}
+          alias: ${{ secrets.ALIAS }}
+          keyStorePassword: ${{ secrets.KEY_STORE_PASSWORD }}
+          keyPassword: ${{ secrets.KEY_PASSWORD }}
+
+      - name: Package & rename APKs
+        run: |
+          set -euo pipefail
+          rm -rf dist-apks
+          mkdir -p dist-apks
+
+          variant_dir="${{ steps.meta.outputs.VARIANT_DIR }}"
+          version_name="${{ steps.meta.outputs.VERSION_NAME }}"
+          commit_count="${{ steps.meta.outputs.COMMIT_COUNT }}"
+          build_type="${{ inputs.build_type }}"
+          signed="${{ steps.signing.outputs.configured }}"
+
+          for flavor_dir in app/build/outputs/apk/*/"$variant_dir"; do
+            [ -d "$flavor_dir" ] || continue
+            flavor=$(basename "$(dirname "$flavor_dir")")
+
+            shopt -s nullglob
+            if [ "$build_type" != "debug" ] && [ "$signed" = "true" ]; then
+              files=("$flavor_dir"/*-signed.apk)
+            else
+              files=("$flavor_dir"/*.apk)
+            fi
+            shopt -u nullglob
+
+            for apk in "${files[@]}"; do
+              base=$(basename "$apk")
+              case "$base" in
+                *-unsigned.apk) [ "$signed" = "true" ] && continue ;;
+              esac
+
+              abi="universal"
+              for candidate in arm64-v8a armeabi-v7a x86_64 x86; do
+                if [[ "$base" == *"-${candidate}-"* ]]; then
+                  abi="$candidate"
+                  break
+                fi
+              done
+
+              if [ "$flavor" = "nomtl" ]; then
+                dest="dist-apks/Inkumi-nomtl-${abi}-v${version_name}-r${commit_count}-${build_type}.apk"
+              else
+                dest="dist-apks/Inkumi-${abi}-v${version_name}-r${commit_count}-${build_type}.apk"
+              fi
+              cp "$apk" "$dest"
+            done
+          done
+
+          ls -lh dist-apks
+          test -n "$(ls -A dist-apks)"
+
+      - name: Upload APK(s)
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: Inkumi-${{ inputs.build_type }}-${{ inputs.flavor }}-r${{ steps.meta.outputs.COMMIT_COUNT }}
+          path: dist-apks/*.apk
+          retention-days: 14
+
+      - name: Upload mapping
+        if: inputs.build_type != 'debug'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: mapping-${{ inputs.build_type }}-${{ github.sha }}
+          path: app/build/outputs/mapping/*/${{ steps.meta.outputs.VARIANT_DIR }}
+          if-no-files-found: ignore

@@ -265,8 +265,19 @@ jobs:
       # Split flavors into sequential steps: with --parallel a single invocation can
       # overlap both flavors' R8 minify tasks (release has shrink on), doubling peak
       # heap and OOMing the runner. Sequential steps peak at one R8.
+      - name: Resolve Gradle flags
+        id: gradle_flags
+        run: |
+          flags="-Penable-updater"
+          if [ -s app/google-services.json ]; then
+            flags="-Pinclude-telemetry $flags"
+          else
+            echo "GOOGLE_SERVICES_JSON not set; building without -Pinclude-telemetry"
+          fi
+          echo "FLAGS=$flags" >> "$GITHUB_OUTPUT"
+
       - name: Build app (mtl)
-        run: ./gradlew assembleMtlRelease -Pinclude-telemetry -Penable-updater --build-cache --max-workers=4
+        run: ./gradlew assembleMtlRelease ${{ steps.gradle_flags.outputs.FLAGS }} --build-cache --max-workers=4
         env:
           CCACHE_DIR: /home/runner/.ccache
           CMAKE_C_COMPILER_LAUNCHER: ccache
@@ -274,7 +285,7 @@ jobs:
           JAVA_TOOL_OPTIONS: -Xmx4g
 
       - name: Build app (nomtl)
-        run: ./gradlew assembleNomtlRelease -Pinclude-telemetry -Penable-updater --build-cache --max-workers=4
+        run: ./gradlew assembleNomtlRelease ${{ steps.gradle_flags.outputs.FLAGS }} --build-cache --max-workers=4
         env:
           CCACHE_DIR: /home/runner/.ccache
           CMAKE_C_COMPILER_LAUNCHER: ccache
@@ -338,18 +349,18 @@ jobs:
         run: |
           set -e
 
-          mv app/build/outputs/apk/mtl/release/app-mtl-arm64-v8a-release-unsigned-signed.apk Houri-arm64-v8a-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
-          mv app/build/outputs/apk/mtl/release/app-mtl-armeabi-v7a-release-unsigned-signed.apk Houri-armeabi-v7a-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
-          mv app/build/outputs/apk/mtl/release/app-mtl-x86-release-unsigned-signed.apk Houri-x86-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
-          mv app/build/outputs/apk/mtl/release/app-mtl-x86_64-release-unsigned-signed.apk Houri-x86_64-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
-          mv app/build/outputs/apk/nomtl/release/app-nomtl-arm64-v8a-release-unsigned-signed.apk Houri-nomtl-arm64-v8a-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
-          mv app/build/outputs/apk/nomtl/release/app-nomtl-armeabi-v7a-release-unsigned-signed.apk Houri-nomtl-armeabi-v7a-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
+          mv app/build/outputs/apk/mtl/release/app-mtl-arm64-v8a-release-unsigned-signed.apk Inkumi-arm64-v8a-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
+          mv app/build/outputs/apk/mtl/release/app-mtl-armeabi-v7a-release-unsigned-signed.apk Inkumi-armeabi-v7a-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
+          mv app/build/outputs/apk/mtl/release/app-mtl-x86-release-unsigned-signed.apk Inkumi-x86-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
+          mv app/build/outputs/apk/mtl/release/app-mtl-x86_64-release-unsigned-signed.apk Inkumi-x86_64-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
+          mv app/build/outputs/apk/nomtl/release/app-nomtl-arm64-v8a-release-unsigned-signed.apk Inkumi-nomtl-arm64-v8a-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
+          mv app/build/outputs/apk/nomtl/release/app-nomtl-armeabi-v7a-release-unsigned-signed.apk Inkumi-nomtl-armeabi-v7a-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
 
       - name: Create release
         uses: softprops/action-gh-release@718ea10b132b3b2eba29c1007bb80653f286566b # v3.0.1
         with:
           tag_name: ${{ needs.prepare-build.outputs.VERSION_TAG }}
-          name: Houri ${{ needs.prepare-build.outputs.VERSION_TAG }}
+          name: Inkumi ${{ needs.prepare-build.outputs.VERSION_TAG }}
           body: |
             [![GitHub downloads](https://img.shields.io/github/downloads/${{ github.repository }}/${{ needs.prepare-build.outputs.VERSION_TAG }}/total?label=Downloaded&labelColor=27303D&color=0D1117&logo=github&logoColor=FFFFFF&style=flat)](https://github.com/${{ github.repository }}/releases/${{ needs.prepare-build.outputs.VERSION_TAG }})
             #### What's Changed
@@ -368,14 +379,14 @@ jobs:
             <!-->
             > [!TIP]
             >
-            > ### If you are unsure which version to download then go with `Houri-arm64-v8a-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk`
+            > ### If you are unsure which version to download then go with `Inkumi-arm64-v8a-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk`
           files: |
-            Houri-arm64-v8a-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
-            Houri-armeabi-v7a-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
-            Houri-x86-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
-            Houri-x86_64-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
-            Houri-nomtl-arm64-v8a-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
-            Houri-nomtl-armeabi-v7a-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
+            Inkumi-arm64-v8a-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
+            Inkumi-armeabi-v7a-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
+            Inkumi-x86-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
+            Inkumi-x86_64-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
+            Inkumi-nomtl-arm64-v8a-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
+            Inkumi-nomtl-armeabi-v7a-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
           draft: false
           prerelease: false
           token: ${{ secrets.GITHUB_TOKEN }}
