@@ -9,7 +9,10 @@ files moved. See .github/scripts/release_notes.py.
 -->
 
 ### New
+- Added multi-account support for **AniList** (Settings → Tracking → AniList): sign into multiple AniList accounts, set a primary account, and bind/sync a series to multiple AniList accounts at once
 
 ### Improve
+- Rebranded user-facing app identity, package ID (`app.inkumi`), deep-link schemes (`inkumi://`), updater repository, user agents, crash/export filenames, and achievement titles to **Inkumi**
+- Parameterized OAuth tracker client IDs, secrets, and redirect URIs via Gradle properties (`BuildConfig`) for fork branding
 
 ### Fix

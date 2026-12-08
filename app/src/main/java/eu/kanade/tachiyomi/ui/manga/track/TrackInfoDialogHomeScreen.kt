@@ -269,6 +269,8 @@ class TrackInfoDialogHomeViewModel(
         viewModelScope.launch {
             mutableState.update { it.copy(isLoading = true) }
             try {
+                // INKUMI --> Adopt legacy single-account AniList rows before mapping UI items.
+                trackerManager.aniList.adoptLegacyTracksIfNeeded()
                 refreshTrackers()
             } finally {
                 mutableState.update { it.copy(isLoading = false) }
@@ -320,7 +322,7 @@ class TrackInfoDialogHomeViewModel(
                     mutableState.update { it.copy(isLoading = true) }
 
                     // Try to register tracking by id
-                    val success = registerTrackingById(item.tracker.id, result)
+                    val success = registerTrackingById(item.tracker.id, result, item.accountId)
 
                     mutableState.update { it.copy(isLoading = false) }
 
@@ -338,6 +340,7 @@ class TrackInfoDialogHomeViewModel(
                     initialQuery = item.track?.title ?: mangaTitle,
                     currentUrl = item.track?.remoteUrl,
                     serviceId = item.tracker.id,
+                    accountId = item.accountId,
                 ),
             )
         }
@@ -373,7 +376,7 @@ class TrackInfoDialogHomeViewModel(
         }
     }
 
-    suspend fun registerTrackingById(trackerId: Long, remoteId: String): Boolean {
+    suspend fun registerTrackingById(trackerId: Long, remoteId: String, accountId: String = ""): Boolean {
         // KMK --> drop placeholder IDs before touching the network
         val id = remoteId.trim()
         if (id.isBlank() || id == "0" || id.equals("null", ignoreCase = true) ||
@@ -385,6 +388,9 @@ class TrackInfoDialogHomeViewModel(
         trackerManager.get(trackerId)?.let { tracker ->
             try {
                 tracker.searchById(id)?.let { track ->
+                    if (accountId.isNotBlank()) {
+                        track.account_id = accountId
+                    }
                     tracker.register(track, mangaId)
                     return true
                 }
@@ -431,7 +437,9 @@ class TrackInfoDialogHomeViewModel(
     // KMK -->
     fun stepChapter(delta: Int) {
         viewModelScope.launchNonCancellable {
-            val tracks = getTracks.await(mangaId)
+            val tracks = getTracks.await(mangaId).filter {
+                trackerManager.get(it.trackerId)?.isAccountLoggedIn(it.accountId) == true
+            }
             if (tracks.isEmpty()) return@launchNonCancellable
             val target = maxOf(0, TrackerProgressSync.maxProgress(tracks).toInt() + delta)
             val failed = tracks.mapNotNull { track ->
@@ -465,8 +473,26 @@ class TrackInfoDialogHomeViewModel(
         val loggedInTrackers = trackerManager.loggedInTrackers()
         val source = sourceManager.getOrStub(sourceId)
         return loggedInTrackers
-            // Map to TrackItem
-            .map { service -> TrackItem(find { it.trackerId == service.id }, service) }
+            // Map to TrackItem (INKUMI: expand multi-account AniList into one item per account)
+            .flatMap { service ->
+                if (service is eu.kanade.tachiyomi.data.track.anilist.Anilist) {
+                    val accounts = service.getAccounts()
+                    if (accounts.isNotEmpty()) {
+                        accounts.map { account ->
+                            TrackItem(
+                                track = find { it.trackerId == service.id && it.accountId == account.id },
+                                tracker = service,
+                                accountId = account.id,
+                                accountLabel = account.displayName,
+                            )
+                        }
+                    } else {
+                        listOf(TrackItem(find { it.trackerId == service.id }, service))
+                    }
+                } else {
+                    listOf(TrackItem(find { it.trackerId == service.id }, service))
+                }
+            }
             // Show only if the service supports this manga's source
             // KMK -->
             .let { trackers ->

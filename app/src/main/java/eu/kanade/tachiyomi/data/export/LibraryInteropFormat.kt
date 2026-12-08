@@ -38,8 +38,8 @@ object LibraryInteropFormat {
 
     /** Which foreign app an export is meant for. Kototoro reads the Usagi dialect too. */
     enum class Target(val appId: String, val fileName: String) {
-        KOTOTORO(KOTOTORO_APP_ID, "hyoukan_kototoro.bk.zip"),
-        USAGI(USAGI_APP_ID, "hyoukan_usagi.bk.zip"),
+        KOTOTORO(KOTOTORO_APP_ID, "inkumi_kototoro.bk.zip"),
+        USAGI(USAGI_APP_ID, "inkumi_usagi.bk.zip"),
     }
 
     /** One book as the format carries it. */

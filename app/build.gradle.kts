@@ -35,7 +35,7 @@ android {
     namespace = "eu.kanade.tachiyomi"
 
     defaultConfig {
-        applicationId = "app.houri"
+        applicationId = "app.inkumi"
 
         // These need to be updated for every new release that should be automatically pushed
         versionCode = 222
@@ -47,11 +47,26 @@ android {
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")
         buildConfigField("boolean", "IS_NOMTL", "false")
+        // INKUMI --> Overridable OAuth tracker registrations (via gradle.properties or -P flags).
+        buildConfigField("String", "ANILIST_CLIENT_ID", "\"${Config.anilistClientId}\"")
         // KMK --> Overridable with -PmalClientId=..., so a fork can authenticate with its own
         // MyAnimeList application instead of the bundled one (issue #72).
         buildConfigField("String", "MAL_CLIENT_ID", "\"${Config.malClientId}\"")
+        buildConfigField("String", "BANGUMI_CLIENT_ID", "\"${Config.bangumiClientId}\"")
+        buildConfigField("String", "BANGUMI_CLIENT_SECRET", "\"${Config.bangumiClientSecret}\"")
+        buildConfigField("String", "BANGUMI_REDIRECT_URI", "\"${Config.bangumiRedirectUri}\"")
+        buildConfigField("String", "SHIKIMORI_CLIENT_ID", "\"${Config.shikimoriClientId}\"")
+        buildConfigField("String", "SHIKIMORI_CLIENT_SECRET", "\"${Config.shikimoriClientSecret}\"")
+        buildConfigField("String", "SHIKIMORI_REDIRECT_URI", "\"${Config.shikimoriRedirectUri}\"")
+        buildConfigField("String", "MANGABAKA_CLIENT_ID", "\"${Config.mangaBakaClientId}\"")
+        buildConfigField("String", "MANGABAKA_REDIRECT_URI", "\"${Config.mangaBakaRedirectUri}\"")
+        buildConfigField("String", "HIKKA_CLIENT_REFERENCE", "\"${Config.hikkaClientReference}\"")
+        buildConfigField("String", "HIKKA_CLIENT_SECRET", "\"${Config.hikkaClientSecret}\"")
+        buildConfigField("String", "COMICK_CLIENT_ID", "\"${Config.comickClientId}\"")
+        buildConfigField("String", "COMICK_REDIRECT_URI", "\"${Config.comickRedirectUri}\"")
         buildConfigField("String", "GOOGLE_DRIVE_REDIRECT", "\"${Config.googleDriveRedirect}\"")
         // KMK <--
+        // INKUMI <--
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

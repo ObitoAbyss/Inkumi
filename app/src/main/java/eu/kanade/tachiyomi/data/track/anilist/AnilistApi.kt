@@ -356,11 +356,21 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
     }
 
     suspend fun getCurrentUser(): Pair<Int, String> {
+        val viewer = getCurrentUserViewer()
+        return Pair(viewer.id, viewer.mediaListOptions.scoreFormat)
+    }
+
+    // INKUMI --> Fetches user ID, display name, avatar, and score format for multi-account UI.
+    suspend fun getCurrentUserViewer(): eu.kanade.tachiyomi.data.track.anilist.dto.ALUserViewerData {
         return withIOContext {
             val query = """
             |query User {
                 |Viewer {
                     |id
+                    |name
+                    |avatar {
+                        |large
+                    |}
                     |mediaListOptions {
                         |scoreFormat
                     |}
@@ -382,13 +392,11 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
                     .awaitALSuccess()
                     // KMK <--
                     .parseAs<ALCurrentUserResult>()
-                    .let {
-                        val viewer = it.data.viewer
-                        Pair(viewer.id, viewer.mediaListOptions.scoreFormat)
-                    }
+                    .data.viewer
             }
         }
     }
+    // INKUMI <--
 
     suspend fun getMangaMetadata(track: DomainTrack): TrackMangaMetadata {
         return withIOContext {
@@ -599,7 +607,7 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
     }
 
     companion object {
-        private const val CLIENT_ID = "52212"
+        private val CLIENT_ID: String get() = eu.kanade.tachiyomi.BuildConfig.ANILIST_CLIENT_ID
         private const val API_URL = "https://graphql.anilist.co/"
         private const val BASE_URL = "https://anilist.co/api/v2/"
         private const val BASE_MANGA_URL = "https://anilist.co/manga/"

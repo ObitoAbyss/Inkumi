@@ -154,9 +154,9 @@ class TrackChapterSelectorViewModel(
                 try {
                     val allTracks = getTracks.await(mangaId)
                     for (other in allTracks) {
-                        if (other.trackerId == serviceId) continue
+                        if (other.trackerId == serviceId && other.accountId == track.accountId) continue
                         val otherTracker = trackerManager.get(other.trackerId) ?: continue
-                        if (!otherTracker.isLoggedIn) continue
+                        if (!otherTracker.isAccountLoggedIn(other.accountId)) continue
                         if (other.lastChapterRead != newChapter.toDouble()) {
                             otherTracker.setRemoteLastChapterRead(other.toDbTrack(), newChapter)
                         }
@@ -218,7 +218,7 @@ class TrackScoreSelectorViewModel(
     }
 
     fun getSelections(): ImmutableList<String> {
-        return tracker.getScoreList()
+        return tracker.getScoreList(track)
     }
 
     fun setSelection(selection: String) {
@@ -234,15 +234,16 @@ class TrackScoreSelectorViewModel(
             if (mangaId != 0L) {
                 try {
                     val primaryScore = tracker.indexToScore(
-                        tracker.getScoreList().indexOf(state.value.selection).takeIf { it >= 0 } ?: 0,
+                        tracker.getScoreList(track).indexOf(state.value.selection).takeIf { it >= 0 } ?: 0,
+                        track,
                     )
                     val primary10 = tracker.get10PointScore(track.copy(score = primaryScore))
                     val allTracks = getTracks.await(mangaId)
                     for (other in allTracks) {
-                        if (other.trackerId == serviceId) continue
+                        if (other.trackerId == serviceId && other.accountId == track.accountId) continue
                         val otherTracker = trackerManager.get(other.trackerId) ?: continue
-                        if (!otherTracker.isLoggedIn) continue
-                        if (otherTracker.getScoreList().isEmpty()) continue
+                        if (!otherTracker.isAccountLoggedIn(other.accountId)) continue
+                        if (otherTracker.getScoreList(other).isEmpty()) continue
                         try {
                             val targetSelection = closestScoreString(otherTracker, other, primary10) ?: continue
                             if (otherTracker.displayScore(other) == targetSelection) continue
@@ -262,13 +263,13 @@ class TrackScoreSelectorViewModel(
         other: Track,
         primary10: Double,
     ): String? {
-        val options = target.getScoreList()
+        val options = target.getScoreList(other)
         if (options.isEmpty()) return null
         var best: String? = null
         var bestDelta = Double.MAX_VALUE
         for (i in options.indices) {
             val candidateScore = try {
-                target.indexToScore(i)
+                target.indexToScore(i, other)
             } catch (_: Exception) {
                 continue
             }

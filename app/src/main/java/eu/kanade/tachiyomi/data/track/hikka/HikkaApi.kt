@@ -215,10 +215,8 @@ class HikkaApi(
         const val BASE_API_URL = "https://api.hikka.io"
         const val BASE_URL = "https://hikka.io"
         private const val SCOPE = "readlist,read:user-details"
-        private const val CLIENT_REFERENCE = "598ef1f5-b9d2-4e66-8b65-06949d5e14fc"
-        private const val CLIENT_SECRET = "OKwzrNOZxq40psFgfcCUYddnvaeZWDnd34rt7fdcB5GmHoBBQuNTWX" +
-            "61sZs8KECEWVXtMUDtq8QC4t9WX4DwWWYLXEVlgnlUXGT1fWCb-18c" +
-            "Zd2m8Co-8HN6JQcjoP-B"
+        private val CLIENT_REFERENCE: String get() = eu.kanade.tachiyomi.BuildConfig.HIKKA_CLIENT_REFERENCE
+        private val CLIENT_SECRET: String get() = eu.kanade.tachiyomi.BuildConfig.HIKKA_CLIENT_SECRET
 
         fun authUrl(): Uri = "$BASE_URL/oauth".toUri().buildUpon()
             .appendQueryParameter("reference", CLIENT_REFERENCE)

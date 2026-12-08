@@ -347,6 +347,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
 
+                <data android:scheme="inkumi" />
                 <data android:scheme="houri" />
                 <data android:scheme="mihon" />
                 <!-- KMK: the MyAnimeList client id this app ships was registered for Komikku, whose
@@ -372,6 +373,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
 
+                <data android:scheme="app.inkumi" android:pathPrefix="/comick-auth" />
                 <data android:scheme="app.houri" android:pathPrefix="/comick-auth" />
             </intent-filter>
         </activity>

@@ -60,9 +60,9 @@ class ComicKApi(
                 .header(
                     "User-Agent",
                     buildString {
-                        append("Houri/v${BuildConfig.VERSION_NAME} ")
+                        append("Inkumi/v${BuildConfig.VERSION_NAME} ")
                         append("(${BuildConfig.APPLICATION_ID} ${BuildConfig.COMMIT_SHA}) ")
-                        append("(Android) (https://github.com/PineappleTwilight/komikku-pineapple)")
+                        append("(Android) (https://github.com/obitoabyss-forks/Inkumi)")
                     },
                 )
                 .header("Accept", jsonMime.toString())
@@ -289,11 +289,11 @@ class ComicKApi(
          * If the Comick app is ever re-registered, update this together with
          * [REDIRECT_URI] and the `app.houri` intent-filter in AndroidManifest.xml.
          */
-        private const val CLIENT_ID = "TNHNwmJiTpJcEmDvvBhkqjtSXMEtEFjU"
+        private val CLIENT_ID: String get() = eu.kanade.tachiyomi.BuildConfig.COMICK_CLIENT_ID
 
         // Comick requires a native reverse-domain scheme (plain `houri://` is rejected)
         // in RFC 8252 form: scheme + path, no authority component.
-        private const val REDIRECT_URI = "app.houri:/comick-auth"
+        private val REDIRECT_URI: String get() = eu.kanade.tachiyomi.BuildConfig.COMICK_REDIRECT_URI
 
         private const val LIBRARY_WRITE_SCOPE = "library:write"
         private const val SCOPES = "library:read $LIBRARY_WRITE_SCOPE offline_access"

@@ -80,6 +80,78 @@ def check_page_bookmarks() -> None:
     print("ok: migration 72 stable key, uniqueness, validation, explicit delete, cascade, integrity")
 
 
+def check_manga_track_multi_account() -> None:
+    db = sqlite3.connect(":memory:")
+    db.execute("PRAGMA foreign_keys = ON")
+    db.executescript(
+        """
+        CREATE TABLE manga(id INTEGER NOT NULL PRIMARY KEY);
+        CREATE TABLE manga_track(
+            id INTEGER NOT NULL PRIMARY KEY,
+            manga_id INTEGER NOT NULL,
+            tracker_id INTEGER NOT NULL,
+            remote_id INTEGER NOT NULL,
+            remote_url TEXT NOT NULL,
+            library_id INTEGER,
+            title TEXT NOT NULL,
+            last_chapter_read REAL NOT NULL,
+            total_chapters INTEGER NOT NULL,
+            status INTEGER NOT NULL,
+            score REAL NOT NULL,
+            start_date INTEGER NOT NULL,
+            finish_date INTEGER NOT NULL,
+            private INTEGER NOT NULL DEFAULT 0,
+            reread_count INTEGER NOT NULL DEFAULT 0,
+            UNIQUE (manga_id, tracker_id),
+            FOREIGN KEY(manga_id) REFERENCES manga (id) ON DELETE CASCADE
+        );
+        INSERT INTO manga(id) VALUES (1);
+        INSERT INTO manga_track(
+            id, manga_id, tracker_id, remote_id, remote_url, library_id, title,
+            last_chapter_read, total_chapters, status, score, start_date, finish_date, private, reread_count
+        ) VALUES (10, 1, 2, 30013, 'https://anilist.co/manga/30013', 999, 'One Piece', 12.0, 100, 1, 80.0, 0, 0, 0, 0);
+        """
+    )
+    db.executescript(migration("73.sqm").replace(" AS Boolean", ""))
+
+    row = db.execute("SELECT account_id, remote_id FROM manga_track WHERE id = 10").fetchone()
+    assert row == ("", 30013), f"legacy row should keep data and default account_id='': {row}"
+
+    # Adopting legacy row onto first logged-in account
+    db.execute("UPDATE OR IGNORE manga_track SET account_id = '1001' WHERE tracker_id = 2 AND account_id = ''")
+    # Inserting a second AniList account for the same manga must succeed
+    db.execute(
+        """
+        INSERT INTO manga_track(
+            manga_id, tracker_id, account_id, remote_id, remote_url, library_id, title,
+            last_chapter_read, total_chapters, status, score, start_date, finish_date, private, reread_count
+        ) VALUES (1, 2, '1002', 30013, 'https://anilist.co/manga/30013', 888, 'One Piece', 5.0, 100, 1, 90.0, 0, 0, 0, 0)
+        """
+    )
+    assert db.execute("SELECT count(*) FROM manga_track WHERE manga_id = 1 AND tracker_id = 2").fetchone()[0] == 2
+
+    # Same (manga_id, tracker_id, account_id) must still reject duplicates
+    try:
+        db.execute(
+            """
+            INSERT INTO manga_track(
+                manga_id, tracker_id, account_id, remote_id, remote_url, library_id, title,
+                last_chapter_read, total_chapters, status, score, start_date, finish_date, private, reread_count
+            ) VALUES (1, 2, '1002', 30013, 'https://anilist.co/manga/30013', 888, 'One Piece', 6.0, 100, 1, 90.0, 0, 0, 0, 0)
+            """
+        )
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise AssertionError("duplicate (manga_id, tracker_id, account_id) must be rejected")
+
+    assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+    assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+    db.close()
+    print("ok: migration 73 multi-account uniqueness, legacy adoption, integrity")
+
+
 if __name__ == "__main__":
     check_category_exclusion()
     check_page_bookmarks()
+    check_manga_track_multi_account()

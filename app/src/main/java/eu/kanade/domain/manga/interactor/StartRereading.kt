@@ -87,7 +87,7 @@ class StartRereading(
             val service = trackerManager.get(track.trackerId)
             if (
                 service == null ||
-                !service.isLoggedIn ||
+                !service.isAccountLoggedIn(track.accountId) ||
                 service.getRereadingStatus() == -1L
             ) {
                 return@forEach

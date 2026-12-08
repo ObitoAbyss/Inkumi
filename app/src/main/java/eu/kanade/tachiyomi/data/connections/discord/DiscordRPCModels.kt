@@ -19,9 +19,8 @@ const val RICH_PRESENCE_TAG = "discord_rpc"
 internal const val RICH_PRESENCE_APPLICATION_ID = "1558950409090113596"
 
 val DOWNLOAD_BUTTON_LABEL_RES = R.string.discord_download_button
-// Houri's own releases. This was Komikku's download page, so a presence button reading
-// "Read on Houri" sent users to Komikku's APK.
-const val DOWNLOAD_BUTTON_URL = "https://github.com/PineappleTwilight/komikku-pineapple/releases/latest"
+// Inkumi's own releases.
+const val DOWNLOAD_BUTTON_URL = "https://github.com/obitoabyss-forks/Inkumi/releases/latest"
 const val DISCORD_BUTTON_LABEL = "Discord"
 const val DISCORD_BUTTON_URL = "https://discord.gg/JcQZYvCbYH"
 

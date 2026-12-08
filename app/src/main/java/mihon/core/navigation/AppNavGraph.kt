@@ -474,6 +474,12 @@ fun EntryProviderScope<NavKey>.appEntries() {
     }
     // KMK <--
 
+    // INKUMI --> AniList multi-account management
+    entry<eu.kanade.presentation.more.settings.screen.AniListAccountsRoute> {
+        eu.kanade.presentation.more.settings.screen.AniListAccountsScreen()
+    }
+    // INKUMI <--
+
     // KMK --> MTL provider sub-screens
     entry<eu.kanade.presentation.more.settings.screen.SettingsMangaTranslatorAuthRoute> {
         eu.kanade.presentation.more.settings.screen.SettingsMangaTranslatorAuthScreen()

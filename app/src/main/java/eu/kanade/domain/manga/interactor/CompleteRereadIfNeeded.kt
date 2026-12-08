@@ -75,7 +75,7 @@ class CompleteRereadIfNeeded(
 
         getTracks.await(mangaId).forEach { track ->
             val service = trackerManager.get(track.trackerId)
-            if (service == null || !service.isLoggedIn) return@forEach
+            if (service == null || !service.isAccountLoggedIn(track.accountId)) return@forEach
 
             try {
                 if (service.supportsRereadCount) {

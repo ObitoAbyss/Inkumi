@@ -133,10 +133,16 @@ class MigrateImportEntryUseCase(
 
     private fun ImportTrackingLink.toTrack(entry: ImportEntry, target: Manga): Track {
         val tracker = trackerManager.trackers.firstOrNull { it.id == trackerId }
+        val accountId = if (tracker is eu.kanade.tachiyomi.data.track.anilist.Anilist) {
+            tracker.defaultAccountId()
+        } else {
+            ""
+        }
         return Track(
             id = 0L,
             mangaId = target.id,
             trackerId = trackerId,
+            accountId = accountId,
             remoteId = remoteId,
             libraryId = null,
             title = entry.title,

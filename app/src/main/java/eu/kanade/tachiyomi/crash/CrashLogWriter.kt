@@ -22,7 +22,7 @@ object CrashLogWriter {
 
     private const val MAX_FILES = 5
     private const val MAX_BYTES_PER_FILE = 2L * 1024 * 1024
-    private const val FILE_PREFIX = "houri_crash_"
+    private const val FILE_PREFIX = "inkumi_crash_"
     private const val FILE_SUFFIX = ".log"
 
     private fun clearableFiles(context: Context): List<File> = context.logFileDir().listFiles { f ->

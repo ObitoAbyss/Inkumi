@@ -70,7 +70,7 @@ class TrackChapter(
                 val isRereadingTrack = track.status == service?.getRereadingStatus()
                 if (
                     service == null ||
-                    !service.isLoggedIn ||
+                    !service.isAccountLoggedIn(track.accountId) ||
                     (chapterNumber <= track.lastChapterRead && !isRereadingTrack)
                 ) {
                     return@mapNotNull null

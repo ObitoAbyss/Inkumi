@@ -197,14 +197,14 @@ class BangumiApi(
     }
 
     companion object {
-        private const val CLIENT_ID = "bgm31586666817a5d03b"
-        private const val CLIENT_SECRET = "3dad27cf8edcac6f55361d7971d219e1"
+        private val CLIENT_ID: String get() = eu.kanade.tachiyomi.BuildConfig.BANGUMI_CLIENT_ID
+        private val CLIENT_SECRET: String get() = eu.kanade.tachiyomi.BuildConfig.BANGUMI_CLIENT_SECRET
 
         private const val API_URL = "https://api.bgm.tv"
         private const val OAUTH_URL = "https://bgm.tv/oauth/access_token"
         private const val LOGIN_URL = "https://bgm.tv/oauth/authorize"
 
-        private const val REDIRECT_URL = "houri://bangumi-auth"
+        private val REDIRECT_URL: String get() = eu.kanade.tachiyomi.BuildConfig.BANGUMI_REDIRECT_URI
 
         private const val APP_JSON = "application/json"
 

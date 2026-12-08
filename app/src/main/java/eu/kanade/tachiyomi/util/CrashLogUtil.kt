@@ -42,7 +42,7 @@ class CrashLogUtil(
             val timestamp = System.currentTimeMillis()
             // Build the full dump off the main thread (disk I/O + logcat exec).
             val file = withIOContext {
-                val out = context.createFileInCacheDir("houri_dump_$timestamp.log")
+                val out = context.createFileInCacheDir("inkumi_dump_$timestamp.log")
                 val report = eu.kanade.tachiyomi.crash.CrashReport.from(
                     throwable = exception ?: Throwable("Manual dump"),
                     thread = Thread.currentThread(),
@@ -54,7 +54,7 @@ class CrashLogUtil(
 
                 out.writeText(
                     buildString {
-                        appendLine("=== HOURI LOG DUMP ===")
+                        appendLine("=== INKUMI LOG DUMP ===")
                         appendLine("Timestamp: ${java.time.Instant.ofEpochMilli(timestamp)}")
                         appendLine("Process: ${android.os.Process.myPid()}")
                         appendLine()

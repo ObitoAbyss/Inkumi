@@ -142,7 +142,10 @@ class StatsViewModel(
         val loggedInTrackerIds = loggedInTrackers.map { it.id }.toHashSet()
         return libraryManga.associate { manga ->
             val tracks = getTracks.await(manga.id)
-                .fastFilter { it.trackerId in loggedInTrackerIds }
+                .fastFilter {
+                    it.trackerId in loggedInTrackerIds &&
+                        trackerManager.get(it.trackerId)?.isAccountLoggedIn(it.accountId) == true
+                }
 
             manga.id to tracks
         }

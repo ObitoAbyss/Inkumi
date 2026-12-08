@@ -62,7 +62,7 @@ class RefreshTracks(
                 .map { service ->
                     async {
                         allTracks
-                            .filter { it.trackerId == service.id }
+                            .filter { it.trackerId == service.id && service.isAccountLoggedIn(it.accountId) }
                             .mapNotNull { track ->
                                 try {
                                     val updatedTrack = service.refresh(track.toDbTrack()).toDomainTrack()
@@ -97,7 +97,7 @@ class RefreshTracks(
         return supervisorScope {
             return@supervisorScope getTracks.await(mangaId)
                 .map { it to trackerManager.get(it.trackerId) }
-                .filter { (_, service) -> service?.isLoggedIn == true }
+                .filter { (track, service) -> service?.isAccountLoggedIn(track.accountId) == true }
                 .map { (track, service) ->
                     async {
                         return@async try {

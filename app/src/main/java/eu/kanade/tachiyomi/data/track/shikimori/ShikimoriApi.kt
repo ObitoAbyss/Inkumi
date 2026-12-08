@@ -222,10 +222,10 @@ class ShikimoriApi(
         private const val OAUTH_URL = "$BASE_URL/oauth/token"
         private const val LOGIN_URL = "$BASE_URL/oauth/authorize"
 
-        private const val REDIRECT_URL = "houri://shikimori-auth"
+        private val REDIRECT_URL: String get() = eu.kanade.tachiyomi.BuildConfig.SHIKIMORI_REDIRECT_URI
 
-        private const val CLIENT_ID = "hst3O_VlZ0HrrXcnZAd6m-SCIc1_mv5cQV-3nQCdJ0E"
-        private const val CLIENT_SECRET = "n1Pn9AIKvUhDzjehfPt_5nk7xbr4wSnas6djggw_AjE"
+        private val CLIENT_ID: String get() = eu.kanade.tachiyomi.BuildConfig.SHIKIMORI_CLIENT_ID
+        private val CLIENT_SECRET: String get() = eu.kanade.tachiyomi.BuildConfig.SHIKIMORI_CLIENT_SECRET
 
         fun authUrl(): Uri = LOGIN_URL.toUri().buildUpon()
             .appendQueryParameter("client_id", CLIENT_ID)

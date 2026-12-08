@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -61,6 +62,7 @@ import kotlin.math.abs
 internal fun TrackInfoItem(
     title: String,
     tracker: Tracker,
+    accountLabel: String? = null,
     status: StringResource?,
     onStatusClick: () -> Unit,
     chapters: String,
@@ -125,16 +127,28 @@ internal fun TrackInfoItem(
                     onClick = onOpenInBrowser,
                 )
             }
-            Text(
-                text = title,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface,
+            Column(
                 modifier = Modifier
                     .weight(1f)
                     .padding(start = 12.dp, end = 4.dp),
-            )
+            ) {
+                Text(
+                    text = title,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (!accountLabel.isNullOrBlank()) {
+                    Text(
+                        text = accountLabel,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
             VerticalDivider()
             TrackInfoItemMenu(
                 onOpenInBrowser = onOpenInBrowser,
@@ -345,7 +359,10 @@ internal fun UnifiedTrackerCard(
         TrackerProgressSync.resolvePreferredTrack(domainTracksForSync, preferredId)
     }
     val primary = remember(trackItems, resolved) {
-        resolved?.let { r -> trackItems.find { it.track?.trackerId == r.trackerId } } ?: trackItems.firstOrNull { it.track != null } ?: trackItems.firstOrNull()
+        resolved?.let { r ->
+            trackItems.find { it.track?.trackerId == r.trackerId && it.track.accountId == r.accountId }
+                ?: trackItems.find { it.track?.trackerId == r.trackerId }
+        } ?: trackItems.firstOrNull { it.track != null } ?: trackItems.firstOrNull()
     } ?: return
     val displayTrack = primary.track
     val displayTracker = primary.tracker
@@ -354,7 +371,8 @@ internal fun UnifiedTrackerCard(
     }
     val statusText = displayTrack?.let { displayTracker.getStatus(it.status)?.let { res -> stringResource(res) } }
         ?: stringResource(MR.strings.reading)
-    val supportsScore = displayTracker.getScoreList().isNotEmpty()
+    val supportsScore = displayTrack?.let { displayTracker.getScoreList(it).isNotEmpty() }
+        ?: displayTracker.getScoreList().isNotEmpty()
     val supportsReadingDates = displayTracker.supportsReadingDates
     val supportsPrivate = displayTracker.supportsPrivateTracking
     val scoreText = displayTrack
@@ -437,18 +455,32 @@ internal fun UnifiedTrackerCard(
                         }
                     },
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.surface)
-                            .padding(4.dp),
-                        contentAlignment = Alignment.Center,
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.widthIn(max = 48.dp),
                     ) {
-                        TrackLogoIcon(
-                            tracker = item.tracker,
-                            onClick = { if (itemTrack != null) onOpenInBrowser(item) else onNewSearch(item) },
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surface)
+                                .padding(4.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            TrackLogoIcon(
+                                tracker = item.tracker,
+                                onClick = { if (itemTrack != null) onOpenInBrowser(item) else onNewSearch(item) },
+                            )
+                        }
+                        if (!item.accountLabel.isNullOrBlank()) {
+                            Text(
+                                text = item.accountLabel,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }

@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.unit.dp
@@ -141,12 +142,13 @@ fun TrackInfoDialogHome(
                 trackItems.forEach { item ->
                     if (item.track != null) {
                         val isMismatched = item.tracker.id in mismatchIds
-                        val supportsScoring = item.tracker.getScoreList().isNotEmpty()
+                        val supportsScoring = item.tracker.getScoreList(item.track).isNotEmpty()
                         val supportsReadingDates = item.tracker.supportsReadingDates
                         val supportsPrivate = item.tracker.supportsPrivateTracking
                         TrackInfoItem(
                             title = item.track.title,
                             tracker = item.tracker,
+                            accountLabel = item.accountLabel,
                             status = item.tracker.getStatus(item.track.status),
                             onStatusClick = { onStatusClick(item) },
                             chapters = "${item.track.lastChapterRead.toInt()}".let {
@@ -202,10 +204,29 @@ fun TrackInfoDialogHome(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             bindableUntracked.forEach { item ->
-                                TrackLogoIcon(
-                                    tracker = item.tracker,
-                                    onClick = { onNewSearch(item) },
-                                )
+                                if (item.accountLabel != null) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier.widthIn(max = 64.dp),
+                                    ) {
+                                        TrackLogoIcon(
+                                            tracker = item.tracker,
+                                            onClick = { onNewSearch(item) },
+                                        )
+                                        Text(
+                                            text = item.accountLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                } else {
+                                    TrackLogoIcon(
+                                        tracker = item.tracker,
+                                        onClick = { onNewSearch(item) },
+                                    )
+                                }
                             }
                         }
                     }

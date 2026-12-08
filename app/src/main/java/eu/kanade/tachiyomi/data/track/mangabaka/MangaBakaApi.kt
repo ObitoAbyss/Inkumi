@@ -48,9 +48,9 @@ class MangaBakaApi(
             .header(
                 "User-Agent",
                 buildString {
-                    append("Houri/v${BuildConfig.VERSION_NAME} ")
+                    append("Inkumi/v${BuildConfig.VERSION_NAME} ")
                     append("(${BuildConfig.APPLICATION_ID} ${BuildConfig.COMMIT_SHA}) ")
-                    append("(Android) (https://github.com/PineappleTwilight/komikku-pineapple)")
+                    append("(Android) (https://github.com/obitoabyss-forks/Inkumi)")
                 },
             )
             .build()
@@ -291,7 +291,7 @@ class MangaBakaApi(
     }
 
     companion object {
-        private const val CLIENT_ID = "KGYevUxfQRNJcAuYZARthnRYIVIhNAGP"
+        private val CLIENT_ID: String get() = eu.kanade.tachiyomi.BuildConfig.MANGABAKA_CLIENT_ID
 
         /**
          * The site's public host, and the prefix of every `tracking_url` this tracker writes.
@@ -307,7 +307,7 @@ class MangaBakaApi(
         private const val OAUTH_URL = "$BASE_URL/auth/oauth2"
         private const val SCOPES = "library.read library.write offline_access openid"
 
-        private const val REDIRECT_URI = "houri://mangabaka-auth"
+        private val REDIRECT_URI: String get() = eu.kanade.tachiyomi.BuildConfig.MANGABAKA_REDIRECT_URI
 
         private const val APP_JSON = "application/json"
 

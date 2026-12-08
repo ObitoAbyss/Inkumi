@@ -231,7 +231,7 @@ object LogcatCapture : LogcatLogger {
 
     /** Write the ring to a fresh file in the app's log dir. */
     fun dumpToNewFile(context: Context, timestampMs: Long = System.currentTimeMillis()): File? {
-        val file = File(context.logFileDir(), "houri_logcat_$timestampMs.log")
+        val file = File(context.logFileDir(), "inkumi_logcat_$timestampMs.log")
         return writeTo(file)
     }
 }

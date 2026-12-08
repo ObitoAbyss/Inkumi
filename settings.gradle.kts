@@ -54,7 +54,7 @@ dependencyResolutionManagement {
 
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
-rootProject.name = "Houri"
+rootProject.name = "Inkumi"
 include(":app")
 include(":core-metadata")
 include(":core:archive")
