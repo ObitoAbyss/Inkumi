@@ -40,12 +40,13 @@ class AnilistInterceptor(
             throw IOException("No authentication token")
         }
         if (currentOauth.isExpired()) {
+            val label = anilist.accountFor(accountId)?.displayName ?: accountId.ifBlank { "AniList" }
             if (accountId.isNotBlank()) {
-                anilist.logoutAccount(accountId)
+                anilist.markAccountExpired(accountId)
             } else {
                 anilist.logout()
             }
-            throw IOException("Token expired")
+            throw IOException("AniList ($label) session expired — please re-login")
         }
 
         // Add the authorization header to the original request.
@@ -54,7 +55,18 @@ class AnilistInterceptor(
             .header("User-Agent", "Inkumi v${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})")
             .build()
 
-        return chain.proceed(authRequest)
+        val response = chain.proceed(authRequest)
+        if (response.code == 401) {
+            val label = anilist.accountFor(accountId)?.displayName ?: accountId.ifBlank { "AniList" }
+            response.close()
+            if (accountId.isNotBlank()) {
+                anilist.markAccountExpired(accountId)
+            } else {
+                anilist.logout()
+            }
+            throw IOException("AniList ($label) session expired — please re-login")
+        }
+        return response
     }
 
     /**

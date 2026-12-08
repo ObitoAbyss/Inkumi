@@ -23,6 +23,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -96,6 +97,30 @@ data object SettingsTrackingRoute : NavKey, SearchableRoute {
         val sourceManager = remember { globalAppGraph.sourceManager }
         // KMK --> appwide priority tracker: star set by long-press below.
         val priorityTrackerId by trackPreferences.priorityTrackerId().collectAsState()
+        val aniListAccounts by remember {
+            trackerManager.aniList.accountsFlow
+        }.collectAsState(initial = trackerManager.aniList.getAccounts())
+        val aniListSummary = when {
+            aniListAccounts.isEmpty() -> null
+            aniListAccounts.size == 1 -> stringResource(
+                KMR.strings.anilist_accounts_summary_single,
+                aniListAccounts.first().displayName,
+            )
+            else -> {
+                val primary = aniListAccounts.firstOrNull { it.isDefault } ?: aniListAccounts.first()
+                stringResource(
+                    KMR.strings.anilist_accounts_summary_multi,
+                    aniListAccounts.size,
+                    primary.displayName,
+                )
+            }
+        }?.let { summary ->
+            if (aniListAccounts.any { it.isExpired }) {
+                "$summary · ${stringResource(KMR.strings.anilist_accounts_expired_hint)}"
+            } else {
+                summary
+            }
+        }
         // KMK <--
 
         var dialog by remember { mutableStateOf<Any?>(null) }
@@ -174,6 +199,11 @@ data object SettingsTrackingRoute : NavKey, SearchableRoute {
                         .map { tracker ->
                             Preference.PreferenceItem.TrackerPreference(
                                 tracker = tracker,
+                                subtitle = if (tracker.id == eu.kanade.tachiyomi.data.track.core.TrackerId.ANILIST) {
+                                    aniListSummary
+                                } else {
+                                    null
+                                },
                                 login = {
                                     when (tracker.getLoginMode()) {
                                         eu.kanade.tachiyomi.data.track.core.TrackerLoginMode.OAUTH -> {

@@ -286,7 +286,13 @@ class TrackDateRemoverViewModel(
         fun create(track: Track, start: Boolean, serviceId: Long): TrackDateRemoverViewModel
     }
 
-    fun getServiceName() = tracker.name
+    fun getServiceName(): String {
+        if (tracker is eu.kanade.tachiyomi.data.track.anilist.Anilist && track.accountId.isNotBlank()) {
+            val name = tracker.accountFor(track.accountId)?.displayName ?: track.accountId
+            return "${tracker.name} ($name)"
+        }
+        return tracker.name
+    }
 
     fun removeDate() {
         viewModelScope.launchNonCancellable {

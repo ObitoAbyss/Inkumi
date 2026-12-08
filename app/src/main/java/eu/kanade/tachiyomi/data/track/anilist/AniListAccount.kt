@@ -12,6 +12,7 @@ data class AniListAccount(
     val scoreType: String = Anilist.POINT_10,
     val oauth: ALOAuth,
     val isDefault: Boolean = false,
+    val isExpired: Boolean = false,
 ) {
     val id: String
         get() = userId.toString()

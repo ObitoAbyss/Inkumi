@@ -88,11 +88,12 @@ class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker {
 
     private fun writeStoredAccounts(accounts: List<AniListAccount>) {
         accountsPref.set(json.encodeToString(accounts))
-        val primary = accounts.firstOrNull { it.isDefault } ?: accounts.firstOrNull()
-        if (primary != null) {
-            scorePreference.set(primary.scoreType)
-            saveCredentials(primary.id, primary.oauth.accessToken)
-            trackPreferences.trackToken(this).set(json.encodeToString(primary.oauth))
+        val activePrimary = accounts.firstOrNull { it.isDefault && !it.isExpired }
+            ?: accounts.firstOrNull { !it.isExpired }
+        if (activePrimary != null) {
+            scorePreference.set(activePrimary.scoreType)
+            saveCredentials(activePrimary.id, activePrimary.oauth.accessToken)
+            trackPreferences.trackToken(this).set(json.encodeToString(activePrimary.oauth))
         } else {
             super.logout()
             trackPreferences.trackToken(this).delete()
@@ -143,14 +144,27 @@ class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker {
     fun accountFor(accountId: String): AniListAccount? {
         val accounts = getAccounts()
         if (accountId.isNotBlank()) {
-            accounts.firstOrNull { it.id == accountId }?.let { return it }
+            return accounts.firstOrNull { it.id == accountId }
         }
         return accounts.firstOrNull { it.isDefault } ?: accounts.firstOrNull()
     }
 
     override fun isAccountLoggedIn(accountId: String): Boolean {
         if (accountId.isBlank()) return isLoggedIn
-        return getAccounts().any { it.id == accountId }
+        return accountFor(accountId) != null
+    }
+
+    fun markAccountExpired(accountId: String) {
+        synchronized(accountsLock) {
+            val current = ensureLegacyMigrated()
+            val targetId = accountId.ifBlank { defaultAccountId() }
+            if (targetId.isBlank()) return
+            val updated = current.map {
+                if (it.id == targetId) it.copy(isExpired = true) else it
+            }
+            sessions.remove(targetId)?.interceptor?.setAuth(null, persist = false)
+            writeStoredAccounts(updated)
+        }
     }
 
     override val isLoggedIn: Boolean
@@ -202,6 +216,7 @@ class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker {
                 username = viewer.name.ifBlank { account.username },
                 avatarUrl = viewer.avatar?.large ?: account.avatarUrl,
                 scoreType = viewer.mediaListOptions.scoreFormat,
+                isExpired = false,
             )
             synchronized(accountsLock) {
                 val updated = ensureLegacyMigrated().map {
@@ -214,6 +229,16 @@ class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker {
             xLogW("Failed to refresh AniList profile for $accountId", e)
             null
         }
+    }
+
+    suspend fun refreshAllProfiles(): Int {
+        var count = 0
+        getAccounts().forEach { account ->
+            if (refreshAccountProfile(account.id) != null) {
+                count++
+            }
+        }
+        return count
     }
 
     suspend fun adoptLegacyTracksIfNeeded() {
@@ -430,7 +455,10 @@ class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker {
                 val current = ensureLegacyMigrated()
                 val existing = current.firstOrNull { it.id == accountId }
                 val shouldBeDefault = current.isEmpty() || existing?.isDefault == true
-                val updated = current.filterNot { it.id == accountId } + newAccount.copy(isDefault = shouldBeDefault)
+                val updated = current.filterNot { it.id == accountId } + newAccount.copy(
+                    isDefault = shouldBeDefault,
+                    isExpired = false,
+                )
                 writeStoredAccounts(updated)
             }
             sessions[accountId]?.interceptor?.setAuth(oauth, persist = false)
@@ -460,7 +488,7 @@ class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker {
     // KMK -->
     suspend fun getMangaRelations(mediaId: Long): ALMangaRelations? {
         return try {
-            api.getMangaRelations(mediaId)
+            apiFor().getMangaRelations(mediaId)
         } catch (e: Exception) {
             xLogW("Error during getMangaRelations '$mediaId': ${e.message}", e)
             null

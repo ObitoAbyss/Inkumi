@@ -52,6 +52,7 @@ fun TrackStatusSelectorScreen(
             backStack.removeLastOrNull()
         },
         onDismissRequest = backStack::removeLastOrNull,
+        subtitle = screenModel.accountLabel,
     )
 }
 
@@ -63,6 +64,8 @@ class TrackStatusSelectorViewModel(
 ) : StateViewModel<TrackStatusSelectorViewModel.State>(State(track.status)) {
 
     private val tracker: Tracker = trackerManager.get(serviceId)!!
+
+    val accountLabel: String? = formatAniListLabel(tracker, track)
 
     @AssistedFactory
     @ManualViewModelAssistedFactoryKey
@@ -112,6 +115,7 @@ fun TrackChapterSelectorScreen(
             backStack.removeLastOrNull()
         },
         onDismissRequest = backStack::removeLastOrNull,
+        subtitle = screenModel.accountLabel,
     )
 }
 
@@ -125,6 +129,8 @@ class TrackChapterSelectorViewModel(
 ) : StateViewModel<TrackChapterSelectorViewModel.State>(State(track.lastChapterRead.toInt())) {
 
     private val tracker: Tracker = trackerManager.get(serviceId)!!
+
+    val accountLabel: String? = formatAniListLabel(tracker, track)
 
     @AssistedFactory
     @ManualViewModelAssistedFactoryKey
@@ -185,6 +191,10 @@ fun TrackScoreSelectorScreen(
     }
     val state by screenModel.state.collectAsState()
 
+    val subtitle = screenModel.scoreSubtitleRes()?.let { (label, scaleRes) ->
+        "$label · ${tachiyomi.presentation.core.i18n.stringResource(scaleRes)}"
+    }
+
     TrackScoreSelector(
         selection = state.selection,
         onSelectionChange = screenModel::setSelection,
@@ -194,6 +204,7 @@ fun TrackScoreSelectorScreen(
             backStack.removeLastOrNull()
         },
         onDismissRequest = backStack::removeLastOrNull,
+        subtitle = subtitle,
     )
 }
 
@@ -209,6 +220,19 @@ class TrackScoreSelectorViewModel(
 ) {
 
     private val tracker: Tracker = trackerManager.get(serviceId)!!
+
+    fun scoreSubtitleRes(): Pair<String, StringResource>? {
+        val aniList = tracker as? eu.kanade.tachiyomi.data.track.anilist.Anilist ?: return null
+        val account = aniList.accountFor(track.accountId) ?: return null
+        val scaleRes = when (account.scoreType) {
+            eu.kanade.tachiyomi.data.track.anilist.Anilist.POINT_10_DECIMAL -> tachiyomi.i18n.kmk.KMR.strings.anilist_score_10_decimal
+            eu.kanade.tachiyomi.data.track.anilist.Anilist.POINT_100 -> tachiyomi.i18n.kmk.KMR.strings.anilist_score_100
+            eu.kanade.tachiyomi.data.track.anilist.Anilist.POINT_5 -> tachiyomi.i18n.kmk.KMR.strings.anilist_score_5
+            eu.kanade.tachiyomi.data.track.anilist.Anilist.POINT_3 -> tachiyomi.i18n.kmk.KMR.strings.anilist_score_3
+            else -> tachiyomi.i18n.kmk.KMR.strings.anilist_score_10
+        }
+        return "${tracker.name} (${account.displayName})" to scaleRes
+    }
 
     @AssistedFactory
     @ManualViewModelAssistedFactoryKey
@@ -291,4 +315,11 @@ class TrackScoreSelectorViewModel(
     data class State(
         val selection: String,
     )
+}
+
+private fun formatAniListLabel(tracker: Tracker, track: Track): String? {
+    val aniList = tracker as? eu.kanade.tachiyomi.data.track.anilist.Anilist ?: return null
+    if (track.accountId.isBlank()) return null
+    val name = aniList.accountFor(track.accountId)?.displayName ?: track.accountId
+    return "${tracker.name} ($name)"
 }

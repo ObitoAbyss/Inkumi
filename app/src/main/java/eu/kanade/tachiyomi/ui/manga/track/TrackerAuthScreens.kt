@@ -100,6 +100,7 @@ fun TrackerSearchScreen(
         },
         onDismissRequest = backStack::removeLastOrNull,
         supportsPrivateTracking = screenModel.supportsPrivateTracking,
+        accountSubtitle = screenModel.accountSubtitle,
     )
 }
 
@@ -124,6 +125,13 @@ class TrackerSearchViewModel(
     }
 
     val supportsPrivateTracking = tracker.supportsPrivateTracking
+
+    val accountSubtitle: String? = if (tracker is eu.kanade.tachiyomi.data.track.anilist.Anilist && accountId.isNotBlank()) {
+        val accountName = tracker.accountFor(accountId)?.displayName ?: accountId
+        "${tracker.name} ($accountName)"
+    } else {
+        null
+    }
 
     init {
         // Run search on first launch
@@ -284,7 +292,13 @@ class TrackerRemoveViewModel(
         fun create(mangaId: Long, track: Track, serviceId: Long): TrackerRemoveViewModel
     }
 
-    fun getName() = tracker.name
+    fun getName(): String {
+        if (tracker is eu.kanade.tachiyomi.data.track.anilist.Anilist && track.accountId.isNotBlank()) {
+            val accountName = tracker.accountFor(track.accountId)?.displayName ?: track.accountId
+            return "${tracker.name} ($accountName)"
+        }
+        return tracker.name
+    }
 
     fun isDeletable() = tracker is DeletableTracker
 

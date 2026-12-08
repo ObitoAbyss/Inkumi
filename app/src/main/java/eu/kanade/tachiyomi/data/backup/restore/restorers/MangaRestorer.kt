@@ -100,6 +100,7 @@ class MangaRestorer(
      * inserted, so both stay valid for the whole run.
      */
     suspend fun prepare() {
+        runCatching { globalAppGraph.trackerManager.aniList.adoptLegacyTracksIfNeeded() }
         restoredCategories = getCategories.await()
         knownMergedReferences.clear()
         knownMergedReferences.addAll(

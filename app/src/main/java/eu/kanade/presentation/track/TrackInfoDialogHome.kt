@@ -58,7 +58,8 @@ fun TrackInfoDialogHome(
     onStepChapter: (Int) -> Unit = {},
     onManageServices: () -> Unit = {},
     // KMK <--
-    errorTrackerIds: Set<Long> = emptySet(),
+    errorTrackKeys: Set<Pair<Long, String>> = emptySet(),
+    defaultAniListAccountId: String = "",
 ) {
     val isTablet = isTabletUi()
     Box(
@@ -83,11 +84,11 @@ fun TrackInfoDialogHome(
                 .filter { it.second.score != 0.0 }
             val trackedItems = remember(trackItems) { trackItems.filter { it.track != null } }
             val domainTracks = remember(trackItems) { trackItems.mapNotNull { it.track } }
-            val mismatchIds = remember(domainTracks) {
-                TrackerProgressSync.mismatchedIds(domainTracks)
+            val mismatchKeys = remember(domainTracks) {
+                TrackerProgressSync.mismatchedKeys(domainTracks)
             }
-            val visibleErrorIds = remember(trackItems, errorTrackerIds) {
-                trackedItems.map { it.tracker.id }.toSet() intersect errorTrackerIds
+            val visibleErrorKeys = remember(trackedItems, errorTrackKeys) {
+                trackedItems.map { it.tracker.id to it.accountId }.toSet() intersect errorTrackKeys
             }
             val legend = listOfNotNull(
                 if (scoredTracks.size > 1) {
@@ -99,8 +100,8 @@ fun TrackInfoDialogHome(
                 } else {
                     null
                 },
-                if (mismatchIds.isNotEmpty()) stringResource(KMR.strings.track_unsynced_hint) else null,
-                if (visibleErrorIds.isNotEmpty()) stringResource(KMR.strings.track_sync_error_hint) else null,
+                if (mismatchKeys.isNotEmpty()) stringResource(KMR.strings.track_unsynced_hint) else null,
+                if (visibleErrorKeys.isNotEmpty()) stringResource(KMR.strings.track_sync_error_hint) else null,
             )
             if (legend.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -135,13 +136,16 @@ fun TrackInfoDialogHome(
                     onCopyLink = onCopyLink,
                     onTogglePrivate = onTogglePrivate,
                     onStepChapter = onStepChapter,
-                    errorTrackerIds = errorTrackerIds,
+                    onManageServices = onManageServices,
+                    errorTrackKeys = errorTrackKeys,
+                    defaultAniListAccountId = defaultAniListAccountId,
                 )
                 // KMK <--
             } else {
                 trackItems.forEach { item ->
                     if (item.track != null) {
-                        val isMismatched = item.tracker.id in mismatchIds
+                        val itemKey = item.tracker.id to item.accountId
+                        val isMismatched = itemKey in mismatchKeys
                         val supportsScoring = item.tracker.getScoreList(item.track).isNotEmpty()
                         val supportsReadingDates = item.tracker.supportsReadingDates
                         val supportsPrivate = item.tracker.supportsPrivateTracking
@@ -181,7 +185,7 @@ fun TrackInfoDialogHome(
                             onTogglePrivate = { onTogglePrivate(item) }
                                 .takeIf { supportsPrivate },
                             isMismatched = isMismatched,
-                            hasError = item.tracker.id in errorTrackerIds,
+                            hasError = itemKey in errorTrackKeys,
                         )
                     }
                 }
