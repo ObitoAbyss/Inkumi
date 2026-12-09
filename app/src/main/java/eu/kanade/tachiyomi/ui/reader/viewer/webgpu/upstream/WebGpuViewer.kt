@@ -2196,10 +2196,13 @@ open class WebGpuViewer(
                     // KMK <--
                 }
             }
-            // KMK --> Post-adoption compartment; translation sees original bytes, not transforms.
+            // KMK --> Post-adoption compartment; extensions see original bytes, not transforms.
             if (decoded) {
-                val originalBytes = sourceBytes ?: page.sourceBytes()
+                val originalBytes = sourceBytes ?: runCatching {
+                    page.page.stream?.invoke()?.use { it.readPageBytesAtMost(memoryBudget.maxPageBytes()) }
+                }.getOrNull()
                 page.spreadBytes = if (
+                    originalBytes != null &&
                     readerPreferences.dualPageMatchHeights().get() &&
                     originalBytes.size in 1..32 * 1024 * 1024 &&
                     memoryBudget.canAffordWorkingSet(originalBytes.size.toLong())
@@ -2209,7 +2212,9 @@ open class WebGpuViewer(
                     null
                 }
                 publishLoadStage(page, PageStage.ADOPT)
-                runPageDecodedExtensions(page, originalBytes)
+                if (originalBytes != null) {
+                    runPageDecodedExtensions(page, originalBytes)
+                }
             }
             // KMK <--
         } finally {
