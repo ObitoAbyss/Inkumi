@@ -109,11 +109,8 @@ import mihon.core.viewmodel.StateViewModel
 import mihon.domain.chapter.interactor.FilterChaptersForDownload
 import mihon.domain.manga.model.toDomainManga
 import mihon.domain.source.interactor.UpdateMangaFromRemote
-import mtl.MtlController
-import mtl.status.StatusHub
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.CheckboxState
-import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.preference.TriState
 import tachiyomi.core.common.preference.mapAsCheckboxState
 import tachiyomi.core.common.util.lang.launchIO
@@ -244,10 +241,6 @@ class MangaViewModel(
     private val updateMangaFromRemote: UpdateMangaFromRemote,
     val snackbarHostState: SnackbarHostState = SnackbarHostState(),
     // KMK -->
-    private val translationStatus: StatusHub,
-    private val preferenceStore: PreferenceStore,
-    private val translationManager: MtlController,
-    private val mtlMangaInfoStore: mtl.MangaInfoStore,
     private val deleteLibraryUpdateErrors: DeleteLibraryUpdateErrors,
     private val insertLibraryUpdateErrors: InsertLibraryUpdateErrors,
     private val insertLibraryUpdateErrorMessages: InsertLibraryUpdateErrorMessages,
@@ -401,26 +394,6 @@ class MangaViewModel(
         provideBlacklistedChapters = { successState?.manga?.blacklistedChapters.orEmpty() },
     )
 
-    // KMK --> Manga-details metadata translation (spec 2026-09-23). The model owns
-    // the controller lifecycle; Compose only reads State.Success.mangaInfoUiState.
-    private val mangaInfoTranslationController = MangaInfoTranslationController(
-        mangaId = mangaId,
-        scope = viewModelScope,
-        preferenceStore = preferenceStore,
-        translationManager = translationManager,
-        infoStore = mtlMangaInfoStore,
-
-        isNoMtl = BuildConfig.IS_NOMTL,
-    )
-
-    fun setMangaInfoEnabled(enabled: Boolean) {
-        mangaInfoTranslationController.setEnabled(enabled)
-    }
-
-    fun setMangaInfoShowTranslated(show: Boolean) {
-        mangaInfoTranslationController.setShowTranslated(show)
-    }
-
     /**
      * Re-reads the manga into state after something outside this screen model changed it.
      *
@@ -436,27 +409,6 @@ class MangaViewModel(
             val updated = mangaRepository.getMangaById(mangaId)
             updateSuccessState { it.copy(manga = updated) }
         }
-    }
-
-    fun refreshMangaInfo() {
-        mangaInfoTranslationController.refresh()
-    }
-
-    fun retryMangaInfo() {
-        mangaInfoTranslationController.retry()
-    }
-
-    fun resetMangaInfo() {
-        mangaInfoTranslationController.reset()
-    }
-
-    private fun bindMangaInfo(manga: Manga, source: Source?) {
-        mangaInfoTranslationController.bind(
-            source?.id,
-            manga.title,
-            manga.description,
-            source?.lang,
-        )
     }
     // KMK <--
 
@@ -490,17 +442,9 @@ class MangaViewModel(
     )
 
     init {
-        viewModelScope.launch {
-            mangaInfoTranslationController.state.collectLatest { infoUiState ->
-                updateSuccessState { it.copy(mangaInfoUiState = infoUiState) }
-            }
-        }
         viewModelScope.launchIO {
             detailsPipeline.details()
                 .collectLatest { (manga, chapters, flatMetadata, mergedData) ->
-                    // KMK -->
-                    bindMangaInfo(manga, successState?.source ?: sourceManager.getOrStub(manga.source))
-                    // KMK <--
                     // KMK -->
                     val chapterItems = manga
                         .chaptersForDisplay(
@@ -650,9 +594,6 @@ class MangaViewModel(
             }
 
             // Start observe tracking since it only needs mangaId
-            // KMK --> Bind metadata translation once the first details are shown.
-            bindMangaInfo(manga, sourceManager.getOrStub(manga.source))
-            // KMK <--
             observeTrackers()
 
             // Fetch info-chapters when needed
@@ -1203,22 +1144,6 @@ class MangaViewModel(
                 else -> Download.State.NOT_DOWNLOADED
             }
 
-            val translationManager = globalAppGraph.mtlController
-            // Deliberately not isEnabledForManga: this drives the chapter-list progress indicator, which
-            // keeps showing translation state while the UI is gated (incognito/censor only blocks
-            // starting work, not displaying what already ran). The gate is not part of this question.
-            val mtlEnabled = translationManager.isEnabled() && translationManager.isPerMangaEnabled(manga.id)
-            val transStatus = if (mtlEnabled) translationStatus.chapterStatus(manga.id, chapter.id) else null
-            val translationProgress = if (transStatus != null && transStatus.totalPages > 0) {
-                (transStatus.translatedCount * 100 / transStatus.totalPages).coerceIn(0, 100)
-            } else {
-                0
-            }
-            val isTranslating = transStatus?.isTranslating ?: false
-            // A partially-translated chapter still tracks progress; only a chapter with errors AND
-            // zero translated pages (e.g. a failed background run) is shown as errored.
-            val isTranslationError = transStatus?.let { it.failedCount > 0 && it.translatedCount == 0 } ?: false
-
             ChapterList.Item(
                 chapter = chapter,
                 downloadState = downloadState,
@@ -1228,9 +1153,6 @@ class MangaViewModel(
                 sourceName = source?.getNameForMangaInfo(),
                 showScanlator = !isExhManga,
                 // SY <--
-                translationProgress = translationProgress,
-                isTranslating = isTranslating,
-                isTranslationError = isTranslationError,
             )
         }
     }
@@ -1731,8 +1653,6 @@ class MangaViewModel(
             // KMK --> actual series identity for the sequel/prequel "In library" badge
             val sequelPrequelInLibraryKeys: Set<String> = emptySet(),
             val seedColor: Color? = manga.asMangaCover().vibrantCoverColor?.let { Color(it) },
-            // KMK --> Manga-details metadata translation state (spec 2026-09-23).
-            val mangaInfoUiState: MangaInfoUiState = MangaInfoUiState.Unresolved,
             // KMK --> Empty means "no colour filter". Deliberately local state rather
             // than chapter_flags bits: that column is synced, and the colour itself
             // is not, so filtering there would leak the choice to other devices.

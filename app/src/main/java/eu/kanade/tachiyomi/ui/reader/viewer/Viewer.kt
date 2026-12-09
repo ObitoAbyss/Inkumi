@@ -65,11 +65,6 @@ interface Viewer {
     fun moveToNext() {}
 
     /**
-     * Retries translation for the current page. No-op by default.
-     */
-    fun retryTranslation() {}
-
-    /**
      * Called from the containing activity when a key [event] is received. It should return true
      * if the event was handled, false otherwise.
      */

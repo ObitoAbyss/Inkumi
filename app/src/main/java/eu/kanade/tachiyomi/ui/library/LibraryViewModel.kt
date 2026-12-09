@@ -152,8 +152,7 @@ class LibraryViewModel(
     // KMK <--
     // Concern handlers. The ViewModel keeps state composition and the public intent surface;
     // every heavy concern (filter, search, group, sort, download, selection bulk actions)
-    // lives in a co-located controller with its own narrow dependency set, mirroring the
-    // MangaInfoTranslationController precedent. See controller/ for each one.
+    // lives in a co-located controller with its own narrow dependency set. See controller/ for each one.
     private val libraryFilterHandler: LibraryFilterHandler = LibraryFilterHandler(downloadManager, getMergedMangaById),
     private val searchController: LibrarySearchController = LibrarySearchController(
         searchEngine = searchEngine,

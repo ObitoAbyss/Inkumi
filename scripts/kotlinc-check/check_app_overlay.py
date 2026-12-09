@@ -39,28 +39,20 @@ SOURCE_ROOTS = (
     "data",
     "domain",
     "flagkit",
-    "llamatik-native/src",
-    "mtl-spine/src",
     "presentation-core",
     "presentation-widget",
     "source-api",
     "source-local",
     "telemetry",
     "upscale/src",
-    "yakuyomi-engine/src",
-    "yakuyomi-stub/src",
     "external/webgpuviewer-houri/library/src",
-    "external/yakuyomi-engine/engine/src",
 )
 
 PROJECT_PREFIXES = (
     "ca.mpreg.webgpuviewer.",
-    "com.llamatik.",
     "eu.kanade.",
     "exh.",
-    "li.joye.yakuyomi.",
     "mihon.",
-    "mtl.",
     "tachiyomi.",
     "upscale.",
 )

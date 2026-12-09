@@ -5,11 +5,8 @@ fun isRelocatedMangaPreferenceKey(key: String): Boolean =
 
 fun restorePerMangaSettings(
     mangaId: Long,
-    translateEnabled: Boolean?,
     upscaleEnabled: Boolean?,
-    setTranslateEnabled: (Long, Boolean) -> Unit,
     setUpscaleEnabled: (Long, Boolean) -> Unit,
 ) {
-    translateEnabled?.let { setTranslateEnabled(mangaId, it) }
     upscaleEnabled?.let { setUpscaleEnabled(mangaId, it) }
 }

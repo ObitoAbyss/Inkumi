@@ -30,7 +30,7 @@ class ReleaseServiceImpl(
                 .parseAs<GithubRelease>()
         }
 
-        val downloadLink = getDownloadLink(release = release, isFoss = arguments.isFoss, nomtl = arguments.nomtl) ?: return null
+        val downloadLink = getDownloadLink(release = release, isFoss = arguments.isFoss) ?: return null
 
         return Release(
             version = release.version,
@@ -42,15 +42,12 @@ class ReleaseServiceImpl(
         )
     }
 
-    private fun getDownloadLink(release: GithubRelease, isFoss: Boolean, nomtl: Boolean): String? {
-        // The no-MTL variant publishes assets prefixed "nomtl" (Houri-nomtl-<abi>-<tag>.apk);
-        // each variant must only ever match its own assets.
-        val assets = release.assets.filter { asset ->
-            if (nomtl) "-nomtl-" in asset.name else "-nomtl-" !in asset.name
-        }
-        val map = assets.associate { asset ->
-            BUILD_TYPES.find { "-$it-" in asset.name } to asset.downloadLink
-        }
+    private fun getDownloadLink(release: GithubRelease, isFoss: Boolean): String? {
+        val map = release.assets
+            .filter { "-nomtl-" !in it.name }
+            .associate { asset ->
+                BUILD_TYPES.find { "-$it-" in asset.name } to asset.downloadLink
+            }
 
         return if (!isFoss) {
             map[Build.SUPPORTED_ABIS[0]] ?: map[null]

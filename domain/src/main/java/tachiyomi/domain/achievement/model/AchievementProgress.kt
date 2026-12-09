@@ -95,12 +95,6 @@ object AchievementProgress {
         "reread_five" to 5,
         "reread_twenty" to 20,
         "reread_hundred" to 100,
-        // Translation
-        "translator" to 1,
-        "translator_five" to 5,
-        "translator_ten" to 10,
-        "translator_fifty" to 50,
-        "translator_hundred" to 100,
         // Upscale
         "upscale_first" to 1,
         "upscale_ten" to 10,
@@ -166,14 +160,11 @@ object AchievementProgress {
             prefs.readDays().size.toLong().coerceAtLeast(0)
         // KMK <--
         // KMK --> Read off the same counters the tiers are evaluated against, so a bar and a tier can
-        // never disagree: rereads from `rereads`, translations from `translated_chapters`,
-        // incognito from `incognito_reads`. These used to report 0 unconditionally, so their
-        // bars sat at 0% even once the tiers were earning.
+        // never disagree: rereads from `rereads`, incognito from `incognito_reads`. These used to
+        // report 0 unconditionally, so their bars sat at 0% even once the tiers were earning.
         // Trackers: special, need injected count — handled via unlocked check only.
         "rereader", "reread_five", "reread_twenty", "reread_hundred" ->
             prefs.counter("rereads").get().coerceAtLeast(0)
-        in setOf("translator", "translator_five", "translator_ten", "translator_fifty", "translator_hundred") ->
-            prefs.counter("translated_chapters").get().coerceAtLeast(0)
         "incognito_reader" -> prefs.counter("incognito_reads").get().coerceAtLeast(0)
         "night_owl" -> prefs.dailyCounter("after_midnight_reads").get().coerceAtLeast(0)
         in setOf("upscale_first", "upscale_ten", "upscale_hundred") ->

@@ -13,7 +13,6 @@ import kotlinx.coroutines.sync.Semaphore
 import okhttp3.OkHttpClient
 import upscale.UpscaleController
 import upscale.native.DeviceProbe
-import upscale.native.NcnnUpscalerBackend
 import upscale.native.OrtUpscaleSession
 import upscale.native.OrtUpscalerBackend
 import upscale.native.SimpleUpscalerBackend
@@ -22,8 +21,8 @@ import upscale.store.UpscalePageCache
 import java.io.File
 
 /**
- * Assembles the upscaling spine once, exactly as MtlBootstrap does for translation: the app's
- * only entries are [controller] and the graph accessors exposed next to it.
+ * Assembles the upscaling spine once: the app's only entries are [controller] and the graph
+ * accessors exposed next to it.
  *
  * The model manager receives an ORT probe lambda (a real session open) so user imports are
  * validated by what the runtime can actually load, and a manifest reader bound to this app's
@@ -72,7 +71,6 @@ class UpscaleBootstrap(
         probe = probe,
         status = status,
         byteBackends = listOf(
-            NcnnUpscalerBackend(modelManager, Semaphore(1)),
             OrtUpscalerBackend(modelManager, Semaphore(1), probe),
             SimpleUpscalerBackend(Semaphore(1)),
         ),

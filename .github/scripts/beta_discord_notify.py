@@ -121,22 +121,17 @@ def build_payload() -> dict:
         description = description[:3900] + "\n…"
 
     download_url = f"https://github.com/{beta_repo}/releases/download/{tag}"
-    mtl_links = " · ".join(
+    abi_links = " · ".join(
         f"[{label}]({download_url}/Inkumi-{abi}-{tag}.apk)" for abi, label in ASSET_SUFFIXES
     )
-    nomtl_links = " · ".join(
-        f"[nomtl {abi}]({download_url}/Inkumi-nomtl-{abi}-{tag}.apk)"
-        for abi in ("arm64-v8a", "armeabi-v7a")
-    )
     downloads_value = (
-        f"{mtl_links}\n{nomtl_links}\n"
+        f"{abi_links}\n"
         f"[Full release notes]({release_url})"
     )
 
     about_value = (
         f"Built from `master` at [`{short_sha or 'unknown'}`]({commit_url}).\n"
-        "**arm64-v8a** is the safe pick for most phones; **nomtl** builds drop "
-        "the on-device AI translation engine and are smaller. Betas update "
+        "**arm64-v8a** is the safe pick for most phones. Betas update "
         "themselves in-app."
     )
 

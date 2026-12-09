@@ -26,13 +26,7 @@ kim = "0.38.1"
 # KMK --> It replaced com.github.tachiyomiorg:image-decoder, which is gone: both AARs ship
 # lib/arm64-v8a/libimagedecoder.so and both call System.loadLibrary("imagedecoder"), so exactly one
 # of them can be in the APK. This one is upstream's, unmodified and unbuilt.
-mlkit_text = "16.0.1"
-mlkit_text_chinese = "16.0.1"
-mlkit_text_japanese = "16.0.1"
-mlkit_text_korean = "16.0.1"
-mlkit_genai_prompt = "1.0.0-beta4"
 onnxruntime = "1.20.0"
-# llamatik is built locally from the external/llamatik fork (see llamatik-native/) — no version catalog entry
 
 [libraries]
 desugar = "com.android.tools:desugar_jdk_libs:2.1.5"
@@ -135,11 +129,6 @@ kim = { module = "de.stefan-oltmann:kim", version.ref = "kim" }
 
 materialKolor = { module = "com.materialkolor:material-kolor", version.ref = "materialKolor" }
 
-mlkit-text = { module = "com.google.mlkit:text-recognition", version.ref = "mlkit_text" }
-mlkit-text-chinese = { module = "com.google.mlkit:text-recognition-chinese", version.ref = "mlkit_text_chinese" }
-mlkit-text-japanese = { module = "com.google.mlkit:text-recognition-japanese", version.ref = "mlkit_text_japanese" }
-mlkit-text-korean = { module = "com.google.mlkit:text-recognition-korean", version.ref = "mlkit_text_korean" }
-mlkit-genai-prompt = { module = "com.google.mlkit:genai-prompt", version.ref = "mlkit_genai_prompt" }
 onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version.ref = "onnxruntime" }
 coroutines-play-services = "org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.11.0"
 

@@ -2,11 +2,9 @@
 package eu.kanade.tachiyomi.ui.reader.viewer.webgpu
 
 import ca.mpreg.webgpuviewer.viewer.ImagePage
-import mihon.app.di.appGraph
 
 internal fun WebGpuViewer.installFeatureExtensions() {
     installBuiltinWebGpuExtensions()
-    HyoukanWebGpuRuntime.setTranslationManager(this, activity.appGraph.mtlController)
 }
 
 internal fun WebGpuViewer.featurePageContext(page: ViewerReaderPage) = WebGpuPageRef(
@@ -22,12 +20,12 @@ internal suspend fun WebGpuViewer.transformFeatureBytes(
 
 internal fun WebGpuViewer.bypassStreamingForFeatures(): Boolean = WebGpuExtensions.hasByteTransforms()
 
-internal fun WebGpuViewer.displayFeaturePage(page: ViewerReaderPage, original: ImagePage): ImagePage =
-    displayTranslationPage(page, original)
+internal fun WebGpuViewer.displayFeaturePage(
+    @Suppress("unused") page: ViewerReaderPage,
+    original: ImagePage,
+): ImagePage = original
 
-internal fun WebGpuViewer.onFeatureImageCleanup(image: ImagePage) {
-    onTranslationImageCleanup(image)
-}
+internal fun WebGpuViewer.onFeatureImageCleanup(@Suppress("unused") image: ImagePage) = Unit
 
 internal fun WebGpuViewer.onFeatureViewerDestroyed() {
     closeFeatureDiagnostics()
@@ -37,7 +35,5 @@ internal fun WebGpuViewer.onFeatureViewerDestroyed() {
     destroyHyoukanPresentation()
     destroyHyoukanMemory()
     destroyFeatureRestore()
-    onTranslationViewerDestroyed()
-    HyoukanWebGpuRuntime.setTranslationManager(this, null)
 }
 // KMK <--

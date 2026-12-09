@@ -410,12 +410,6 @@ abstract class PagerViewer(
         moveRight()
     }
 
-    override fun retryTranslation() {
-        val page = currentReaderPage ?: return
-        page.status = Page.State.Queue
-        page.chapter.pageLoader?.retryPage(page)
-    }
-
     override val currentReaderPage: ReaderPage?
         get() = currentPage as? ReaderPage
 

@@ -363,11 +363,8 @@ and report the actual result separately.
 
 ## App unit tests
 
-The app module's unit tests are flavored: `compileMtlDebugUnitTestKotlin` and
-`compileNomtlDebugUnitTestKotlin`. The unqualified `compileDebugUnitTestKotlin` resolves in the
-flavorless modules (domain, data) and never compiles the app's test sources, so a broken app test
-can survive a whole sweep. The bugsanitizer default sweep therefore runs `app:testMtlDebugUnitTest`
-and compiles `app:compileNomtlDebugUnitTestKotlin`.
+The app module is flavorless (`app:compileDebugUnitTestKotlin` / `app:testDebugUnitTest`). The
+bugsanitizer default sweep runs `app:testDebugUnitTest`.
 
 The vendored upstream viewer lives in `viewer/webgpu/upstream/`, but that directory is **not** a
 package: the files keep Mihon's `eu.kanade.tachiyomi.ui.reader.viewer.webgpu` package, so upstream's

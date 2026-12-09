@@ -1,8 +1,5 @@
 // KMK --> The upscaling stack: the spine (policy/identity/schedule/status/models) plus the
-// native backends (NCNN JNI, ONNX Runtime, simple resample). Compiled once and consumed by
-// both flavors — upscaling is deliberately NOT gated on the MTL engine; the JNI bridge and
-// the ORT session live here so the nomtl APK gets native upscaling too. The NCNN prebuilt
-// archives still come from the external/yakuyomi-engine submodule (see cpp/CMakeLists.txt).
+// runtime backends (ONNX Runtime NNAPI/CPU and simple resample). Compiled once without NDK/CMake.
 plugins {
     id("mihon.library")
     kotlin("plugin.serialization")
@@ -10,26 +7,6 @@ plugins {
 
 android {
     namespace = "upscale"
-    ndkVersion = "28.2.13676358"
-
-    defaultConfig {
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
-        }
-        externalNativeBuild {
-            cmake {
-                cppFlags += "-std=c++17"
-                arguments += "-DANDROID_STL=c++_static"
-            }
-        }
-    }
-
-    externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.22.1"
-        }
-    }
 }
 
 kotlin {
@@ -47,7 +24,7 @@ dependencies {
     api(kotlinx.coroutines.core)
     api(kotlinx.serialization.json)
     api(libs.okhttp.core)
-    // ONNX Runtime for the NNAPI/CPU upscaler path (OCR shares the same AAR inside :yakuyomi).
+    // ONNX Runtime for the NNAPI/CPU upscaler path.
     implementation(libs.onnxruntime.android)
 }
 // KMK <--

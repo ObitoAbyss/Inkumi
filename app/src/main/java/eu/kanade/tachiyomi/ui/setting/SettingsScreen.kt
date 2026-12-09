@@ -67,10 +67,8 @@ import eu.kanade.presentation.more.settings.screen.SettingsReaderRoute
 import eu.kanade.presentation.more.settings.screen.SettingsSecurityRoute
 import eu.kanade.presentation.more.settings.screen.SettingsTrackingRoute
 import eu.kanade.presentation.more.settings.screen.SettingsUpscalerRoute
-import eu.kanade.presentation.more.settings.screen.SettingsYakuyomiRoute
 import eu.kanade.presentation.more.settings.screen.about.getVersionName
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
-import eu.kanade.tachiyomi.BuildConfig
 import exh.assets.EhAssets
 import exh.assets.ehassets.EhLogo
 import mihon.core.navigation.AboutRoute
@@ -289,13 +287,9 @@ private data class Item(
     val formatSubtitle: @Composable () -> String = { stringResource(subtitleRes) },
     val icon: ImageVector,
     val route: NavKey,
-    // KMK -->
-    /** Hidden on the no-MTL build, which ships without the AI engine behind this screen. */
-    val mtlOnly: Boolean = false,
-    // KMK <--
 )
 
-private val items = listOfNotNull(
+private val items = listOf(
     Item(
         titleRes = MR.strings.pref_category_appearance,
         subtitleRes = MR.strings.pref_appearance_summary,
@@ -368,17 +362,7 @@ private val items = listOfNotNull(
         route = SettingsEhRoute,
     ),
     // SY <--
-    // KMK --> AI feature categories. Off-device MTL needs no local engine, but the no-MTL
-    // build is meant to be the one without AI features at all, so they are hidden there.
-    // The upscaler is the exception: it is decoupled from translation entirely (the spine has
-    // no MTL gate), so native inference works on the no-MTL flavor too.
-    Item(
-        titleRes = KMR.strings.pref_yakuyomi_enabled,
-        subtitleRes = KMR.strings.pref_yakuyomi_enabled_summary,
-        icon = Icons.Outlined.Language,
-        route = SettingsYakuyomiRoute,
-        mtlOnly = true,
-    ),
+    // KMK --> Upscaler is standalone (no AI translation dependency).
     Item(
         titleRes = KMR.strings.pref_upscale_title,
         subtitleRes = KMR.strings.pref_upscale_enabled_summary,
@@ -418,5 +402,5 @@ private val items = listOfNotNull(
         route = AboutRoute,
     ),
     // KMK -->
-).filterNot { it.mtlOnly && BuildConfig.IS_NOMTL }
+)
 // KMK <--

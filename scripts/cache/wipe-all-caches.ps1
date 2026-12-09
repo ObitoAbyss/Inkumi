@@ -68,7 +68,6 @@ Write-Host "`n[2/4] Wiping project .cxx / build / .gradle..." -ForegroundColor C
   "external\imagedecoder-houri\library\build",
   "external\imagedecoder-houri\.cxx",
   "external\imagedecoder-houri\build",
-  "external\yakuyomi-engine\.cxx",
   "external\webgpuviewer-houri\.cxx",
   "app\.cxx",
   "app\build",
@@ -76,8 +75,7 @@ Write-Host "`n[2/4] Wiping project .cxx / build / .gradle..." -ForegroundColor C
   ".gradle",
   ".kotlin",
   ".gradle-home",
-  ".cxx",
-  "yakuyomi-engine\.cxx"
+  ".cxx"
 ) | ForEach-Object { Remove-Target $_ $_ }
 
 # Also wipe any stray .cxx under external (catches future modules)

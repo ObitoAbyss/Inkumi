@@ -11,7 +11,6 @@ import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
-import eu.kanade.tachiyomi.ui.reader.viewer.ReaderTranslation
 import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import eu.kanade.tachiyomi.widget.ViewPagerAdapter
 import kotlinx.coroutines.Job
@@ -185,27 +184,24 @@ class PagerPageHolder(
         val streamFn2 = extraPage?.stream
 
         // KMK -->
-        // Materialise the encoded page only when MTL or upscaling will consume it. Reading it
-        // copies the whole file, so with both off this stays a single streamed read like upstream
-        // instead of one full-page copy per page scrolled past. The read is also moved inside
-        // withIOContext, since this runs on the holder's MainScope.
+        // Materialise the encoded page only when upscaling will consume it. Reading copies the whole
+        // file, so with upscaling off this stays a single streamed read like upstream.
         val mangaId = page.chapter.chapter.manga_id
-        val needsOriginalBytes = extraPage == null && ReaderTranslation.needsOriginalBytes(page)
-        var translationBytes: ByteArray? = null
+        val needsOriginalBytes = extraPage == null && UpscaleReaderBridge.isUpscaleActive(mangaId)
+        var originalBytes: ByteArray? = null
         // KMK <--
 
         try {
             val (source, isAnimated, background) = withIOContext {
                 if (needsOriginalBytes) {
-                    translationBytes = try {
+                    originalBytes = try {
                         streamFn().use { it.readBytes() }
                     } catch (_: Exception) {
                         null
                     }
                 }
-                // Display-time upscale of the original bytes (translation below keeps the
-                // originals). Null falls back to the untouched stream.
-                val displayBytes: ByteArray? = translationBytes?.let { bytes ->
+                // Display-time upscale of the original bytes. Null falls back to the untouched stream.
+                val displayBytes: ByteArray? = originalBytes?.let { bytes ->
                     val chapterId = page.chapter.chapter.id ?: return@let bytes
                     UpscaleReaderBridge.upscaleDisplayBytes(
                         mangaId = mangaId,
@@ -217,7 +213,7 @@ class PagerPageHolder(
                 // Reuse the captured bytes when we have them, so the source is never read twice.
                 val byteSource: okio.BufferedSource = when {
                     displayBytes != null -> Buffer().write(displayBytes)
-                    translationBytes != null -> Buffer().write(translationBytes!!)
+                    originalBytes != null -> Buffer().write(originalBytes!!)
                     else -> streamFn().source().buffer()
                 }
                 byteSource.use { source ->
@@ -267,13 +263,6 @@ class PagerPageHolder(
                 }
                 removeErrorLayout()
             }
-
-            // KMK -->
-            ReaderTranslation.translate(scope, page, translationBytes) { webpBytes ->
-                val buffer = Buffer().write(webpBytes)
-                setImage(buffer, false, config)
-            }
-            // KMK <--
         } catch (e: Throwable) {
             logcat(LogPriority.ERROR, e)
             withUIContext {

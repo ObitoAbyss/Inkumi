@@ -1368,12 +1368,6 @@ open class WebGpuViewer(
         applyMemoryBudget("trim")
     }
 
-    override fun retryTranslation() {
-        (currentPage as? ViewerReaderPage)?.let { page ->
-            scheduleTranslation(page, page.sourceBytes())
-        }
-    }
-
     override fun moveToNext() {
         moveRight()
     }

@@ -6,8 +6,8 @@ import dev.zacsweers.metro.Provides
 import dev.zacsweers.metro.SingleIn
 
 /**
- * Metro bindings for the upscaling spine — the exact mirror of `MtlBindings`: the spine classes
- * carry no DI annotations, so this container adapts them, one bootstrap, everything else derived.
+ * Metro bindings for the upscaling spine: the spine classes carry no DI annotations, so this
+ * container adapts them, one bootstrap, everything else derived.
  */
 @BindingContainer
 object UpscaleBindings {

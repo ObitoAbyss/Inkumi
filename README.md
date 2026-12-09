@@ -1,35 +1,31 @@
 <div align="center">
 
 <br/>
-<img src="./.github/readme-images/hyoukan-icon.svg" width="200" height="200" alt="Hyoukan icon"/>
+<img src="./.github/readme-images/inkumi-icon.svg" width="200" height="200" alt="Inkumi icon"/>
 <br/>
- <h1 align="center">Hyoukan</h1>
+ <h1 align="center">Inkumi</h1>
 
-*A new approach to Komikku.*
+*A new approach to manga & novel reading.*
 
-[![Discord](https://img.shields.io/discord/1540509997719355545.svg?label=&labelColor=6A7EC2&color=7389D8&logo=discord&logoColor=FFFFFF)](https://discord.gg/JcQZYvCbYH)
-[![CI](https://img.shields.io/github/actions/workflow/status/PineappleTwilight/komikku-pineapple/build_push.yml?labelColor=27303D&label=CI)](https://github.com/PineappleTwilight/komikku-pineapple/actions/workflows/build_push.yml)
-[![License: Apache-2.0](https://img.shields.io/github/license/PineappleTwilight/komikku-pineapple?labelColor=27303D&color=0877d2)](/LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/obitoabyss-forks/Inkumi/build_push.yml?labelColor=27303D&label=CI)](https://github.com/obitoabyss-forks/Inkumi/actions/workflows/build_push.yml)
+[![License: Apache-2.0](https://img.shields.io/github/license/obitoabyss-forks/Inkumi?labelColor=27303D&color=0877d2)](/LICENSE)
 
 ## Download
 
-[![Stable](https://img.shields.io/github/release/PineappleTwilight/komikku-pineapple.svg?maxAge=3600&label=Stable&labelColor=06599d&color=043b69)](https://github.com/PineappleTwilight/komikku-pineapple/releases/latest)
+[![Stable](https://img.shields.io/github/release/obitoabyss-forks/Inkumi.svg?maxAge=3600&label=Stable&labelColor=06599d&color=043b69)](https://github.com/obitoabyss-forks/Inkumi/releases/latest)
 
 *Requires Android 8.0 or higher.*
 
 <div align="left">
-A free, open source, and bleeding edge manga & novel reader, forked from Komikku (itself based on TachiyomiSY & Mihon/Tachiyomi).
+A free, open source, and bleeding edge manga & novel reader, forked from Hyoukan and Komikku (itself based on TachiyomiSY & Mihon/Tachiyomi).
 
 <div align="left">
 
-## Wiki
-
-[Hyoukan wiki](https://pineappletwilight.github.io/hyoukan)
-
 ## Features
 
-### Hyoukan's unique features:
-- Pineapple-themed UI and branding (adaptive icon with monochrome variant).
+### Inkumi's unique features:
+- Inkumi-themed UI and branding (sumi-ink Enso & sakura adaptive icon with light, dark, and monochrome variants).
+- **Multi-account AniList tracking** — sign in to multiple AniList accounts simultaneously, switch the active account, link a single series across several accounts with independent progress sync, and handle expired sessions cleanly.
 - **A full EPUB & novel reader** — open `.epub` files as *books*, not image strips: the publisher's own typography survives (drop caps, ruby annotations, vertical writing, tables), illustrations, stylesheets and embedded fonts are carried inside the page itself so they always render, and DRM-locked books are detected and refused instead of shown as garbage. Handles both EPUB 2 (`toc.ncx`) and EPUB 3 (`nav.xhtml`) contents, declares the charset from the file itself (Shift_JIS/EUC-JP books are not mojibake), and resolves percent-encoded and non-ASCII file names.
 - **Books live in the manga library** — an `.epub` dropped into any library folder opens as a novel. Entries are auto-detected as BOOK or COMIC from the file's own content, art-book imports keep the comic reader, and a per-entry "Render as book / Render as comic" choice survives library updates; extensions can declare their entry types through a new optional API. A book's real title, author(s), description and declared cover land in the library.
 - **Continuous book reading** — a book scrolls like the continuous manga viewer: the next section flows in before you reach the end, the previous one flows back in above you when you scroll up, and pushing past the very end of a book moves to the next volume.
@@ -55,8 +51,7 @@ A free, open source, and bleeding edge manga & novel reader, forked from Komikku
 - **Improved Discord RPC** — richer reading presence that respects subcategory filtering.
 - **Mihon backports** — the latest reader, experimental decoder, and in-app updater (with a download progress bar).
 - **Chapter completion moan** — optional, randomized (gacha-style 60/30/10) audio when finishing a chapter, with support for user-provided sound packs and configurable 50/50 placement.
-- **AI-powered translation & grammar fixing** — opt-in hybrid pipeline (on-device NCNN detection, ONNX OCR — or the compact PaddleOCR v5 — AOT-GAN inpainting, Canvas typesetting) with cloud LLM translation (Gemini/OpenRouter/custom), a fully on-device LLM option (bundled llama.cpp with a Vulkan backend, or Gemini Nano offline fallback), and an English grammar/vocab fixer; per-page WEBP cache, editable titles/descriptions translation, and breadcrumb notes for consistency.
-- **On-device AI upscaling** — optional Real-CUGAN / Real-ESRGAN / Waifu2x / ArtCNN via NCNN/ONNX Runtime with Vulkan/NPU auto-detect, per-series toggle, presets and 200 MB LRU cache (MTL-gated).
+- **On-device AI upscaling** — optional Real-CUGAN / Real-ESRGAN / Waifu2x via ONNX Runtime (NNAPI NPU/CPU) alongside WebGPU ArtCNN shader upscaling and simple resampling fallbacks, with per-series toggle, category defaults, presets, and a 200 MB LRU cache.
 - **Manga rereading support** — track rereads with full tracker wiring and per-manga reread counts.
 - **Library improvements** — article-ignoring sort (Yokai-style, "A Sign of Affection" sorts under S), a staggered library grid, custom cover image cropping with nudge/zoom controls, source/language badges, sortable categories & subcategories (name, date added, date modified — driving the tab order too), and global-search filtering by source category.
 - **Censor lewd mangas** — blur thumbnails and redact names, tags, and descriptions (works in the library, catalogue, and manga details).
@@ -66,7 +61,7 @@ A free, open source, and bleeding edge manga & novel reader, forked from Komikku
 - **Self-updating extensions** — new versions of your extensions install in the background on a schedule you pick (6-hourly to weekly), with the Private or Shizuku installers.
 - **Private extension installer** — the only installer that needs no install permission at all, verified against the repository signing key before it is stored, and fast even on a large collection.
 - **Extension diagnostics** — failed extensions say why (icon, version, repository, failing source), with one-tap reporting and switchable error popups.
-- **FlareSolverr support** — point Hyoukan at your own FlareSolverr instance for Cloudflare challenges, with a test action and automatic fallback to the built-in solver.
+- **FlareSolverr support** — point Inkumi at your own FlareSolverr instance for Cloudflare challenges, with a test action and automatic fallback to the built-in solver.
 - **Reader fixes for e-ink / ereaders** — deterministic double-page height matching, corrected scaling and RTL/LTR progress bar inversion, page offset for WebGPU, and other rendering fixes.
 - **Achievements** — collectible rank system (Novice → Ultimate) with 50+ achievements, negative/shame, backlog, reading-time, daily/weekly rotating pools (with real progress bars and a library tab that puts the active ones first), per-achievement progress and animated tier gradients — and nothing unlocks until you've finished onboarding and decided to have them.
 - **WebAssembly engine for extensions** — J2V8 + WASM runtime for site WASM bundles (keygen/auth via `WebAssembly.Memory/Table`), LRU module cache and standalone fallback, used for MangaBaka auth and other site WASM.
@@ -142,8 +137,7 @@ Pull requests are welcome. For major changes, please open an issue first to disc
 
 <details><summary>Issues</summary>
 
-1. **Before reporting a new issue, take a look at the [changelog](https://github.com/PineappleTwilight/komikku-pineapple/releases) and the already opened [issues](https://github.com/PineappleTwilight/komikku-pineapple/issues).**
-2. If you are unsure, ask here: [![Discord](https://img.shields.io/discord/1540509997719355545.svg?label=&labelColor=6A7EC2&color=7389D8&logo=discord&logoColor=FFFFFF)](https://discord.gg/JcQZYvCbYH)
+1. **Before reporting a new issue, take a look at the [changelog](https://github.com/obitoabyss-forks/Inkumi/releases) and the already opened [issues](https://github.com/obitoabyss-forks/Inkumi/issues).**
 
 </details>
 
@@ -157,7 +151,7 @@ Pull requests are welcome. For major changes, please open an issue first to disc
 * If it could be device-dependent, try reproducing on another device (if possible)
 * Don't group unrelated requests into one issue
 
-Use the [issue forms](https://github.com/PineappleTwilight/komikku-pineapple/issues/new/choose) to submit a bug.
+Use the [issue forms](https://github.com/obitoabyss-forks/Inkumi/issues/new/choose) to submit a bug.
 
 </details>
 
@@ -183,8 +177,8 @@ See [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md).
 
 Thank you to all the people who have contributed!
 
-<a href="https://github.com/PineappleTwilight/komikku-pineapple/graphs/contributors">
-    <img src="https://contrib.rocks/image?repo=PineappleTwilight/komikku-pineapple" alt="Hyoukan contributors" title="Hyoukan contributors" width="800"/>
+<a href="https://github.com/obitoabyss-forks/Inkumi/graphs/contributors">
+    <img src="https://contrib.rocks/image?repo=obitoabyss-forks/Inkumi" alt="Inkumi contributors" title="Inkumi contributors" width="800"/>
 </a>
 
 ### Disclaimer

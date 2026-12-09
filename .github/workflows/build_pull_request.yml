@@ -43,7 +43,6 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           fetch-depth: 1
-          # external/llamatik nests llama.cpp as a submodule of its own, so the checkout must be recursive.
           submodules: recursive
 
       - name: Dependency Review
@@ -89,21 +88,6 @@ jobs:
           key: ${{ runner.os }}-apt-${{ hashFiles('.github/workflows/build_pull_request.yml') }}
           restore-keys: |
             ${{ runner.os }}-apt-
-
-      - name: Install Vulkan headers for the MTL on-device LLM
-        run: |
-          # :llamatik-native compiles ggml's Vulkan backend, which needs a shader compiler
-          # plus Vulkan-Hpp and SPIRV-Headers. None of those are usable from the Android
-          # SDK: the NDK hides its bundled glslc from find_package(Vulkan), and no SDK ships
-          # Vulkan-Hpp. wsl-setup.sh does the same staging the local WSL build uses, and its
-          # NDK probe also matches this runner's SDK location. Keep in sync with
-          # llamatik-native/BUILD.md.
-          sudo apt-get update
-          sudo apt-get install -y glslc
-          bash llamatik-native/wsl-setup.sh --headers-only
-          glslc --version
-          test -f /opt/vulkan-headers/vulkan/vulkan.hpp
-          test -f /opt/vulkan-headers/vk_video/vulkan_video_codec_av1std.h
 
       - name: Install native build dependencies
         run: |
@@ -212,7 +196,7 @@ jobs:
 
       - name: Build app
         if: github.repository == github.event.pull_request.head.repo.full_name
-        run: ./gradlew assembleMtlPreview ${{ steps.gradle_flags.outputs.FLAGS }} --build-cache --max-workers=4
+        run: ./gradlew assemblePreview ${{ steps.gradle_flags.outputs.FLAGS }} --build-cache --max-workers=4
         env:
           CCACHE_DIR: /home/runner/.ccache
           CMAKE_C_COMPILER_LAUNCHER: ccache
@@ -221,7 +205,7 @@ jobs:
 
       - name: Build app
         if: github.repository != github.event.pull_request.head.repo.full_name
-        run: ./gradlew assembleMtlPreview --build-cache --max-workers=4
+        run: ./gradlew assemblePreview --build-cache --max-workers=4
         env:
           CCACHE_DIR: /home/runner/.ccache
           CMAKE_C_COMPILER_LAUNCHER: ccache
@@ -258,7 +242,7 @@ jobs:
         if: github.repository == github.event.pull_request.head.repo.full_name && steps.signing.outputs.configured == 'true'
         uses: ./.github/actions/sign-apk
         with:
-          releaseDirectory: app/build/outputs/apk/mtl/preview
+          releaseDirectory: app/build/outputs/apk/preview
           signingKeyBase64: ${{ secrets.SIGNING_KEY }}
           alias: ${{ secrets.ALIAS }}
           keyStorePassword: ${{ secrets.KEY_STORE_PASSWORD }}
@@ -281,7 +265,7 @@ jobs:
           echo "VERSION_TAG=$version_tag" >> $GITHUB_OUTPUT
           echo "COMMIT_COUNT=$commit_count"
           echo "COMMIT_COUNT=$commit_count" >> $GITHUB_OUTPUT
-          mv app/build/outputs/apk/mtl/preview/app-mtl-arm64-v8a-preview${{ steps.signed_filename.outputs.SIGNED_TRAIL }}.apk Inkumi-$version_tag-r$commit_count.apk
+          mv app/build/outputs/apk/preview/app-arm64-v8a-preview${{ steps.signed_filename.outputs.SIGNED_TRAIL }}.apk Inkumi-$version_tag-r$commit_count.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -293,4 +277,4 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: mapping-${{ github.sha }}
-          path: app/build/outputs/mapping/mtl/preview
+          path: app/build/outputs/mapping/preview

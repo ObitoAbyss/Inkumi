@@ -13,23 +13,19 @@ fun main() {
     val writes = mutableListOf<Triple<String, Long, Boolean>>()
     restorePerMangaSettings(
         mangaId = 42,
-        translateEnabled = true,
         upscaleEnabled = false,
-        setTranslateEnabled = { id, enabled -> writes += Triple("translate", id, enabled) },
         setUpscaleEnabled = { id, enabled -> writes += Triple("upscale", id, enabled) },
     )
     check(
         "flags are re-keyed to the restored manga id",
         writes,
-        listOf(Triple("translate", 42L, true), Triple("upscale", 42L, false)),
+        listOf(Triple("upscale", 42L, false)),
     )
 
     writes.clear()
     restorePerMangaSettings(
         mangaId = 7,
-        translateEnabled = null,
         upscaleEnabled = null,
-        setTranslateEnabled = { id, enabled -> writes += Triple("translate", id, enabled) },
         setUpscaleEnabled = { id, enabled -> writes += Triple("upscale", id, enabled) },
     )
     check("missing legacy fields leave current toggles untouched", writes, emptyList<Triple<String, Long, Boolean>>())

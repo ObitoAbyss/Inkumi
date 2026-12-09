@@ -60,30 +60,39 @@ class AppIconResourceTest {
     }
 
     @Test
-    fun `frozen book vectors share their optical vertical offset`() {
-        val vectors = listOf(
+    fun `inkumi enso adaptive vectors keep valid safe-zone group scale`() {
+        val adaptiveVectors = listOf(
             "app/src/main/res/drawable/ic_launcher_foreground.xml",
             "app/src/main/res/drawable/ic_launcher_foreground_paper.xml",
             "app/src/main/res/drawable/ic_launcher_monochrome.xml",
-            "app/src/main/res/drawable/ic_houri.xml",
-            "app/src/main/res/drawable/ic_houri_dark.xml",
             "app/src/debug/res/drawable/ic_launcher_foreground.xml",
             "app/src/beta/res/drawable/ic_launcher_foreground.xml",
         )
 
-        vectors.forEach { path ->
-            val groups = readXml(projectFile(path)).getElementsByTagName("group").asElements()
-            groups.single().attribute("android:translateY") shouldBe "1.5"
+        adaptiveVectors.forEach { path ->
+            val group = readXml(projectFile(path)).getElementsByTagName("group").asElements().single()
+            val scale = group.attribute("android:scaleX").toFloat()
+            scale shouldBe group.attribute("android:scaleY").toFloat()
+            (scale in 0.17f..0.20f) shouldBe true
+        }
+
+        val standaloneBrandVectors = listOf(
+            "app/src/main/res/drawable/ic_houri.xml",
+            "app/src/main/res/drawable/ic_houri_dark.xml",
+        )
+        standaloneBrandVectors.forEach { path ->
+            val group = readXml(projectFile(path)).getElementsByTagName("group").asElements().single()
+            val scale = group.attribute("android:scaleX").toFloat()
+            scale shouldBe group.attribute("android:scaleY").toFloat()
+            (scale in 0.23f..0.28f) shouldBe true
         }
     }
 
     @Test
-    fun `repository vector shares the launcher optical vertical offset`() {
-        val svg = readXml(projectFile(".github/readme-images/hyoukan-icon.svg"))
-        val artwork = svg.getElementsByTagName("g").asElements().first()
-
-        artwork.attribute("transform") shouldBe
-            "translate(0 1.5) translate(54 54) scale(0.93) translate(-54 -54)"
+    fun `repository vector uses inkumi icon asset`() {
+        val svg = readXml(projectFile(".github/readme-images/inkumi-icon.svg"))
+        svg.documentElement.attribute("aria-label") shouldBe "Inkumi icon"
+        svg.documentElement.attribute("viewBox") shouldBe "0 0 357 357"
     }
 
     @Test
@@ -92,7 +101,7 @@ class AppIconResourceTest {
         val labels = strings.getElementsByTagName("string").asElements()
             .associate { it.attribute("name") to it.textContent }
 
-        labels["pref_app_icon_default"] shouldBe "Glacier"
+        labels["pref_app_icon_default"] shouldBe "Inkumi"
         labels["pref_app_icon_legacy"] shouldBe "Houri (legacy)"
     }
 

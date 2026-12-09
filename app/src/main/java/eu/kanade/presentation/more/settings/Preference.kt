@@ -22,13 +22,9 @@ sealed class Preference {
      * greys/hides via [StatusWrapper]), these describe *why* a row can never be usable:
      *
      * @param dependsOn hide unless another component's state matches ([PreferenceDependency]).
-     * @param mtlOnly hide in no-MTL (`nomtl`) builds where the on-device engine is absent.
-     * @param ramGated hide on devices without enough RAM for the on-device MTL pipeline.
      * @param grayOut show dimmed and non-interactive instead of hiding when a gate fails.
      */
     abstract val dependsOn: PreferenceDependency?
-    abstract val mtlOnly: Boolean
-    abstract val ramGated: Boolean
     /**
      * When true, a row that fails its gates stays visible but rendered dimmed and
      * non-interactive, instead of being removed. Opt-in only; default hides.
@@ -55,8 +51,6 @@ sealed class Preference {
             val onClick: (() -> Unit)? = null,
             // KMK -->
             override val dependsOn: PreferenceDependency? = null,
-            override val mtlOnly: Boolean = false,
-            override val ramGated: Boolean = false,
             override val grayOut: Boolean = false,
             // KMK <--
         ) : PreferenceItem<String, Unit>() {
@@ -74,8 +68,6 @@ sealed class Preference {
             override val onValueChanged: suspend (value: Boolean) -> Boolean = { true },
             // KMK -->
             override val dependsOn: PreferenceDependency? = null,
-            override val mtlOnly: Boolean = false,
-            override val ramGated: Boolean = false,
             override val grayOut: Boolean = false,
             // KMK <--
         ) : PreferenceItem<Boolean, Boolean>() {
@@ -96,8 +88,6 @@ sealed class Preference {
             override val onValueChanged: suspend (value: Int) -> Unit = {},
             // KMK -->
             override val dependsOn: PreferenceDependency? = null,
-            override val mtlOnly: Boolean = false,
-            override val ramGated: Boolean = false,
             override val grayOut: Boolean = false,
             // KMK <--
         ) : PreferenceItem<Int, Unit>() {
@@ -120,8 +110,6 @@ sealed class Preference {
             override val onValueChanged: suspend (value: T) -> Boolean = { true },
             // KMK -->
             override val dependsOn: PreferenceDependency? = null,
-            override val mtlOnly: Boolean = false,
-            override val ramGated: Boolean = false,
             override val grayOut: Boolean = false,
             // KMK <--
         ) : PreferenceItem<T, Boolean>() {
@@ -148,8 +136,6 @@ sealed class Preference {
             override val onValueChanged: suspend (value: String) -> Unit = {},
             // KMK -->
             override val dependsOn: PreferenceDependency? = null,
-            override val mtlOnly: Boolean = false,
-            override val ramGated: Boolean = false,
             override val grayOut: Boolean = false,
             // KMK <--
         ) : PreferenceItem<String, Unit>()
@@ -178,8 +164,6 @@ sealed class Preference {
             override val onValueChanged: suspend (value: Set<T>) -> Boolean = { true },
             // KMK -->
             override val dependsOn: PreferenceDependency? = null,
-            override val mtlOnly: Boolean = false,
-            override val ramGated: Boolean = false,
             override val grayOut: Boolean = false,
             // KMK <--
         ) : PreferenceItem<Set<T>, Boolean>()
@@ -198,8 +182,6 @@ sealed class Preference {
             val allowEmpty: Boolean = false,
             // KMK -->
             override val dependsOn: PreferenceDependency? = null,
-            override val mtlOnly: Boolean = false,
-            override val ramGated: Boolean = false,
             override val grayOut: Boolean = false,
             // KMK <--
         ) : PreferenceItem<String, Boolean>() {
@@ -218,8 +200,6 @@ sealed class Preference {
             val isPriority: Boolean = false,
             val onLongClick: (() -> Unit)? = null,
             override val dependsOn: PreferenceDependency? = null,
-            override val mtlOnly: Boolean = false,
-            override val ramGated: Boolean = false,
             override val grayOut: Boolean = false,
             // KMK <--
         ) : PreferenceItem<String, Unit>() {
@@ -241,8 +221,6 @@ sealed class Preference {
             override val subtitle: String? = null,
             // KMK -->
             override val dependsOn: PreferenceDependency? = null,
-            override val mtlOnly: Boolean = false,
-            override val ramGated: Boolean = false,
             override val grayOut: Boolean = false,
             // KMK <--
         ) : PreferenceItem<String, Unit>() {
@@ -256,8 +234,6 @@ sealed class Preference {
             override val title: String,
             // KMK -->
             override val dependsOn: PreferenceDependency? = null,
-            override val mtlOnly: Boolean = false,
-            override val ramGated: Boolean = false,
             override val grayOut: Boolean = false,
             // KMK <--
         ) : PreferenceItem<String, Unit>() {
@@ -271,8 +247,6 @@ sealed class Preference {
             override val title: String,
             // KMK -->
             override val dependsOn: PreferenceDependency? = null,
-            override val mtlOnly: Boolean = false,
-            override val ramGated: Boolean = false,
             override val grayOut: Boolean = false,
             // KMK <--
             // Rendered inside a LazyColumn item, which is a single measurement slot, not a Column:
@@ -299,8 +273,6 @@ sealed class Preference {
         val preferenceItems: ImmutableList<PreferenceItem<out Any, out Any>>,
         // KMK -->
         override val dependsOn: PreferenceDependency? = null,
-        override val mtlOnly: Boolean = false,
-        override val ramGated: Boolean = false,
         override val grayOut: Boolean = false,
         // KMK <--
     ) : Preference()

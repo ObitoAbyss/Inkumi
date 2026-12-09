@@ -15,6 +15,9 @@ files moved. See .github/scripts/release_notes.py.
 - Rebranded user-facing app identity, package ID (`app.inkumi`), deep-link schemes (`inkumi://`), updater repository, user agents, crash/export filenames, and achievement titles to **Inkumi**
 - Parameterized OAuth tracker client IDs, secrets, and redirect URIs via Gradle properties (`BuildConfig`) for fork branding
 - Added per-account controls inside the unified tracking card, readable AniList score scale labels, account summary in Tracking settings, profile sync, and delete confirmation in AniList Accounts
+- Updated the **Inkumi** app icon, themed adaptive icon variants, in-app brand emblems, and README artwork to the new sumi-ink Enso & sakura emblem
+- Removed the built-in AI translation (MTL / YakuYomi / local LLM) pipeline and simplified builds to a single unified APK with no flavor split
+- Streamlined AI upscaling around ONNX Runtime (NNAPI NPU/CPU), WebGPU ArtCNN, and simple resampling fallbacks — removing NCNN C++ native libraries and unused submodules for smaller builds and cleaner project setup
 
 ### Fix
 - Scoped tracking refresh errors, mismatch badges, and expired-session handling per AniList account instead of logging out or badging all AniList accounts together

@@ -58,7 +58,6 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.ui.reader.viewer.Viewer
 import eu.kanade.tachiyomi.ui.reader.viewer.novel.NovelHighlights
-import eu.kanade.tachiyomi.ui.reader.viewer.shouldAutoResolveReaderType
 import eu.kanade.tachiyomi.util.chapter.filterDownloaded
 import eu.kanade.tachiyomi.util.chapter.removeDuplicates
 import exh.metadata.metadata.RaisedSearchMetadata
@@ -1585,14 +1584,7 @@ class ReaderViewModel(
                 val autoReaderType = manga.defaultReaderType(
                     manga.mangaType(sourceName = sourceManager.get(manga.source)?.name),
                 )
-                val continuousCandidate = autoReaderType == ReadingMode.WEBTOON.flagValue ||
-                    autoReaderType == ReadingMode.CONTINUOUS_VERTICAL.flagValue
-                val allowAuto = shouldAutoResolveReaderType(
-                    autoWebtoonEnabled = true,
-                    mtlEnabled = globalAppGraph.mtlController.isEnabledForManga(manga.id),
-                    candidateIsContinuous = continuousCandidate,
-                )
-                (if (allowAuto) autoReaderType else null) ?: categoryReadingMode() ?: default
+                autoReaderType ?: categoryReadingMode() ?: default
             }
             resolveDefault && readingMode == ReadingMode.DEFAULT -> categoryReadingMode() ?: default
             else -> manga.readingMode.toInt()

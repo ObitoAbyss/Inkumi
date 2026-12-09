@@ -215,17 +215,15 @@ data object SettingsUpscalerRoute : NavKey, SearchableRoute {
                     preference = prefs.backend(),
                     entries = persistentMapOf(
                         "AUTO" to stringResource(KMR.strings.pref_upscale_backend_auto),
-                        "VULKAN" to stringResource(KMR.strings.pref_upscale_backend_vulkan),
                         "NPU" to stringResource(KMR.strings.pref_upscale_backend_npu),
                         "CPU" to stringResource(KMR.strings.pref_upscale_backend_cpu),
                     ),
                     title = stringResource(KMR.strings.pref_upscale_backend),
-                    subtitle = if (backend == "AUTO") {
+                    subtitle = if (backend == "AUTO" || backend == "VULKAN") {
                         stringResource(KMR.strings.pref_upscale_backend_auto) + " — " +
                             stringResource(KMR.strings.pref_upscale_backend_auto_summary)
                     } else {
                         when (backend) {
-                            "VULKAN" -> stringResource(KMR.strings.pref_upscale_backend_vulkan)
                             "NPU" -> stringResource(KMR.strings.pref_upscale_backend_npu)
                             else -> stringResource(KMR.strings.pref_upscale_backend_cpu)
                         } + readinessSuffix(backendStatuses, backend)
@@ -611,11 +609,10 @@ data object SettingsUpscalerRoute : NavKey, SearchableRoute {
         statuses: Map<String, kotlinx.coroutines.flow.StateFlow<upscale.core.Readiness>>,
         backend: String,
     ): String = when (backend) {
-        "AUTO" -> ""
+        "AUTO", "VULKAN" -> ""
         else -> statuses[
             when (backend) {
-                "VULKAN" -> "ncnn"
-                "NPU" -> "ort"
+                "NPU", "CPU" -> "ort"
                 else -> "simple"
             },
         ]?.value?.let { readiness0 ->

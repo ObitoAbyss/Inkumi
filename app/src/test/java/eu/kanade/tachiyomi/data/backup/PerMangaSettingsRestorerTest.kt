@@ -16,14 +16,11 @@ class PerMangaSettingsRestorerTest {
 
         restorePerMangaSettings(
             mangaId = 42,
-            translateEnabled = true,
             upscaleEnabled = false,
-            setTranslateEnabled = { id, enabled -> writes += Triple("translate", id, enabled) },
             setUpscaleEnabled = { id, enabled -> writes += Triple("upscale", id, enabled) },
         )
 
         writes shouldBe listOf(
-            Triple("translate", 42L, true),
             Triple("upscale", 42L, false),
         )
     }
@@ -34,9 +31,7 @@ class PerMangaSettingsRestorerTest {
 
         restorePerMangaSettings(
             mangaId = 7,
-            translateEnabled = null,
             upscaleEnabled = null,
-            setTranslateEnabled = { id, enabled -> writes += Triple("translate", id, enabled) },
             setUpscaleEnabled = { id, enabled -> writes += Triple("upscale", id, enabled) },
         )
 
@@ -49,10 +44,8 @@ class PerMangaSettingsRestorerTest {
 
         restorePerMangaSettings(
             mangaId = 9,
-            translateEnabled = false,
-            upscaleEnabled = null,
-            setTranslateEnabled = { id, enabled -> writes += id to enabled },
-            setUpscaleEnabled = { _, _ -> error("unexpected upscale write") },
+            upscaleEnabled = false,
+            setUpscaleEnabled = { id, enabled -> writes += id to enabled },
         )
 
         writes shouldBe listOf(9L to false)

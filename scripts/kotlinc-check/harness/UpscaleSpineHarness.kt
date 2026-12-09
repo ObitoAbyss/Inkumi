@@ -49,7 +49,7 @@ fun main() {
         native: Boolean = true,
         vulkan: Boolean = true,
         npu: Boolean = false,
-        models: List<ModelCandidate> = listOf(ModelCandidate("realcugan-2x", 2, "NCNN")),
+        models: List<ModelCandidate> = listOf(ModelCandidate("realcugan-2x", 2, "ONNX")),
         ready: (String) -> Boolean = { true },
     ) = PolicyInput(
         readerKind = readerKind,
@@ -98,13 +98,20 @@ fun main() {
     check("NATIVE has no simple fallback", nativeOnly.steps.all { it is UpscalePlan.Step.Native })
 
     // ---- plan: backend ordering and probes ----
-    val noVulkan = UpscalePolicy.plan(
+    val noNpu = UpscalePolicy.plan(
         UpscaleConfig(enabled = true, mode = UpscaleMode.NATIVE, backendPref = BackendPref.AUTO),
-        input(vulkan = false),
+        input(npu = false),
     )
-    val noVulkanBackends = noVulkan.steps.filterIsInstance<UpscalePlan.Step.Native>().map { it.backendPref }
-    check("no-vulkan plan skips VULKAN", BackendPref.VULKAN !in noVulkanBackends)
-    check("no-vulkan plan keeps CPU", BackendPref.CPU in noVulkanBackends)
+    val noNpuBackends = noNpu.steps.filterIsInstance<UpscalePlan.Step.Native>().map { it.backendPref }
+    check("no-npu plan skips NPU", BackendPref.NPU !in noNpuBackends)
+    check("no-npu plan keeps CPU", BackendPref.CPU in noNpuBackends)
+
+    val legacyVulkan = UpscalePolicy.plan(
+        UpscaleConfig(enabled = true, mode = UpscaleMode.NATIVE, backendPref = BackendPref.VULKAN),
+        input(npu = false),
+    )
+    val legacyVulkanBackends = legacyVulkan.steps.filterIsInstance<UpscalePlan.Step.Native>().map { it.backendPref }
+    check("legacy VULKAN falls back to CPU ONNX", legacyVulkanBackends == listOf(BackendPref.CPU))
 
     val npuPlan = UpscalePolicy.plan(
         UpscaleConfig(enabled = true, mode = UpscaleMode.NATIVE, backendPref = BackendPref.NPU),
@@ -137,12 +144,12 @@ fun main() {
     // ---- identity: cache keys ----
     val a = "page-a".toByteArray()
     val b = "page-b".toByteArray()
-    val keyA = UpscaleIdentity.nativeKey(a, 2f, "realcugan-2x", "BALANCED", "VULKAN", "NCNN", listOf("p:abc", "b:def"))
-    val keyA2 = UpscaleIdentity.nativeKey(a, 2f, "realcugan-2x", "BALANCED", "VULKAN", "NCNN", listOf("p:abc", "b:def"))
-    val keyB = UpscaleIdentity.nativeKey(b, 2f, "realcugan-2x", "BALANCED", "VULKAN", "NCNN", listOf("p:abc", "b:def"))
-    val keyModel = UpscaleIdentity.nativeKey(a, 2f, "realesrgan-2x", "BALANCED", "VULKAN", "NCNN", listOf("p:abc", "b:def"))
-    val keyArtifacts = UpscaleIdentity.nativeKey(a, 2f, "realcugan-2x", "BALANCED", "VULKAN", "NCNN", listOf("p:abc", "b:dead"))
-    val keyFactor = UpscaleIdentity.nativeKey(a, 3f, "realcugan-2x", "BALANCED", "VULKAN", "NCNN", listOf("p:abc", "b:def"))
+    val keyA = UpscaleIdentity.nativeKey(a, 2f, "realcugan-2x", "BALANCED", "NPU", "ONNX", listOf("m:abc"))
+    val keyA2 = UpscaleIdentity.nativeKey(a, 2f, "realcugan-2x", "BALANCED", "NPU", "ONNX", listOf("m:abc"))
+    val keyB = UpscaleIdentity.nativeKey(b, 2f, "realcugan-2x", "BALANCED", "NPU", "ONNX", listOf("m:abc"))
+    val keyModel = UpscaleIdentity.nativeKey(a, 2f, "realesrgan-4x", "BALANCED", "NPU", "ONNX", listOf("m:abc"))
+    val keyArtifacts = UpscaleIdentity.nativeKey(a, 2f, "realcugan-2x", "BALANCED", "NPU", "ONNX", listOf("m:dead"))
+    val keyFactor = UpscaleIdentity.nativeKey(a, 3f, "realcugan-2x", "BALANCED", "NPU", "ONNX", listOf("m:abc"))
     check("identity is deterministic", keyA == keyA2)
     check("different bytes → different key", keyA != keyB)
     check("different model → different key", keyA != keyModel)
@@ -170,16 +177,16 @@ fun main() {
         }
         kotlinx.coroutines.yield()
 
-        hub.markRunning(1L, 2L, 3, "ncnn")
+        hub.markRunning(1L, 2L, 3, "ort")
         val runningChapter = hub.chapters.value[1L to 2L]
         check("running marks the page", runningChapter?.pages?.get(3)?.state == UpscaleStatusHub.PageState.RUNNING)
 
-        hub.markDone(1L, 2L, 3, "ncnn", "realcugan-2x", elapsedMs = 42, fromCache = false)
+        hub.markDone(1L, 2L, 3, "ort", "realcugan-2x", elapsedMs = 42, fromCache = false)
         // The controller, not the hub, emits Served events — mirror it here so the event
         // subscriber path is exercised too.
         hub.tryEmit(
             UpscaleStatusHub.Event.Served(
-                mangaId = 1L, chapterId = 2L, pageIndex = 3, backendId = "ncnn",
+                mangaId = 1L, chapterId = 2L, pageIndex = 3, backendId = "ort",
                 modelId = "realcugan-2x", cacheKey = "key", elapsedMs = 42, prefetched = false,
             ),
         )
@@ -189,7 +196,7 @@ fun main() {
         check("done records model", donePage?.modelId == "realcugan-2x")
         check("done records elapsed", donePage?.elapsedMs == 42L)
 
-        hub.markFellBack(1L, 2L, 4, "ncnn", "ort", "backend not ready")
+        hub.markFellBack(1L, 2L, 4, "ort", "ort", "NPU fallback to CPU")
         hub.markFellBack(1L, 2L, 4, "ort", "simple", "backend not ready")
         hub.markFailed(1L, 2L, 5, "ort", "every step failed")
 

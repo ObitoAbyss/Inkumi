@@ -101,8 +101,6 @@ import eu.kanade.tachiyomi.source.isIncognitoModeEnabled
 import eu.kanade.tachiyomi.source.online.MetadataSource
 import eu.kanade.tachiyomi.source.online.all.EHentai
 import eu.kanade.tachiyomi.ui.manga.ChapterList
-import eu.kanade.tachiyomi.ui.manga.MangaInfoErrorKind
-import eu.kanade.tachiyomi.ui.manga.MangaInfoUiState
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import eu.kanade.tachiyomi.ui.manga.MergedMangaData
 import eu.kanade.tachiyomi.ui.manga.PagePreviewState
@@ -223,12 +221,6 @@ fun MangaScreen(
     // library; there is nothing to decide for a comic from an extension.
     onToggleEntryTypeClick: (() -> Unit)?,
     hazeState: HazeState,
-    // KMK --> Manga-details metadata translation actions (spec 2026-09-23).
-    onMangaInfoEnabledChange: (Boolean) -> Unit,
-    onMangaInfoShowTranslatedChange: (Boolean) -> Unit,
-    onMangaInfoRefresh: () -> Unit,
-    onMangaInfoRetry: () -> Unit,
-    onMangaInfoReset: () -> Unit,
     // KMK <--
 ) {
     val context = LocalContext.current
@@ -311,11 +303,6 @@ fun MangaScreen(
             hazeState = hazeState,
             onBlacklistClicked = onBlacklistClicked,
             onBookmarkColorClicked = { pendingBookmarkColorTargets = it },
-            onMangaInfoEnabledChange = onMangaInfoEnabledChange,
-            onMangaInfoShowTranslatedChange = onMangaInfoShowTranslatedChange,
-            onMangaInfoRefresh = onMangaInfoRefresh,
-            onMangaInfoRetry = onMangaInfoRetry,
-            onMangaInfoReset = onMangaInfoReset,
             // KMK <--
         )
     } else {
@@ -386,12 +373,6 @@ fun MangaScreen(
             hazeState = hazeState,
             onBlacklistClicked = onBlacklistClicked,
             onBookmarkColorClicked = { pendingBookmarkColorTargets = it },
-            onMangaInfoEnabledChange = onMangaInfoEnabledChange,
-            onMangaInfoShowTranslatedChange = onMangaInfoShowTranslatedChange,
-            onMangaInfoRefresh = onMangaInfoRefresh,
-            onMangaInfoRetry = onMangaInfoRetry,
-            onMangaInfoReset = onMangaInfoReset,
-            // KMK -->
             onToggleEntryTypeClick = onToggleEntryTypeClick,
             // KMK <--
         )
@@ -498,11 +479,6 @@ private fun MangaScreenSmallImpl(
     // library; there is nothing to decide for a comic from an extension.
     onToggleEntryTypeClick: (() -> Unit)?,
     hazeState: HazeState,
-    onMangaInfoEnabledChange: (Boolean) -> Unit,
-    onMangaInfoShowTranslatedChange: (Boolean) -> Unit,
-    onMangaInfoRefresh: () -> Unit,
-    onMangaInfoRetry: () -> Unit,
-    onMangaInfoReset: () -> Unit,
     // KMK <--
 ) {
     val chapterListState = rememberLazyListState()
@@ -735,9 +711,6 @@ private fun MangaScreenSmallImpl(
                             isTabletUi = false,
                             appBarPadding = topPadding,
                             manga = state.manga,
-                            // KMK --> Integrated metadata translation replaces the displayed title.
-                            displayTitle = mangaInfoDisplayTitle(state.mangaInfoUiState),
-                            // KMK <--
                             sourceName = remember(state.source, state.mergedData?.sources) {
                                 state.source.getNameForMangaInfo(state.mergedData?.sources)
                             },
@@ -790,30 +763,7 @@ private fun MangaScreenSmallImpl(
                         )
                     }
 
-                    // KMK --> Off-device MTL (MangaTranslator) is available even on no-MTL builds; keep toggles visible.
-                    item(
-                        key = "translate-toggle-${state.manga.id}",
-                        contentType = MangaScreenItem.TRANSLATE_TOGGLE,
-                    ) {
-                        TranslateMangaToggle(manga = state.manga)
-                    }
-
-                    item(
-                        key = "translate-manga-info-toggle-${state.manga.id}",
-                        contentType = MangaScreenItem.TRANSLATE_MANGA_INFO_TOGGLE,
-                    ) {
-                        // KMK --> Integrated control bound to the model-owned controller state.
-                        MangaInfoTranslationControl(
-                            uiState = state.mangaInfoUiState,
-                            onEnabledChange = onMangaInfoEnabledChange,
-                            onShowTranslatedChange = onMangaInfoShowTranslatedChange,
-                            onRefresh = onMangaInfoRefresh,
-                            onRetry = onMangaInfoRetry,
-                            onReset = onMangaInfoReset,
-                        )
-                        // KMK <--
-                    }
-
+                    // KMK -->
                     item(
                         key = "upscale-toggle-${state.manga.id}",
                         contentType = MangaScreenItem.UPSCALE_TOGGLE,
@@ -844,9 +794,7 @@ private fun MangaScreenSmallImpl(
                     ) {
                         ExpandableMangaDescription(
                             defaultExpandState = state.isFromSource && !state.manga.favorite,
-                            // KMK --> Integrated metadata translation replaces the displayed description.
-                            description = mangaInfoDisplayDescription(state.manga, state.mangaInfoUiState),
-                            // KMK <--
+                            description = state.manga.description,
                             tagsProvider = { state.manga.genre },
                             notes = state.manga.notes,
                             onTagSearch = onTagSearch,
@@ -1113,11 +1061,6 @@ private fun MangaScreenLargeImpl(
     // library; there is nothing to decide for a comic from an extension.
     onToggleEntryTypeClick: (() -> Unit)?,
     hazeState: HazeState,
-    onMangaInfoEnabledChange: (Boolean) -> Unit,
-    onMangaInfoShowTranslatedChange: (Boolean) -> Unit,
-    onMangaInfoRefresh: () -> Unit,
-    onMangaInfoRetry: () -> Unit,
-    onMangaInfoReset: () -> Unit,
     // KMK <--
 ) {
     val layoutDirection = LocalLayoutDirection.current
@@ -1342,9 +1285,6 @@ private fun MangaScreenLargeImpl(
                             isTabletUi = true,
                             appBarPadding = contentPadding.calculateTopPadding(),
                             manga = state.manga,
-                            // KMK --> Integrated metadata translation replaces the displayed title.
-                            displayTitle = mangaInfoDisplayTitle(state.mangaInfoUiState),
-                            // KMK <--
                             sourceName = remember(state.source, state.mergedData?.sources) {
                                 state.source.getNameForMangaInfo(state.mergedData?.sources)
                             },
@@ -1389,16 +1329,7 @@ private fun MangaScreenLargeImpl(
                             onToggleEntryTypeClicked = onToggleEntryTypeClick,
                             // KMK <--
                         )
-                        // KMK --> Tablet layout: off-device toggle available on nomtl as well.
-                        TranslateMangaToggle(manga = state.manga)
-                        MangaInfoTranslationControl(
-                            uiState = state.mangaInfoUiState,
-                            onEnabledChange = onMangaInfoEnabledChange,
-                            onShowTranslatedChange = onMangaInfoShowTranslatedChange,
-                            onRefresh = onMangaInfoRefresh,
-                            onRetry = onMangaInfoRetry,
-                            onReset = onMangaInfoReset,
-                        )
+                        // KMK -->
                         UpscaleMangaToggle(manga = state.manga)
                         // KMK <--
                         // SY -->
@@ -1411,9 +1342,7 @@ private fun MangaScreenLargeImpl(
                         // SY <--
                         ExpandableMangaDescription(
                             defaultExpandState = true,
-                            // KMK --> Integrated metadata translation replaces the displayed description.
-                            description = mangaInfoDisplayDescription(state.manga, state.mangaInfoUiState),
-                            // KMK <--
+                            description = state.manga.description,
                             tagsProvider = { state.manga.genre },
                             notes = state.manga.notes,
                             onTagSearch = onTagSearch,

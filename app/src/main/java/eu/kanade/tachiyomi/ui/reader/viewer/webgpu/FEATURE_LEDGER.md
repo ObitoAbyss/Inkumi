@@ -150,7 +150,7 @@ and both debug APK assemblies. These are the compatibility edits that made it gr
 | Preferences / settings UI | Existing Hyoukan keys and rows remain in `ReadingModePage`; the upstream panel adds only crop-instead-of-zoom, double-tap disable, WGSL/sampler and fast/final controls, so shared rows render once. The unwired `pref_dual_page_view` and duplicate property facades are removed; `WebGpuSettingsPanelTest` pins ownership. `launchOrToast`/`toastIfNoActivity` are ported into `ContextExtensions.kt`; the seven absent `mihon.icons.*` imports use the app's existing rounded Material icons, including extended `DragHandle` |
 | `ReaderPage` / `HttpPageLoader` | `DownloadStream` coexists with whole-page retry, requery and per-URL download locks; large images stay dense and unsplit like Mihon, with legacy segment keys retained only for cleanup |
 | `ReaderChapter` / `ReaderViewModel` | Identity positions, saved-index coordinates and progress writes remain app-owned; synthetic split indexes are removed |
-| Upscale / MTL | `UpscaleReaderBridge` and `MtlController` remain the only engine seams |
+| Upscale | `UpscaleReaderBridge` remains the engine seam |
 | Shared device memory | One `DeviceTier`/`MemoryPressure` vocabulary shared with `core:common` |
 | Native loading / R8 | Official `androidx.webgpu` dependency and required keep rules retained; runtime has a direct-load retry |
 | Master reconciliation | All noncolliding files from local master `0d1a5391a` match byte-for-byte; five collisions are content-merged, including `showBookProgress`, `LibraryUpdateHarness`, `CustomShortcutIconSourceHarness`, and the mode-only `run.sh` fix |

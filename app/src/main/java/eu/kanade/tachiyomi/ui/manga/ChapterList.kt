@@ -22,9 +22,6 @@ sealed class ChapterList {
         val sourceName: String?,
         val showScanlator: Boolean,
         // SY <--
-        val translationProgress: Int = 0,
-        val isTranslating: Boolean = false,
-        val isTranslationError: Boolean = false,
     ) : ChapterList() {
         val id = chapter.id
         val isDownloaded = downloadState == Download.State.DOWNLOADED

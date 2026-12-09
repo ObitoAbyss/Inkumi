@@ -5,7 +5,6 @@ import eu.kanade.domain.connections.service.WebhookPreferences
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import exh.log.xLogE
-import exh.yakuyomi.TranslationPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -41,7 +40,6 @@ class FeatureAchievementHooks(
     private val connectionsPreferences: ConnectionsPreferences,
     private val webhookPreferences: WebhookPreferences,
     private val readerPreferences: ReaderPreferences,
-    private val translationPreferences: TranslationPreferences,
     private val libraryPreferences: LibraryPreferences,
     // KMK --> Tracker-connect achievements: they count the trackers the DB actually holds.
     private val trackRepository: TrackRepository,
@@ -65,7 +63,6 @@ class FeatureAchievementHooks(
         watch(scope, { uiPreferences.censorLewdManga() }, { it }, "censor_toggle")
         watch(scope, { connectionsPreferences.enableDiscordRPC() }, { it }, "discord_rpc")
         watch(scope, { readerPreferences.chapterCompletionSound() }, { it }, "moan_enabled")
-        watch(scope, { translationPreferences.autoTranslateOnDownload() }, { it }, "mtl_auto_download")
         watch(scope, { webhookPreferences.enabled() }, { it }, "webhook")
         watch(scope, { libraryPreferences.smartScanlatorMerge() }, { it }, "smart_filter")
         watch(
@@ -74,9 +71,6 @@ class FeatureAchievementHooks(
             { it == LibraryDisplayMode.StaggeredGrid },
             "staggered_grid",
         )
-        // A model path or glossary JSON is the only evidence either was ever configured.
-        watch(scope, { translationPreferences.localModel() }, { it.isNotBlank() }, "mtl_local")
-        watch(scope, { translationPreferences.glossaryJson() }, { it.isNotBlank() }, "mtl_glossary")
         // Reading with the cutout left on, and turning the AST search parser on: both are
         // settings, so both belong with the rest of them rather than in a screen's onClick.
         // KMK --> NOT seeded: both preferences default to true, so a seed read fires on every
@@ -85,16 +79,6 @@ class FeatureAchievementHooks(
         watch(scope, { readerPreferences.drawUnderCutout() }, { it }, "cutout_enthusiast", seeded = false)
         watch(scope, { libraryPreferences.librarySearchAstEnabled() }, { it }, "search_ast", seeded = false)
         // KMK <--
-        // Offline fallback only means anything while Gemini Nano is switched on too - the
-        // description names both halves, and the fallback alone is a preference nobody sets.
-        // Watched off the fallback itself, so the combination is also caught when it was
-        // already true before these hooks were installed.
-        watch(
-            scope,
-            { translationPreferences.offlineFallback() },
-            { it && translationPreferences.geminiNanoEnabled().get() },
-            "mtl_offline",
-        )
     }
 
     private fun <T> watch(

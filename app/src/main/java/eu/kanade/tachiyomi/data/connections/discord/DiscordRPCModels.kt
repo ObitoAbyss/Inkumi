@@ -187,16 +187,16 @@ data class ReaderData(
 
 // Rich Presence art.
 //
-// Discord's user-gateway RPC needs an mp: media-proxy path rather than a raw URL. The Hyoukan
+// Discord's user-gateway RPC needs an mp: media-proxy path rather than a raw URL. The Inkumi
 // repository publishes a 1024x1024 icon at a stable Raw GitHub URL, and DiscordRPCService converts
 // that URL through the external-assets API before building either image slot.
 //
 // Every screen shares it until we upload per-screen art of our own; screenArt() is where that
 // per-screen override slots back in.
-private const val HYOUKAN_ICON_URL =
-    "https://raw.githubusercontent.com/PineappleTwilight/hyoukan/master/.github/readme-images/app-icon.png"
+private const val INKUMI_ICON_URL =
+    "https://raw.githubusercontent.com/obitoabyss-forks/Inkumi/master/.github/readme-images/app-icon.png"
 
-private fun screenArt(perScreenUrl: String?) = perScreenUrl ?: HYOUKAN_ICON_URL
+private fun screenArt(perScreenUrl: String?) = perScreenUrl ?: INKUMI_ICON_URL
 
 // Enum class for standard Rich Presence in-app screens
 enum class DiscordScreen(

@@ -97,17 +97,8 @@ import exh.eh.EHentaiUpdateHelper
 import exh.pref.DelegateSourcePreferences
 import exh.search.SearchEngine
 import exh.source.ExhPreferences
-import exh.yakuyomi.BreadcrumbNotes
-import exh.yakuyomi.LocalLlmDownloadManager
-import exh.yakuyomi.LocalLlmManager
-import exh.yakuyomi.MangaTranslatorService
-import exh.yakuyomi.ModelManager
-import exh.yakuyomi.TranslateMangaStore
-import exh.yakuyomi.TranslationPreferences
-import exh.yakuyomi.YakuyomiEngine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.protobuf.ProtoBuf
-import mihon.app.mtl.MtlBindings
 import mihon.core.concurrency.AppDispatchers
 import mihon.domain.chapter.interactor.FilterChaptersForDownload
 import mihon.domain.extension.interactor.AddExtensionStore
@@ -119,9 +110,6 @@ import mihon.domain.extension.repository.ExtensionStoreRepository
 import mihon.domain.migration.usecases.MigrateMangaUseCase
 import mihon.domain.source.interactor.UpdateMangaFromRemote
 import mihon.domain.upcoming.interactor.GetUpcomingManga
-import mtl.MtlBootstrap
-import mtl.MtlController
-import mtl.store.DiskPageStore
 import nl.adaptivity.xmlutil.serialization.XML
 import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.data.Database
@@ -243,7 +231,7 @@ import upscale.app.UpscaleBootstrap
 
 @DependencyGraph(
     scope = AppScope::class,
-    bindingContainers = [AppBindings::class, MtlBindings::class, UpscaleBindings::class, mtl.provider.MtlComponentsContainer::class],
+    bindingContainers = [AppBindings::class, UpscaleBindings::class],
 )
 interface AppGraph : ViewModelGraph {
     fun inject(app: App)
@@ -523,40 +511,6 @@ interface AppGraph : ViewModelGraph {
     val insertFavoriteEntryAlternative: InsertFavoriteEntryAlternative
     val updateCategory: UpdateCategory
     val upsertHistory: UpsertHistory
-    val translationPreferences: TranslationPreferences
-    val yakuyomiEngine: YakuyomiEngine
-    val breadcrumbNotes: BreadcrumbNotes
-    val translateMangaStore: TranslateMangaStore
-    val modelManager: ModelManager
-    val localLlmManager: LocalLlmManager
-    val localLlmDownloadManager: LocalLlmDownloadManager
-    val mangaTranslatorService: MangaTranslatorService
-
-    // KMK --> new MTL spine (mtl.*) alongside the old stack until cutover
-    val mtlBootstrap: MtlBootstrap
-    val mtlController: MtlController
-    val mtlStatus: mtl.status.StatusHub
-    val mtlPageStore: DiskPageStore
-    val mtlMangaInfoStore: mtl.MangaInfoStore
-    // KMK <--
-
-    /** Provides the manga title/description/tags grounding for the translation prompt. */
-    @Provides
-    fun provideMangaContextProvider(getManga: GetManga): suspend (Long) -> String? = { mangaId ->
-        runCatching {
-            getManga.await(mangaId)?.let { m ->
-                buildString {
-                    append(m.title)
-                    m.description?.takeIf { it.isNotBlank() }?.let {
-                        append("\n").append(it.take(500))
-                    }
-                    m.genre?.takeIf { it.isNotEmpty() }?.let {
-                        append("\nTags: ").append(it.joinToString(", "))
-                    }
-                }
-            }
-        }.getOrNull()
-    }
 
     @Provides
     fun provideAchievementUnlockNotifier(notifier: eu.kanade.tachiyomi.data.achievement.AchievementNotifier): tachiyomi.domain.achievement.service.AchievementUnlockNotifier = notifier

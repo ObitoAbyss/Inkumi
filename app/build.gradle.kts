@@ -18,17 +18,6 @@ if (Config.includeTelemetry) {
         apply(libs.plugins.google.services.get().pluginId)
         apply(libs.plugins.firebase.crashlytics.get().pluginId)
     }
-    // KMK --> The nomtl variant uses a separate applicationId (app.houri.nomtl) that may not be
-    // registered in google-services.json. Skip Firebase resource generation AND the Crashlytics
-    // upload tasks (which depend on the generated gmpAppId file) for it, instead of failing the
-    // build when the client is missing.
-    // KMK <--
-    tasks.configureEach {
-        val isNomtlTask = name.contains("Nomtl", ignoreCase = true)
-        if (isNomtlTask && (name.contains("GoogleServices") || name.contains("Crashlytics"))) {
-            enabled = false
-        }
-    }
 }
 
 android {
@@ -46,7 +35,6 @@ android {
         buildConfigField("String", "BUILD_TIME", "\"${getBuildTime(useLastCommitTime = false)}\"")
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")
-        buildConfigField("boolean", "IS_NOMTL", "false")
         // INKUMI --> Overridable OAuth tracker registrations (via gradle.properties or -P flags).
         buildConfigField("String", "ANILIST_CLIENT_ID", "\"${Config.anilistClientId}\"")
         // KMK --> Overridable with -PmalClientId=..., so a fork can authenticate with its own
@@ -69,25 +57,6 @@ android {
         // INKUMI <--
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    }
-
-    // KMK --> MTL / no-MTL APK split. "mtl" is the default flavor (keeps existing variant
-    // names like assemblePreview working); "nomtl" drops the yakuyomi engine + native libs
-    // and compiles against the yakuyomi-stub module (translation disabled).
-    // KMK <--
-    flavorDimensions += "engine"
-    productFlavors {
-        create("mtl") {
-            dimension = "engine"
-        }
-        create("nomtl") {
-            dimension = "engine"
-            applicationIdSuffix = ".nomtl"
-            // KMK --> no telemetry in the lean variant (and no google-services client needed)
-            buildConfigField("boolean", "TELEMETRY_INCLUDED", "false")
-            buildConfigField("boolean", "IS_NOMTL", "true")
-            // KMK <--
-        }
     }
 
     buildTypes {
@@ -158,7 +127,7 @@ android {
         abi {
             isEnable = true
             // Universal APK packages all 4 ABIs (≈120MB native libs) and, with legacy packaging,
-            // compresses them serially — hangs at 99% for 40m+ (packageMtl/NomtlDebug). Debug
+            // compresses them serially — hangs at 99% for 40m+ (packageDebug). Debug
             // install uses per-ABI splits; release universal is produced via bundle if needed.
             isUniversalApk = false
             reset()
@@ -295,12 +264,9 @@ dependencies {
     implementation(projects.presentationCore)
     implementation(projects.presentationWidget)
     implementation(projects.telemetry)
-    // KMK --> the upscaling spine + native backends; NOT flavor-gated — the nomtl APK
-    // gets native upscaling too, since it shares nothing with the MTL engine any more.
+    // KMK --> the upscaling spine + ONNX Runtime / simple backends.
     implementation(projects.upscale)
     // KMK <--
-    add("mtlImplementation", projects.yakuyomi)
-    add("nomtlImplementation", projects.yakuyomiStub)
 
     // Compose
     implementation(compose.activity)

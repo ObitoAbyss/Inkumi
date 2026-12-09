@@ -1,9 +1,3 @@
-[submodule "external/yakuyomi-engine"]
-	path = external/yakuyomi-engine
-	url = https://github.com/PineappleTwilight/houri-engine.git
 [submodule "external/webgpuviewer-houri"]
 	path = external/webgpuviewer-houri
 	url = https://github.com/PineappleTwilight/webgpuviewer-houri.git
-[submodule "external/llamatik"]
-	path = external/llamatik
-	url = https://github.com/PineappleTwilight/Llamatik-extended.git

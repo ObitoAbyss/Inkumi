@@ -4,7 +4,6 @@ package eu.kanade.tachiyomi.ui.reader.viewer.webgpu
 import android.app.ActivityManager
 import android.content.Context
 import androidx.core.content.getSystemService
-import exh.yakuyomi.DeviceMemory
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 
@@ -75,9 +74,9 @@ internal class WebGpuMemoryBudget(context: Context) {
     /**
      * Whether the process runs a 64-bit ABI. A 32-bit device keeps the WebGPU viewer (that
      * decision is deliberate) but its whole memory story shrinks: see [deviceTierFor]'s use of
-     * `DeviceMemory.is64Bit` and the address-space argument there.
+     * `is64Bit` and the address-space argument there.
      */
-    val is64Bit: Boolean = DeviceMemory.is64Bit()
+    val is64Bit: Boolean = android.os.Process.is64Bit()
 
     /** The device's size class, resolved once. */
     val deviceTier: DeviceTier = deviceTierFor(totalMemBytes, isLowRam, is64Bit)

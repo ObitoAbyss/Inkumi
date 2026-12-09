@@ -68,7 +68,6 @@ internal fun WebGpuViewer.installHyoukanPresentation() {
         readerPreferences.webgpuLutPreset().changes(),
         readerPreferences.webgpuLutCustomPath().changes(),
         readerPreferences.webgpuLutIntensity().changes(),
-        readerPreferences.webgpuCompareTranslation().changes(),
         readerPreferences.webgpuPerfHud().changes(),
         readerPreferences.webgpuEinkPreset().changes(),
     )
@@ -124,7 +123,6 @@ internal fun WebGpuViewer.applyHyoukanPresentation() {
     if (eink) viewerState.transition = if (isVertical) TransitionNoneVertical else TransitionNone
     WebGpuRenderer.offsetX = readerPreferences.webgpuPageOffset().get() / 100f * 0.5f
     WebGpuRenderer.profilingEnabled = readerPreferences.webgpuPerfHud().get() && isDebugBuildType
-    applyTranslationCompare()
 }
 
 internal fun WebGpuViewer.syncArtCnnFilter(state: HyoukanPresentationState = presentationState(this)) {

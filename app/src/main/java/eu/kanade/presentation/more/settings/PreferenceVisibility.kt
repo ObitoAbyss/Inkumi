@@ -3,12 +3,8 @@ package eu.kanade.presentation.more.settings
 // KMK -->
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.platform.LocalContext
-import eu.kanade.tachiyomi.BuildConfig
-import exh.yakuyomi.DeviceMemory
 import kotlinx.collections.immutable.toImmutableList
 import tachiyomi.presentation.core.util.collectAsState
-import androidx.compose.runtime.collectAsState as collectState
 import tachiyomi.core.common.preference.Preference as PreferenceData
 
 /**
@@ -35,27 +31,14 @@ fun PreferenceDependency.isSatisfied(): Boolean {
 }
 
 /**
- * Whether this [Preference] passes all of its gates ([enabled], [dependsOn], [mtlOnly],
- * [ramGated]). A failing row is either removed or, when [Preference.grayOut] is set, shown
+ * Whether this [Preference] passes all of its gates ([enabled], [dependsOn]).
+ * A failing row is either removed or, when [Preference.grayOut] is set, shown
  * dimmed and non-interactive.
  */
 @Composable
 fun Preference.gatesPassed(): Boolean {
     if (!enabled) return false
     dependsOn?.let { if (!it.isSatisfied()) return false }
-    // DeviceMemory ships with the same FQN in both the engine and the stub modules,
-    // so this resolves in either flavor.
-    if (mtlOnly && BuildConfig.IS_NOMTL) return false
-    // The bypass is collected rather than read once: the About easter egg flips it at runtime, and
-    // a plain SharedPreferences read leaves every composed row on its old verdict until the
-    // process restarts. Equivalent to DeviceMemory.isMtlSupported, but recomposable.
-    val ramGateDisabled by RamGateState.isDisabled.collectState()
-    if (ramGated &&
-        !ramGateDisabled &&
-        !DeviceMemory.hasSufficientRam(LocalContext.current, DeviceMemory.MTL_MIN_RAM_BYTES)
-    ) {
-        return false
-    }
     return true
 }
 

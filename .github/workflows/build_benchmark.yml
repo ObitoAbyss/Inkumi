@@ -27,7 +27,7 @@ jobs:
     runs-on: 'ubuntu-24.04'
     outputs:
       VERSION_TAG: ${{ steps.get_tag.outputs.VERSION_TAG }}
-      ARTIFACTS_PREFIX: mtl/benchmark/app-mtl
+      ARTIFACTS_PREFIX: benchmark/app
       TAG_NAME: benchmark-${{ steps.tag_name.outputs.TAG_NAME }}
     steps:
       - name: Get tag name (${{ github.ref }})
@@ -41,7 +41,6 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           fetch-depth: 0
-          # external/llamatik nests llama.cpp as a submodule of its own, so the checkout must be recursive.
           submodules: recursive
 
       - name: Prepare env
@@ -72,9 +71,6 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           fetch-depth: 0
-          # The engine submodule (yakuyomi-engine) is required to compile, not
-          # just prepare-build's metadata — without it the benchmark build fails.
-          # external/llamatik nests llama.cpp as a submodule of its own, so the checkout must be recursive.
           submodules: recursive
 
       - name: Set up JDK
@@ -90,21 +86,6 @@ jobs:
           key: ${{ runner.os }}-apt-${{ hashFiles('.github/workflows/build_benchmark.yml') }}
           restore-keys: |
             ${{ runner.os }}-apt-
-
-      - name: Install Vulkan headers for the MTL on-device LLM
-        run: |
-          # :llamatik-native compiles ggml's Vulkan backend, which needs a shader compiler
-          # plus Vulkan-Hpp and SPIRV-Headers. None of those are usable from the Android
-          # SDK: the NDK hides its bundled glslc from find_package(Vulkan), and no SDK ships
-          # Vulkan-Hpp. wsl-setup.sh does the same staging the local WSL build uses, and its
-          # NDK probe also matches this runner's SDK location. Keep in sync with
-          # llamatik-native/BUILD.md.
-          sudo apt-get update
-          sudo apt-get install -y glslc
-          bash llamatik-native/wsl-setup.sh --headers-only
-          glslc --version
-          test -f /opt/vulkan-headers/vulkan/vulkan.hpp
-          test -f /opt/vulkan-headers/vk_video/vulkan_video_codec_av1std.h
 
       - name: Install native build dependencies
         run: |
@@ -191,7 +172,7 @@ jobs:
         run: ./gradlew spotlessCheck --build-cache
 
       - name: Build app
-        run: ./gradlew assembleMtlBenchmark --build-cache --max-workers=4
+        run: ./gradlew assembleBenchmark --build-cache --max-workers=4
         env:
           CCACHE_DIR: /home/runner/.ccache
           CMAKE_C_COMPILER_LAUNCHER: ccache
@@ -204,7 +185,7 @@ jobs:
       - name: Sign APK
         uses: ./.github/actions/sign-apk
         with:
-          releaseDirectory: app/build/outputs/apk/mtl/benchmark
+          releaseDirectory: app/build/outputs/apk/benchmark
           signingKeyBase64: ${{ secrets.SIGNING_KEY }}
           alias: ${{ secrets.ALIAS }}
           keyStorePassword: ${{ secrets.KEY_STORE_PASSWORD }}

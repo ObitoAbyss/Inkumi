@@ -18,8 +18,6 @@ enum class MangaScreenItem {
     INFO_BOX,
     ACTION_ROW,
     // KMK -->
-    TRANSLATE_TOGGLE,
-    TRANSLATE_MANGA_INFO_TOGGLE,
     UPSCALE_TOGGLE,
     // KMK <--
 

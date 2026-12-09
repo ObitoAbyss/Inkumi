@@ -43,7 +43,7 @@ class UpscaleController(
     val models: UpscaleModelManager,
     private val probe: DeviceProbe,
     val status: UpscaleStatusHub,
-    /** BYTE backends; the simple one must carry id "simple", native ones "ncnn"/"ort". */
+    /** BYTE backends; the simple one must carry id "simple", the native one "ort". */
     byteBackends: List<UpscalerBackend>,
     /** RENDER_TILE backends (the WebGPU ArtCNN bridge); registered for status, never executed. */
     extraBackends: List<UpscalerBackend> = emptyList(),
@@ -168,7 +168,7 @@ class UpscaleController(
         return null
     }
 
-    /** Deferred wrapper for readers that submit-and-await, mirroring MtlController's shape. */
+    /** Deferred wrapper for readers that submit-and-await. */
     fun upscaleAsync(
         mangaId: Long,
         chapterId: Long,

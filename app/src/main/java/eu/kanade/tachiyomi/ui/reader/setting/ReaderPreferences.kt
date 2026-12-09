@@ -276,8 +276,6 @@ class ReaderPreferences(
 
     fun webgpuLutIntensity() = preferenceStore.getInt("webgpu_lut_intensity", 100)
 
-    fun webgpuCompareTranslation() = preferenceStore.getBoolean("webgpu_compare_translation", false)
-
     fun webgpuPerfHud() = preferenceStore.getBoolean("webgpu_perf_hud", false)
 
     fun webgpuEinkPreset() = preferenceStore.getBoolean("webgpu_eink_preset", false)

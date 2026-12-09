@@ -737,11 +737,6 @@ data object SettingsReaderRoute : NavKey, SearchableRoute {
                     validator = { true },
                 ),
                 Preference.PreferenceItem.SwitchPreference(
-                    preference = readerPreferences.webgpuCompareTranslation(),
-                    title = stringResource(KMR.strings.pref_webgpu_compare_translation),
-                    subtitle = stringResource(KMR.strings.pref_webgpu_compare_translation_summary),
-                ),
-                Preference.PreferenceItem.SwitchPreference(
                     preference = readerPreferences.webgpuEinkPreset(),
                     title = stringResource(KMR.strings.pref_webgpu_eink_preset),
                     subtitle = stringResource(KMR.strings.pref_webgpu_eink_preset_summary),

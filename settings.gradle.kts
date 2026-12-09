@@ -72,9 +72,6 @@ include(":i18n")
 include(":i18n-kmk")
 include(":flagkit")
 // KMK <--
-// KMK --> on-device LLM runtime built from the external/llamatik fork (Vulkan-capable)
-include(":llamatik-native")
-// KMK <--
 // SY -->
 include(":i18n-sy")
 // SY <--
@@ -84,12 +81,7 @@ include(":presentation-widget")
 include(":source-api")
 include(":source-local")
 include(":telemetry")
-include(":mtl-spine")
 include(":upscale")
-include(":yakuyomi")
-include(":yakuyomi-stub")
-project(":yakuyomi").projectDir = file("yakuyomi-engine")
-includeBuild("external/yakuyomi-engine")
 // KMK --> Pin the WebGPU viewer to the upstream checkout in external/, never the published artifact.
 // Upstream's :library publishes `ca.mpreg:webgpuviewer`, so this explicit, version-insensitive
 // substitution keeps [app] on that local project across upstream revision and version changes.

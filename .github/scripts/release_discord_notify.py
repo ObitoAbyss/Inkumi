@@ -198,8 +198,9 @@ def build_payload() -> dict:
     download_value = (
         f"[Universal]({release_url}) • "
         f"[arm64-v8a]({release_url}) • "
-        f"[armeabi]({release_url}) • "
-        f"[nomtl]({release_url})"
+        f"[armeabi-v7a]({release_url}) • "
+        f"[x86_64]({release_url}) • "
+        f"[x86]({release_url})"
     )
 
     fields: list[dict] = []

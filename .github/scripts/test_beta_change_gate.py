@@ -31,7 +31,7 @@ class ClassificationTest(unittest.TestCase):
 
     def test_native_sources_are_code(self):
         for path in (
-            "upscale/src/main/cpp/upscale_jni.cpp",
+            "external/native/upscale_jni.cpp",
             "external/native/engine.c",
             "external/native/engine.h",
             "external/native/engine.hpp",
@@ -64,12 +64,12 @@ class ClassificationTest(unittest.TestCase):
         self.assertTrue(gate.is_code_path("app/src/main/AndroidManifest.xml"))
 
     def test_native_build_descriptors_are_code(self):
-        self.assertTrue(gate.is_code_path("upscale/src/main/cpp/CMakeLists.txt"))
+        self.assertTrue(gate.is_code_path("external/native/CMakeLists.txt"))
         self.assertTrue(gate.is_code_path("external/native/meson.build"))
         self.assertTrue(gate.is_code_path("external/native/Makefile"))
 
     def test_script_languages_are_code(self):
-        self.assertTrue(gate.is_code_path("llamatik-native/src/main/cpp/build-wsl.sh"))
+        self.assertTrue(gate.is_code_path("tools/build-native.sh"))
         self.assertTrue(gate.is_code_path("tools/render.py"))
 
     def test_markdown_is_not_code(self):

@@ -22,13 +22,6 @@ import eu.kanade.presentation.more.settings.screen.SettingsSourceHealthRoute
 import eu.kanade.presentation.more.settings.screen.SettingsTrackingRoute
 import eu.kanade.presentation.more.settings.screen.SettingsUpscalerRoute
 import eu.kanade.presentation.more.settings.screen.SettingsWebhookRoute
-import eu.kanade.presentation.more.settings.screen.SettingsYakuyomiBehaviorRoute
-import eu.kanade.presentation.more.settings.screen.SettingsYakuyomiEngineAdvancedRoute
-import eu.kanade.presentation.more.settings.screen.SettingsYakuyomiLlmAdvancedRoute
-import eu.kanade.presentation.more.settings.screen.SettingsYakuyomiModelsRoute
-import eu.kanade.presentation.more.settings.screen.SettingsYakuyomiPromptRoute
-import eu.kanade.presentation.more.settings.screen.SettingsYakuyomiProviderRoute
-import eu.kanade.presentation.more.settings.screen.SettingsYakuyomiRoute
 import eu.kanade.presentation.more.settings.screen.about.AboutScreen
 import eu.kanade.presentation.more.settings.screen.about.OpenSourceLibraryLicenseRoute
 import eu.kanade.presentation.more.settings.screen.about.OpenSourceLibraryLicenseScreen
@@ -480,18 +473,6 @@ fun EntryProviderScope<NavKey>.appEntries() {
     }
     // INKUMI <--
 
-    // KMK --> MTL provider sub-screens
-    entry<eu.kanade.presentation.more.settings.screen.SettingsMangaTranslatorAuthRoute> {
-        eu.kanade.presentation.more.settings.screen.SettingsMangaTranslatorAuthScreen()
-    }
-    entry<eu.kanade.presentation.more.settings.screen.SettingsMangaTranslatorCacheRoute> {
-        eu.kanade.presentation.more.settings.screen.SettingsMangaTranslatorCacheScreen()
-    }
-    entry<eu.kanade.presentation.more.settings.screen.SettingsTranslationSessionsRoute> {
-        eu.kanade.presentation.more.settings.screen.SettingsTranslationSessionsScreen()
-    }
-    // KMK <--
-
     // Searchable settings
     entry<SettingsAppearanceRoute> {
         SettingsAppearanceRoute.Content()
@@ -535,27 +516,6 @@ fun EntryProviderScope<NavKey>.appEntries() {
     }
     entry<SettingsEhRoute> {
         SettingsEhRoute.Content()
-    }
-    entry<SettingsYakuyomiRoute> {
-        SettingsYakuyomiRoute.Content()
-    }
-    entry<SettingsYakuyomiProviderRoute> {
-        SettingsYakuyomiProviderRoute.Content()
-    }
-    entry<SettingsYakuyomiModelsRoute> {
-        SettingsYakuyomiModelsRoute.Content()
-    }
-    entry<SettingsYakuyomiBehaviorRoute> {
-        SettingsYakuyomiBehaviorRoute.Content()
-    }
-    entry<SettingsYakuyomiPromptRoute> {
-        SettingsYakuyomiPromptRoute.Content()
-    }
-    entry<SettingsYakuyomiEngineAdvancedRoute> {
-        SettingsYakuyomiEngineAdvancedRoute.Content()
-    }
-    entry<SettingsYakuyomiLlmAdvancedRoute> { route ->
-        route.Content()
     }
     entry<SettingsUpscalerRoute> {
         SettingsUpscalerRoute.Content()

@@ -14,9 +14,6 @@ data class Achievement(
     val isRotating: Boolean = false,
     val icon: String = "🏆",
     val unlockedAt: Long? = null,
-    // KMK --> true when the achievement needs the on-device MTL engine, so
-    // nomtl builds (yakuyomi-stub) can hide it instead of showing unwinnable.
-    val requiresMtl: Boolean = false,
 ) {
     val isUnlocked: Boolean get() = unlockedAt != null
     // Negative achievements do not count toward progress/rank.
@@ -28,7 +25,7 @@ data class Achievement(
 
 enum class AchievementTier { BRONZE, SILVER, GOLD, PLATINUM, LEGENDARY, MYTHIC, ULTIMATE }
 
-enum class AchievementCategory { READING, LIBRARY, TRACKER, TRANSLATION, SOCIAL, EXPLORATION, ROTATING }
+enum class AchievementCategory { READING, LIBRARY, TRACKER, UPSCALE, SOCIAL, EXPLORATION, ROTATING }
 
 @Serializable
 data class AchievementStats(
@@ -66,16 +63,10 @@ object Achievements {
         isNegative: Boolean = false,
         isRotating: Boolean = false,
         icon: String = "🏆",
-        requiresMtl: Boolean = false,
-    ) = Achievement(id, title, description, tier, category, isSecret, isNegative, isRotating, icon, null, requiresMtl)
-
-    // KMK --> set once from App.onCreate (domain has no BuildConfig of its
-    // own). Filters MTL-engine achievements out of every consumer at once:
-    // lists, counts, stats totals and unlock lookups stay consistent.
-    var excludeMtlOnly: Boolean = false
+    ) = Achievement(id, title, description, tier, category, isSecret, isNegative, isRotating, icon, null)
 
     val all: List<Achievement> by lazy {
-        val list = listOf(
+        listOf(
             // === READING — milestones (organic only) ===
             a("first_chapter", "First Steps", "Read your first chapter organically", AchievementTier.BRONZE, icon = "🌱"),
             a("ten_chapters", "Getting Started", "Read 10 chapters organically", AchievementTier.BRONZE, AchievementCategory.READING, icon = "🌿"),
@@ -163,23 +154,11 @@ object Achievements {
             a("definitive_tracker", "Definitive Source", "Set a definitive tracker source for a manga/category", AchievementTier.SILVER, AchievementCategory.TRACKER, icon = "📌"),
             a("tracker_mangaupdates", "MangaUpdates Maven", "Use MangaUpdates tracker", AchievementTier.BRONZE, AchievementCategory.TRACKER, icon = "🦉"),
             a("tracker_anilist", "AniLyst", "Use AniList tracker", AchievementTier.BRONZE, AchievementCategory.TRACKER, icon = "🌸"),
-            // === TRANSLATION / MTL (blanket AI) ===
-            a("translator", "Polyglot", "Translate a chapter", AchievementTier.SILVER, AchievementCategory.TRANSLATION, icon = "🌐", requiresMtl = true),
-            a("translator_five", "Interpreter", "Translate 5 chapters", AchievementTier.SILVER, AchievementCategory.TRANSLATION, icon = "🗣️", requiresMtl = true),
-            a("translator_ten", "Bridge Builder", "Translate 10 chapters", AchievementTier.GOLD, AchievementCategory.TRANSLATION, icon = "🌉", requiresMtl = true),
-            a("translator_fifty", "United Nations", "Translate 50 chapters", AchievementTier.PLATINUM, AchievementCategory.TRANSLATION, icon = "🏛️", requiresMtl = true),
-            a("translator_hundred", "Babel Fish", "Translate 100 chapters", AchievementTier.LEGENDARY, AchievementCategory.TRANSLATION, icon = "🐟", requiresMtl = true),
-            a("mtl_offline", "Offline Polyglot", "Translate with Gemini Nano offline fallback", AchievementTier.SILVER, AchievementCategory.TRANSLATION, icon = "📴", requiresMtl = true),
-            a("mtl_local", "Local LLM Whisperer", "Translate with a local GGUF model", AchievementTier.GOLD, AchievementCategory.TRANSLATION, icon = "🤖", requiresMtl = true),
-            a("mtl_vision", "Eagle Eye", "Translate with vision-aware local model (mmproj)", AchievementTier.GOLD, AchievementCategory.TRANSLATION, icon = "🦅", requiresMtl = true),
-            a("mtl_glossary", "Glossarian", "Create a translation glossary", AchievementTier.BRONZE, AchievementCategory.TRANSLATION, icon = "📖", requiresMtl = true),
-            a("mtl_info", "Info Translator", "Translate manga title/description", AchievementTier.BRONZE, AchievementCategory.TRANSLATION, icon = "🏷️", requiresMtl = true),
-            a("mtl_auto_download", "Auto Translator", "Enable auto-translate on download", AchievementTier.BRONZE, AchievementCategory.TRANSLATION, icon = "🤹", requiresMtl = true),
-            a("upscale_first", "Sharp Eye", "Upscale a page", AchievementTier.BRONZE, AchievementCategory.TRANSLATION, icon = "🔍"),
-            a("upscale_ten", "HD Fan", "Upscale 10 pages", AchievementTier.SILVER, AchievementCategory.TRANSLATION, icon = "🖥️"),
-            a("upscale_hundred", "Pixel Purist", "Upscale 100 pages", AchievementTier.GOLD, AchievementCategory.TRANSLATION, icon = "🎞️"),
-            a("upscale_vulkan", "Vulkan Forged", "Upscale with Vulkan backend", AchievementTier.SILVER, AchievementCategory.TRANSLATION, icon = "🌋"),
-            a("upscale_npu", "Neural Boost", "Upscale with NPU backend", AchievementTier.GOLD, AchievementCategory.TRANSLATION, icon = "🧠"),
+            // === UPSCALE ===
+            a("upscale_first", "Sharp Eye", "Upscale a page", AchievementTier.BRONZE, AchievementCategory.UPSCALE, icon = "🔍"),
+            a("upscale_ten", "HD Fan", "Upscale 10 pages", AchievementTier.SILVER, AchievementCategory.UPSCALE, icon = "🖥️"),
+            a("upscale_hundred", "Pixel Purist", "Upscale 100 pages", AchievementTier.GOLD, AchievementCategory.UPSCALE, icon = "🎞️"),
+            a("upscale_npu", "Neural Boost", "Upscale with NPU backend", AchievementTier.GOLD, AchievementCategory.UPSCALE, icon = "🧠"),
             // === EXPLORATION / SYSTEM ===
             a("download_one", "First Download", "Download a chapter", AchievementTier.BRONZE, AchievementCategory.EXPLORATION, icon = "⬇️"),
             a("download_ten", "Offline Ready", "Download 10 chapters", AchievementTier.BRONZE, AchievementCategory.EXPLORATION, icon = "📥"),
@@ -233,7 +212,6 @@ object Achievements {
             a("rotating_daily_library_add_3", "Daily Collector", "Add 3 manga to library today", AchievementTier.BRONZE, AchievementCategory.ROTATING, isRotating = true, icon = "📥"),
             a("rotating_daily_finish_1", "Daily Finisher", "Finish a manga today", AchievementTier.SILVER, AchievementCategory.ROTATING, isRotating = true, icon = "✅"),
             a("rotating_daily_tracker_update_3", "Daily Tracker", "Update tracker 3 times today", AchievementTier.BRONZE, AchievementCategory.ROTATING, isRotating = true, icon = "📝"),
-            a("rotating_daily_translate_2", "Daily Polyglot", "Translate 2 chapters today", AchievementTier.BRONZE, AchievementCategory.ROTATING, isRotating = true, icon = "🌐"),
             a("rotating_daily_streak_bonus", "Streak Keeper", "Read 2 days in a row this week", AchievementTier.BRONZE, AchievementCategory.ROTATING, isRotating = true, icon = "🔥"),
             a("rotating_daily_morning_read", "Morning Pages", "Read before 8 AM today", AchievementTier.BRONZE, AchievementCategory.ROTATING, isRotating = true, icon = "🌅"),
             a("rotating_daily_midnight_read", "Midnight Pages", "Read after 11 PM today", AchievementTier.BRONZE, AchievementCategory.ROTATING, isRotating = true, icon = "🌙"),
@@ -242,7 +220,6 @@ object Achievements {
             a("rotating_weekly_read_75", "Weekly Binge", "Read 75 chapters this week", AchievementTier.GOLD, AchievementCategory.ROTATING, isRotating = true, icon = "💥"),
             a("rotating_weekly_library_10", "Weekly Curator", "Add 10 manga this week", AchievementTier.SILVER, AchievementCategory.ROTATING, isRotating = true, icon = "🗂️"),
             a("rotating_weekly_finish_3", "Weekly Completionist", "Finish 3 manga this week", AchievementTier.GOLD, AchievementCategory.ROTATING, isRotating = true, icon = "🏆"),
-            a("rotating_weekly_translate_10", "Weekly Translator", "Translate 10 chapters this week", AchievementTier.GOLD, AchievementCategory.ROTATING, isRotating = true, icon = "🗣️"),
             a("rotating_weekly_reread_2", "Weekly Nostalgia", "Reread 2 manga this week", AchievementTier.SILVER, AchievementCategory.ROTATING, isRotating = true, icon = "🔁"),
             a("rotating_weekly_upload_cover_3", "Weekly Artist", "Set 3 custom covers this week", AchievementTier.BRONZE, AchievementCategory.ROTATING, isRotating = true, icon = "🎨"),
             a("rotating_weekly_category_2", "Weekly Organizer", "Create 2 categories this week", AchievementTier.BRONZE, AchievementCategory.ROTATING, isRotating = true, icon = "🗃️"),
@@ -263,7 +240,6 @@ object Achievements {
             a("rotating_daily_extra_5", "Double Page Day", "Read a spread in double-page mode today", AchievementTier.BRONZE, AchievementCategory.ROTATING, isRotating = true, icon = "🖼️"),
             a("rotating_weekly_extra_1", "Source Taster", "Try a new source this week", AchievementTier.BRONZE, AchievementCategory.ROTATING, isRotating = true, icon = "🆕"),
             a("rotating_weekly_extra_2", "Merge Master Weekly", "Merge a manga this week", AchievementTier.BRONZE, AchievementCategory.ROTATING, isRotating = true, icon = "🔗"),
-            a("rotating_weekly_extra_3", "Translation Sprint", "Translate a 10+ chapter manga this week", AchievementTier.GOLD, AchievementCategory.ROTATING, isRotating = true, icon = "📖"),
             a("rotating_weekly_extra_4", "Backlog Buster Weekly", "Start 5 stale unstarted entries this week", AchievementTier.GOLD, AchievementCategory.ROTATING, isRotating = true, icon = "💣"),
             a("rotating_daily_extra_6", "Stagger Day", "Browse library in staggered grid today", AchievementTier.BRONZE, AchievementCategory.ROTATING, isRotating = true, icon = "🧱"),
             a("rotating_weekly_extra_5", "Ultimate Weekly", "Read every day this week", AchievementTier.PLATINUM, AchievementCategory.ROTATING, isRotating = true, icon = "🗓️"),
@@ -289,8 +265,8 @@ object Achievements {
             a("secret_no_sleep", "No Sleep", "Keep the reader open for 3 hours straight", AchievementTier.SILVER, AchievementCategory.READING, isSecret = true, icon = "😵"),
             a("secret_herobrine", "Herobrine", "Try to remove Herobrine again", AchievementTier.MYTHIC, AchievementCategory.EXPLORATION, isSecret = true, icon = "👁️‍🗨️"),
             a("secret_alt_f4", "Alt F4", "Spam tap a button until the UI flickers", AchievementTier.BRONZE, AchievementCategory.EXPLORATION, isSecret = true, icon = "⌨️"),
-            a("secret_wasm", "WASM Whisperer", "Trigger a WASM keygen for a source", AchievementTier.GOLD, AchievementCategory.TRANSLATION, isSecret = true, icon = "🧩"),
-            a("secret_upscale_4k", "4K Ascension", "Upscale the same page 5 times", AchievementTier.SILVER, AchievementCategory.TRANSLATION, isSecret = true, icon = "✨"),
+            a("secret_wasm", "WASM Whisperer", "Trigger a WASM keygen for a source", AchievementTier.GOLD, AchievementCategory.EXPLORATION, isSecret = true, icon = "🧩"),
+            a("secret_upscale_4k", "4K Ascension", "Upscale the same page 5 times", AchievementTier.SILVER, AchievementCategory.UPSCALE, isSecret = true, icon = "✨"),
             a("secret_flip_phone", "Flip Phone", "Switch reader direction 20 times in a row", AchievementTier.BRONZE, AchievementCategory.READING, isSecret = true, icon = "📱"),
             a("secret_ghost_category", "Ghost Category", "Create and immediately delete a category", AchievementTier.BRONZE, AchievementCategory.LIBRARY, isSecret = true, icon = "👻"),
             a("secret_perfect_week", "Perfect Week", "Complete 7 manga in 7 days", AchievementTier.GOLD, AchievementCategory.READING, isSecret = true, icon = "📆"),
@@ -298,22 +274,18 @@ object Achievements {
             a("secret_mango_double", "Double Mango", "Find the mango easter egg twice", AchievementTier.GOLD, AchievementCategory.SOCIAL, isSecret = true, icon = "🥭"),
             a("secret_jxl", "JXL Pioneer", "Open a JPG-XL image", AchievementTier.SILVER, AchievementCategory.EXPLORATION, isSecret = true, icon = "🖼️"),
             a("secret_webgpu_rescue", "GPU Survivor", "Recover from a WebGPU black-screen preload", AchievementTier.BRONZE, AchievementCategory.EXPLORATION, isSecret = true, icon = "🚑"),
-            a("secret_anki", "Anki Overlord", "Export 100 vocabulary words from translations", AchievementTier.GOLD, AchievementCategory.TRANSLATION, isSecret = true, icon = "🧠", requiresMtl = true),
             a("secret_all_secret", "Secret Hunter", "Unlock 10 secret achievements", AchievementTier.PLATINUM, AchievementCategory.SOCIAL, isSecret = true, icon = "🕵️"),
             a("secret_platinum_club", "Platinum Club", "Unlock every PLATINUM achievement", AchievementTier.LEGENDARY, AchievementCategory.SOCIAL, isSecret = true, icon = "🏆"),
             a("secret_100_percent", "Inkumi 100%", "Unlock all non-secret achievements", AchievementTier.MYTHIC, AchievementCategory.SOCIAL, isSecret = true, icon = "🌟"),
             a("secret_mythic_hoard", "Mythic Hoard", "Unlock 5 MYTHIC achievements", AchievementTier.MYTHIC, AchievementCategory.SOCIAL, isSecret = true, icon = "🐲"),
         )
-        if (excludeMtlOnly) list.filterNot { it.requiresMtl } else list
     }
 
     // KMK --> Id lookup, because this sits in the reading hot path. Every chapter read resolves a
-    // few dozen ids through here, and each resolution walked all 216 catalogue entries - then
-    // walked them again for every id already unlocked, because the unlocked set is re-validated
+    // few dozen ids through here, and each resolution walked the full catalogue - then
+    // walked it again for every id already unlocked, because the unlocked set is re-validated
     // on every read. A linear scan is indistinguishable from a map when the caller asks once, so
-    // this was invisible until it ran ~10x per chapter. Derived from [all], so it inherits the
-    // same nomtl filtering and the same lazy initialisation point (App.onCreate sets
-    // excludeMtlOnly before anything reads the catalogue).
+    // this was invisible until it ran ~10x per chapter.
     // KMK <--
     private val byId: Map<String, Achievement> by lazy { all.associateBy { it.id } }
 

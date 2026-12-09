@@ -13,7 +13,6 @@ Fullscreen reading surface. Deliberately a classic `Activity`, NOT a Nav3 route 
 | Path | Purpose |
 |------|---------|
 | `viewer/` | `Viewer.kt` + `ViewerConfig.kt` contracts; `pager/` (strip) and `navigation/` (webtoon/LTR/RTL/vertical) viewers; `ReaderPageImageView`, progress/transition views |
-| `viewer/PageTranslator.kt`, `viewer/ReaderTranslation.kt` | MTL translation overlay hookup — engine itself lives in `yakuyomi-engine/` (see its AGENTS.md) |
 | `loader/` | `PageLoaderFactory` → `PageLoader`: `HttpPageLoader`, `ArchivePageLoader`, `DirectoryPageLoader`, `DownloadPageLoader`, `EpubPageLoader`; `DownloadedEpubTextSource` + `DownloadedBookPageLoaderProvider` open a downloaded book file (not pages) so it reads offline |
 | `model/` | `ReaderChapter`, `ReaderPage`, `ReaderItem`, `ViewerChapters`, `ChapterTransition`, `InsertPage` |
 | `setting/` | `ReaderPreferences`, `ReadingMode`, `ReaderSettingsScreenModel`, `ReaderOrientation`, `ReaderBottomButton` |
@@ -726,16 +725,11 @@ spellings are read out of the OPF is in `core/archive/AGENTS.md`.
 `ChapterCompleteSoundPlayer.kt` + `ChapterCompleteSoundPackManager.kt` (chapter-finish audio),
 `WebhookReadingTimeTracker.kt` (reading-time webhook events). New KMK strings → `KMR` + `i18n-kmk/`.
 
-**MTL is paged-only.** `ReaderTranslationPolicy` is the single mode gate: legacy Webtoon holders and
-WebGPU's `scheduleTranslation` skip continuous readers, the overlay hides, and automatic reader-type
-selection does not choose a continuous candidate for an MTL-enabled entry. Upscaling is independent
-and must keep working in continuous mode. An explicitly stored per-manga reading mode is not rewritten.
-
 ## Conventions
 
 - Reader stays an `Activity` — do not migrate it into Nav3.
 - State in `ReaderViewModel` (AndroidX); inner models extend `mihon.core.viewmodel.StateViewModel` or plain `ViewModel`.
-- Upscaling is decoupled from MTL: `UpscaleReaderBridge.upscaleDisplayBytes(...)` (suspend) is the only byte seam, wired in PagerPageHolder, WebtoonPageHolder and the WebGPU UpscaleExtension; `ReaderTranslation.needsOriginalBytes` consults `UpscaleReaderBridge.isUpscaleActive`. Prefetch warms the cache from `ReaderViewModel.onPageSelected`.
+- Upscaling works in both paged and continuous modes via `UpscaleReaderBridge.upscaleDisplayBytes(...)` (suspend), wired in PagerPageHolder, WebtoonPageHolder and the WebGPU UpscaleExtension. Prefetch warms the cache from `ReaderViewModel.onPageSelected`.
 - Logging: `xLogE()` / `xLog()` from `exh.log` for KMK code; `logcat {}` for Mihon code.
 
 ## Anti-patterns

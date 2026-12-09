@@ -74,7 +74,6 @@ import eu.kanade.domain.manga.model.readingMode
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.reader.ChapterListDialog
 import eu.kanade.presentation.reader.DisplayRefreshHost
-import eu.kanade.presentation.reader.MtlTranslationOverlay
 import eu.kanade.presentation.reader.NovelFootnoteDialog
 import eu.kanade.presentation.reader.NovelHighlightSheet
 import eu.kanade.presentation.reader.NovelImageViewerDialog
@@ -120,7 +119,6 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
 import eu.kanade.tachiyomi.ui.reader.viewer.isTextChapter
-import eu.kanade.tachiyomi.ui.reader.viewer.mtlAllowedForMode
 import eu.kanade.tachiyomi.ui.reader.viewer.novel.NovelHighlights
 import eu.kanade.tachiyomi.ui.reader.viewer.novel.NovelSearchViewModel
 import eu.kanade.tachiyomi.ui.reader.viewer.novel.NovelStatusLine
@@ -459,31 +457,6 @@ class ReaderActivity : BaseActivity() {
                             .navigationBarsPadding(),
                     )
                 }
-
-                // KMK --> The MTL overlay is compiled out on the no-MTL variant and hidden where MTL
-                // does not run: continuous readers display the untouched source pages.
-                if (
-                    !BuildConfig.IS_NOMTL &&
-                    mtlAllowedForMode(ReadingMode.isWebtoonType(viewModel.getMangaReadingMode()))
-                ) {
-                    MtlTranslationOverlay(
-                        mangaId = state.manga?.id,
-                        chapterId = state.currentChapter?.chapter?.id,
-                        totalPages = state.totalPages,
-                        // The chip reports on the page on screen, so it needs that page's index.
-                        // currentPage is 1-based and -1 until a page is selected, in which case there
-                        // is nothing to report on yet.
-                        currentPageIndex = state.currentPage.takeIf { it > 0 }?.minus(1),
-                        onRetry = {
-                            state.viewer?.retryTranslation()
-                        },
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .navigationBarsPadding()
-                            .padding(bottom = if (state.menuVisible) 16.dp else 72.dp),
-                    )
-                }
-                // KMK <--
 
                 ContentOverlay(state = state)
 

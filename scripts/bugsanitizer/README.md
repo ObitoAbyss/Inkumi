@@ -17,12 +17,9 @@ scripts/bugsanitizer/run.sh --stop                     # only ./gradlew --stop
 scripts/bugsanitizer/selftest.sh                       # stub-gradle test suite
 ```
 
-Default sweep: `spotlessApply spotlessCheck compileDebugUnitTestKotlin app:testMtlDebugUnitTest app:compileNomtlDebugUnitTestKotlin app:assembleDebug`.
+Default sweep: `spotlessApply spotlessCheck compileDebugUnitTestKotlin app:testDebugUnitTest app:assembleDebug`.
 
-The unqualified `compileDebugUnitTestKotlin` covers modules without flavors; it does not compile the
-app's flavored test sources. The default therefore also runs the app's MTL unit tests and compiles
-the no-MTL tests, closing that blind spot without doubling unit-test execution time. Run
-`run.sh --agent :app:testMtlDebugUnitTest :app:testNomtlDebugUnitTest` to execute both flavors.
+The unqualified `compileDebugUnitTestKotlin` covers library modules; running `app:testDebugUnitTest` executes the unified app's unit tests alongside `app:assembleDebug`.
 
 Flags (consumed by the script, never forwarded to gradle):
 

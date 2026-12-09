@@ -111,10 +111,6 @@ for MAIN in "$HARNESS_DIR"/*Harness.kt; do
     if [ "$NAME" = "NavigationOverlayHarness" ]; then
         SOURCES=("$REPO_ROOT/app/src/main/java/eu/kanade/tachiyomi/ui/reader/NavigationOverlayPolicy.kt")
     fi
-    # MTL's paged-only gate and automatic reader-mode interaction are pure reader policy.
-    if [ "$NAME" = "ReaderTranslationPolicyHarness" ]; then
-        SOURCES=("$REPO_ROOT/app/src/main/java/eu/kanade/tachiyomi/ui/reader/viewer/ReaderTranslationPolicy.kt")
-    fi
     # Local EPUB chapter ordering is pure metadata policy; production supplies natural comparison.
     if [ "$NAME" = "LocalChapterSortHarness" ]; then
         SOURCES=("$REPO_ROOT/source-local/src/commonMain/kotlin/tachiyomi/source/local/metadata/LocalChapterSort.kt")
@@ -272,22 +268,6 @@ for MAIN in "$HARNESS_DIR"/*Harness.kt; do
     fi
     SOURCES+=("$MAIN")
 
-    # The MTL spine harness compiles the mtl.* spine and needs kotlinx-coroutines on both
-    # the compile and runtime classpaths — the spine's scheduler, lanes and flows are
-    # coroutine-native, and runBlocking drives the suspend scenarios.
-    # mtl/provider/** is excluded: those files need okhttp + serialization-json and are
-    # covered by check.sh, not by this run-only harness.
-    # BitmapPageImage (mtl/core) touches android.graphics.Bitmap, so the graphics stub rides
-    # along — compiled but never instantiated; the harness scenarios use their own fake images.
-    MTL_CP=""
-    if [ "$NAME" = "MtlSpineHarness" ]; then
-        while IFS= read -r f; do SOURCES+=("$f"); done < <(
-            find "$REPO_ROOT/mtl-spine/src/main/kotlin/mtl" -name '*.kt' -not -path '*/provider/*' 2>/dev/null | sort -u
-            find "$REPO_ROOT/scripts/kotlinc-check/stubs/android/graphics" -name '*.kt' 2>/dev/null
-        )
-        MTL_CP=":$COROUTINES"
-    fi
-
     # The upscaling spine harness compiles the pure half of upscale.* — identity hashing, the
     # policy planner, the status hub — and drives its suspend scenarios with runBlocking.
     # Those four dirs import nothing outside kotlinx/java/upscale, so no stubs ride along.
@@ -340,8 +320,8 @@ for MAIN in "$HARNESS_DIR"/*Harness.kt; do
                 "$REPO_ROOT/core/common/src/main/kotlin/tachiyomi/core/common/util/system/DeviceMemoryMath.kt"
             ) ;;
         DeviceMemoryHarness)
-            # The app-wide half: the tier fold and the ceilings that now govern Coil's image cache,
-            # the JXL dimension cap, the RGB_565 decision, the fetch pool and the MTL RAM gate. Both
+            # The app-wide half: the tier fold and the ceilings that govern Coil's image cache,
+            # the JXL dimension cap, the RGB_565 decision and the fetch pool. Both
             # files are pure (no Android import), which is exactly why they can be compiled here.
             SOURCES+=(
                 "$REPO_ROOT/core/common/src/main/kotlin/tachiyomi/core/common/util/system/DeviceMemoryClass.kt"
@@ -569,7 +549,7 @@ for MAIN in "$HARNESS_DIR"/*Harness.kt; do
     # A hard compile error must fail the run, not fall through to "class not found".
     # Annotations on the compile classpath: kotlinc 2.4 codegen emits nullability annotations.
     if ! java -cp "$COMPILER_CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
-            -no-stdlib -nowarn -cp "$STDLIB:$ANNOTATIONS$KXML_CP$MTL_CP$UPSCALE_CP$BLACKLIST_CP$RELEASE_CP$FEATURE_CP" -d "$OUT/classes" "${SOURCES[@]}" "${OPF_SOURCES[@]}" "$MAIN" 2>&1 \
+            -no-stdlib -nowarn -cp "$STDLIB:$ANNOTATIONS$KXML_CP$UPSCALE_CP$BLACKLIST_CP$RELEASE_CP$FEATURE_CP" -d "$OUT/classes" "${SOURCES[@]}" "${OPF_SOURCES[@]}" "$MAIN" 2>&1 \
             | grep -E 'error:' | grep -vE 'unresolved reference'; then
         :
     else
@@ -580,7 +560,7 @@ for MAIN in "$HARNESS_DIR"/*Harness.kt; do
     fi
 
     # Kotlin file-facade class for a top-level main() is the file name plus "Kt".
-    if java -cp "$OUT/classes:$STDLIB:$ANNOTATIONS$KXML_CP$MTL_CP$UPSCALE_CP$RUN_CP$RELEASE_CP$FEATURE_CP" "${NAME}Kt" 2> "$OUT/run.err"; then
+    if java -cp "$OUT/classes:$STDLIB:$ANNOTATIONS$KXML_CP$UPSCALE_CP$RUN_CP$RELEASE_CP$FEATURE_CP" "${NAME}Kt" 2> "$OUT/run.err"; then
         RAN=$((RAN + 1))
     else
         # A runtime crash must name the crash: everything above succeeds and passes silently

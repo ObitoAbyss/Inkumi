@@ -501,12 +501,6 @@ private fun MangaDetailContent(
             successState.manga.favorite && successState.manga.isLocal()
         },
         hazeState = hazeState,
-        // KMK --> Integrated metadata translation actions come from the model-owned controller.
-        onMangaInfoEnabledChange = screenModel::setMangaInfoEnabled,
-        onMangaInfoShowTranslatedChange = screenModel::setMangaInfoShowTranslated,
-        onMangaInfoRefresh = screenModel::refreshMangaInfo,
-        onMangaInfoRetry = screenModel::retryMangaInfo,
-        onMangaInfoReset = screenModel::resetMangaInfo,
         // KMK <--
     )
 

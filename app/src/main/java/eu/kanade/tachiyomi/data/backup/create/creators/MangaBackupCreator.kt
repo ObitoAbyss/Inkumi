@@ -106,7 +106,6 @@ class MangaBackupCreator(
 
         // KMK --> These toggles live in id-keyed preferences, but a restore assigns new database ids.
         // Carry them with the entry so the restorer can re-key them instead of losing the choice.
-        mangaObject.translateEnabled = globalAppGraph.translateMangaStore.isEnabled(manga.id)
         mangaObject.upscaleEnabled = globalAppGraph.upscaleMangaStore.isEnabled(manga.id)
         // KMK <--
 

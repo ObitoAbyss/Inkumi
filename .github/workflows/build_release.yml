@@ -44,7 +44,6 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           fetch-depth: 0
-          # external/llamatik nests llama.cpp as a submodule of its own, so the checkout must be recursive.
           submodules: recursive
 
       - name: Get previous release
@@ -124,7 +123,6 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           fetch-depth: 0
-          # external/llamatik nests llama.cpp as a submodule of its own, so the checkout must be recursive.
           submodules: recursive
 
       - name: Set up JDK
@@ -140,21 +138,6 @@ jobs:
           key: ${{ runner.os }}-apt-${{ hashFiles('.github/workflows/build_release.yml') }}
           restore-keys: |
             ${{ runner.os }}-apt-
-
-      - name: Install Vulkan headers for the MTL on-device LLM
-        run: |
-          # :llamatik-native compiles ggml's Vulkan backend, which needs a shader compiler
-          # plus Vulkan-Hpp and SPIRV-Headers. None of those are usable from the Android
-          # SDK: the NDK hides its bundled glslc from find_package(Vulkan), and no SDK ships
-          # Vulkan-Hpp. wsl-setup.sh does the same staging the local WSL build uses, and its
-          # NDK probe also matches this runner's SDK location. Keep in sync with
-          # llamatik-native/BUILD.md.
-          sudo apt-get update
-          sudo apt-get install -y glslc
-          bash llamatik-native/wsl-setup.sh --headers-only
-          glslc --version
-          test -f /opt/vulkan-headers/vulkan/vulkan.hpp
-          test -f /opt/vulkan-headers/vk_video/vulkan_video_codec_av1std.h
 
       - name: Install native build dependencies
         run: |
@@ -276,16 +259,8 @@ jobs:
           fi
           echo "FLAGS=$flags" >> "$GITHUB_OUTPUT"
 
-      - name: Build app (mtl)
-        run: ./gradlew assembleMtlRelease ${{ steps.gradle_flags.outputs.FLAGS }} --build-cache --max-workers=4
-        env:
-          CCACHE_DIR: /home/runner/.ccache
-          CMAKE_C_COMPILER_LAUNCHER: ccache
-          CMAKE_CXX_COMPILER_LAUNCHER: ccache
-          JAVA_TOOL_OPTIONS: -Xmx4g
-
-      - name: Build app (nomtl)
-        run: ./gradlew assembleNomtlRelease ${{ steps.gradle_flags.outputs.FLAGS }} --build-cache --max-workers=4
+      - name: Build app
+        run: ./gradlew assembleRelease ${{ steps.gradle_flags.outputs.FLAGS }} --build-cache --max-workers=4
         env:
           CCACHE_DIR: /home/runner/.ccache
           CMAKE_C_COMPILER_LAUNCHER: ccache
@@ -305,7 +280,7 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: mapping-${{ github.sha }}
-          path: app/build/outputs/mapping/mtl/release
+          path: app/build/outputs/mapping/release
 
   release-app:
     runs-on: 'ubuntu-24.04'
@@ -329,16 +304,7 @@ jobs:
       - name: Sign APK
         uses: ./.github/actions/sign-apk
         with:
-          releaseDirectory: app/build/outputs/apk/mtl/release
-          signingKeyBase64: ${{ secrets.SIGNING_KEY }}
-          alias: ${{ secrets.ALIAS }}
-          keyStorePassword: ${{ secrets.KEY_STORE_PASSWORD }}
-          keyPassword: ${{ secrets.KEY_PASSWORD }}
-
-      - name: Sign nomtl APK
-        uses: ./.github/actions/sign-apk
-        with:
-          releaseDirectory: app/build/outputs/apk/nomtl/release
+          releaseDirectory: app/build/outputs/apk/release
           signingKeyBase64: ${{ secrets.SIGNING_KEY }}
           alias: ${{ secrets.ALIAS }}
           keyStorePassword: ${{ secrets.KEY_STORE_PASSWORD }}
@@ -349,12 +315,10 @@ jobs:
         run: |
           set -e
 
-          mv app/build/outputs/apk/mtl/release/app-mtl-arm64-v8a-release-unsigned-signed.apk Inkumi-arm64-v8a-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
-          mv app/build/outputs/apk/mtl/release/app-mtl-armeabi-v7a-release-unsigned-signed.apk Inkumi-armeabi-v7a-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
-          mv app/build/outputs/apk/mtl/release/app-mtl-x86-release-unsigned-signed.apk Inkumi-x86-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
-          mv app/build/outputs/apk/mtl/release/app-mtl-x86_64-release-unsigned-signed.apk Inkumi-x86_64-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
-          mv app/build/outputs/apk/nomtl/release/app-nomtl-arm64-v8a-release-unsigned-signed.apk Inkumi-nomtl-arm64-v8a-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
-          mv app/build/outputs/apk/nomtl/release/app-nomtl-armeabi-v7a-release-unsigned-signed.apk Inkumi-nomtl-armeabi-v7a-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
+          mv app/build/outputs/apk/release/app-arm64-v8a-release-unsigned-signed.apk Inkumi-arm64-v8a-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
+          mv app/build/outputs/apk/release/app-armeabi-v7a-release-unsigned-signed.apk Inkumi-armeabi-v7a-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
+          mv app/build/outputs/apk/release/app-x86-release-unsigned-signed.apk Inkumi-x86-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
+          mv app/build/outputs/apk/release/app-x86_64-release-unsigned-signed.apk Inkumi-x86_64-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
 
       - name: Create release
         uses: softprops/action-gh-release@718ea10b132b3b2eba29c1007bb80653f286566b # v3.0.1
@@ -385,8 +349,6 @@ jobs:
             Inkumi-armeabi-v7a-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
             Inkumi-x86-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
             Inkumi-x86_64-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
-            Inkumi-nomtl-arm64-v8a-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
-            Inkumi-nomtl-armeabi-v7a-${{ needs.prepare-build.outputs.VERSION_TAG }}.apk
           draft: false
           prerelease: false
           token: ${{ secrets.GITHUB_TOKEN }}

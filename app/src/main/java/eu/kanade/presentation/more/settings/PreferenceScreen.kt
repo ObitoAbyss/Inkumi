@@ -55,9 +55,9 @@ fun PreferenceScreen(
                 // Create Preference Group
                 is Preference.PreferenceGroup -> {
                     item {
-                        // KMK --> isVisible covers enabled + dependsOn + mtlOnly + ramGated.
+                        // KMK --> isVisible covers enabled + dependsOn.
                         // Must run inside item{}: this scope is not @Composable so the
-                        // @Composable gate check cannot run here.
+                        // composable visibility check runs on each item below.
                         if (!preference.isVisible()) return@item
                         // KMK <--
                         PreferenceGroupHeader(title = preference.title)

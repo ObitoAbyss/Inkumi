@@ -272,7 +272,6 @@ class RotatingAchievementPool(
             put("rotating_weekly_read_75", 75)
             put("rotating_weekly_library_10", 10)
             put("rotating_weekly_finish_3", 3)
-            put("rotating_weekly_translate_10", 10)
             put("rotating_weekly_upscale_20", 20)
             put("rotating_weekly_data_saver_20", 20)
             put("rotating_daily_tracker_update_3", 3)
@@ -290,7 +289,6 @@ class RotatingAchievementPool(
             put("rotating_weekly_extra_6", 2)
             put("rotating_weekly_extra_7", 300)
             put("rotating_weekly_extra_8", 15)
-            put("rotating_weekly_extra_3", 1)
             put("rotating_weekly_extra_9", 1)
             // "Read 2 days in a row this week" - the description, not the old threshold of 1.
             put("rotating_daily_streak_bonus", 2)
@@ -302,8 +300,6 @@ class RotatingAchievementPool(
             "_read_15" to 15,
             "_read_30" to 30,
             "_read_75" to 75,
-            "_translate_2" to 2,
-            "_translate_10" to 10,
             "_library_10" to 10,
             "_finish_3" to 3,
             "_reread_2" to 2,

@@ -48,7 +48,7 @@ if (-not $NoDaemonStop) {
 }
 
 Write-Host "`nWiping project Gradle caches..." -ForegroundColor Cyan
-@(".gradle", ".kotlin", ".gradle-home", "build", "external\imagedecoder-houri\.gradle", "external\imagedecoder-houri\build", "external\yakuyomi-engine\.gradle", "external\webgpuviewer-houri\.gradle") | ForEach-Object { Remove-Target $_ $_ }
+@(".gradle", ".kotlin", ".gradle-home", "build", "external\imagedecoder-houri\.gradle", "external\imagedecoder-houri\build", "external\webgpuviewer-houri\.gradle") | ForEach-Object { Remove-Target $_ $_ }
 
 Write-Host "`nWiping user home Gradle caches..." -ForegroundColor Cyan
 Remove-Target "$env:USERPROFILE\.gradle\caches\build-cache-1" "build-cache-1"

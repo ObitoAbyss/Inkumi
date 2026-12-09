@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "models": [
     {
       "id": "realcugan-2x",
@@ -9,22 +9,6 @@
       "tileSize": 128,
       "padding": 16,
       "artifacts": [
-        {
-          "format": "NCNN",
-          "role": "param",
-          "name": "realcugan-2x.ncnn.param",
-          "url": "https://raw.githubusercontent.com/HaoweiLi97/mihon_img_upscale/65e3f190058d27c52a148447acfd6b15a2f0f814/app/src/main/assets/realcugan-models/up2x-denoise2x.param",
-          "size": 4761,
-          "sha256": "4b3b5c5710ad1d00503c8243417aa75f13fe497723e8b4952e8b1abfc08f9b84"
-        },
-        {
-          "format": "NCNN",
-          "role": "bin",
-          "name": "realcugan-2x.ncnn.bin",
-          "url": "https://raw.githubusercontent.com/HaoweiLi97/mihon_img_upscale/65e3f190058d27c52a148447acfd6b15a2f0f814/app/src/main/assets/realcugan-models/up2x-denoise2x.bin",
-          "size": 2573648,
-          "sha256": "47427a52badebfbd7bb6db97196a2844c553f7f2bb93c9527b26347bea0430e7"
-        },
         {
           "format": "ONNX",
           "role": "model",
@@ -46,32 +30,6 @@
       ]
     },
     {
-      "id": "realesrgan-2x",
-      "family": "REAL_ESRGAN",
-      "label": "Real-ESRGAN Anime 2x",
-      "nativeScale": 2,
-      "tileSize": 128,
-      "padding": 16,
-      "artifacts": [
-        {
-          "format": "NCNN",
-          "role": "param",
-          "name": "realesrgan-2x.ncnn.param",
-          "url": "https://raw.githubusercontent.com/HaoweiLi97/mihon_img_upscale/65e3f190058d27c52a148447acfd6b15a2f0f814/app/src/main/assets/realesrgan-models/v3-anime/x2.param",
-          "size": 3173,
-          "sha256": "b88ff4f00ebf019a7fdac17fdd45a7fd3665d37509efc5baf2e4da2e24420a04"
-        },
-        {
-          "format": "NCNN",
-          "role": "bin",
-          "name": "realesrgan-2x.ncnn.bin",
-          "url": "https://raw.githubusercontent.com/HaoweiLi97/mihon_img_upscale/65e3f190058d27c52a148447acfd6b15a2f0f814/app/src/main/assets/realesrgan-models/v3-anime/x2.bin",
-          "size": 1247368,
-          "sha256": "548a36f9c3f4ab8da56cd3b13badf23968bee207b396dad14d04b830e5f2ab2d"
-        }
-      ]
-    },
-    {
       "id": "realesrgan-4x",
       "family": "REAL_ESRGAN",
       "label": "Real-ESRGAN Anime 4x",
@@ -79,22 +37,6 @@
       "tileSize": 128,
       "padding": 16,
       "artifacts": [
-        {
-          "format": "NCNN",
-          "role": "param",
-          "name": "realesrgan-4x.ncnn.param",
-          "url": "https://raw.githubusercontent.com/HaoweiLi97/mihon_img_upscale/65e3f190058d27c52a148447acfd6b15a2f0f814/app/src/main/assets/realesrgan-models/v3-anime/x4.param",
-          "size": 3077,
-          "sha256": "850a248e7c14c27e5bd8cf7265113a9441036a7db63963bb8aa5169d788a435e"
-        },
-        {
-          "format": "NCNN",
-          "role": "bin",
-          "name": "realesrgan-4x.ncnn.bin",
-          "url": "https://raw.githubusercontent.com/HaoweiLi97/mihon_img_upscale/65e3f190058d27c52a148447acfd6b15a2f0f814/app/src/main/assets/realesrgan-models/v3-anime/x4.bin",
-          "size": 1247368,
-          "sha256": "548a36f9c3f4ab8da56cd3b13badf23968bee207b396dad14d04b830e5f2ab2d"
-        },
         {
           "format": "ONNX",
           "role": "model",
@@ -124,22 +66,6 @@
       "padding": 16,
       "artifacts": [
         {
-          "format": "NCNN",
-          "role": "param",
-          "name": "waifu2x-2x.ncnn.param",
-          "url": "https://raw.githubusercontent.com/HaoweiLi97/mihon_img_upscale/65e3f190058d27c52a148447acfd6b15a2f0f814/app/src/main/assets/waifu2x-models/noise2_scale2.0x_model.param",
-          "size": 7249,
-          "sha256": "ccc3b2f1c9fad829ecdda40cac8dc853fcddf14917170efba888b256fbf9074a"
-        },
-        {
-          "format": "NCNN",
-          "role": "bin",
-          "name": "waifu2x-2x.ncnn.bin",
-          "url": "https://raw.githubusercontent.com/HaoweiLi97/mihon_img_upscale/65e3f190058d27c52a148447acfd6b15a2f0f814/app/src/main/assets/waifu2x-models/noise2_scale2.0x_model.bin",
-          "size": 2776400,
-          "sha256": "5c836e6ae022636cdd5590fbb66dbca2a5fc20bbf8e628884c3612ef72d51858"
-        },
-        {
           "format": "ONNX",
           "role": "model",
           "name": "waifu2x-2x.onnx",
@@ -148,32 +74,6 @@
           "sha256": "abc844ad58683d2ac2b0b575c43016f1771c1d6b3a95924550f328205f167e3b",
           "inputOrder": 0,
           "outputOrder": 0
-        }
-      ]
-    },
-    {
-      "id": "realcugan-3x",
-      "family": "REAL_CUGAN",
-      "label": "Real-CUGAN SE 3x",
-      "nativeScale": 3,
-      "tileSize": 128,
-      "padding": 16,
-      "artifacts": [
-        {
-          "format": "NCNN",
-          "role": "param",
-          "name": "realcugan-3x.ncnn.param",
-          "url": "https://raw.githubusercontent.com/HaoweiLi97/mihon_img_upscale/65e3f190058d27c52a148447acfd6b15a2f0f814/app/src/main/assets/realcugan-models/up3x-denoise3x.param",
-          "size": 4761,
-          "sha256": "4e8b144dd34e558f530231026d229bedb0eb8877233bf5d9b457bf1bfa4558c1"
-        },
-        {
-          "format": "NCNN",
-          "role": "bin",
-          "name": "realcugan-3x.ncnn.bin",
-          "url": "https://raw.githubusercontent.com/HaoweiLi97/mihon_img_upscale/65e3f190058d27c52a148447acfd6b15a2f0f814/app/src/main/assets/realcugan-models/up3x-denoise3x.bin",
-          "size": 2577104,
-          "sha256": "fdb269034f7d6bf59be8fe1c03c43a75671af464e045a13870b24b649d64f1f6"
         }
       ]
     }

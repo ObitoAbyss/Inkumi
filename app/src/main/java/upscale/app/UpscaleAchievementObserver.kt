@@ -55,9 +55,8 @@ class UpscaleAchievementObserver(
             achievementManager.tryUnlockDirect("upscale_first")
             val total = achievementPrefs.incrementUpscalesServed()
             achievementManager.onUpscaled(total)
-            when (event.backendPref) {
-                "VULKAN" -> achievementManager.tryUnlockDirect("upscale_vulkan")
-                "NPU" -> achievementManager.tryUnlockDirect("upscale_npu")
+            if (event.backendPref == "NPU") {
+                achievementManager.tryUnlockDirect("upscale_npu")
             }
             rotatingPool.markProgress("rotating_weekly_upscale_20")
             val pageCount = achievementPrefs.incrementUpscalePageCount(event.cacheKey)

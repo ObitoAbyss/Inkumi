@@ -65,9 +65,9 @@ object AppMemoryMonitor {
     /**
      * Whether the user permanently disabled the RAM gates via the About screen easter egg.
      *
-     * Read live rather than cached, because the switch is flipped from a settings screen and the next
-     * check must honour it without a process restart. Both `DeviceUtil` and the yakuyomi gates route
-     * through here so there is one answer to "is the gate disabled".
+     * Read live rather than cached, because the switch is flipped and the next
+     * check must honour it without a process restart. `DeviceUtil` routes through here
+     * so there is one answer to "is the gate disabled".
      */
     fun isRamGateDisabled(context: Context): Boolean = runCatching {
         context.getSharedPreferences(BYPASS_PREFS, Context.MODE_PRIVATE)
@@ -304,24 +304,8 @@ object AppMemoryMonitor {
         w * h
     }.getOrDefault(0L)
 
-    // --- the gates, now expressed in one place ----------------------------------------------
-
     /**
-     * Whether a device has enough RAM for the on-device AI translation pipeline.
-     *
-     * Expressed as a *tier* rather than a byte count, so it means the same thing everywhere: the
-     * three native models plus large page bitmaps need at least the common modern phone's class, and
-     * a 32-bit device is excluded by the tier's ABI cap rather than by a second rule that could
-     * disagree with it.
-     */
-    fun isMtlSupported(context: Context): Boolean =
-        isRamGateDisabled(context) || deviceTier(context) >= DeviceTier.MEDIUM
-
-    /**
-     * Resets the cached static half.
-     *
-     * Only needed by tests and by the RAM-gate bypass: the bypass changes what `isMtlSupported`
-     * answers, but not the tier, so this exists for a test that wants to re-read a different device.
+     * Resets the cached static half. Only needed by tests.
      */
     internal fun resetCache() {
         synchronized(this) {

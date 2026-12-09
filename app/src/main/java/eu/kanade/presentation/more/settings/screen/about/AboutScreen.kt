@@ -109,28 +109,13 @@ fun AboutScreen() {
                         val pruned = (versionTapTimes.filter { now - it < 60_000 } + now)
                         versionTapTimes = pruned
                         if (pruned.size >= 10) {
-                            // KMK --> The same easter egg clears WebGpuHealth's dead-device
-                            // strikes, so a device that auto-fell-back to the legacy viewer has
-                            // a way back without reinstalling. Recorded first so the toast can
-                            // say whether it actually changed anything.
+                            // KMK --> The easter egg clears WebGpuHealth's dead-device strikes, so
+                            // a device that auto-fell-back to the legacy viewer has a way back
+                            // without reinstalling.
                             val webgpuReset = eu.kanade.tachiyomi.ui.reader.viewer.webgpu.WebGpuHealth
                                 .resetStrikes(context)
-                            // Routed through RamGateState so the RAM-gated settings rows
-                            // recompose immediately; a bare SharedPreferences write left
-                            // them on their pre-toggle verdict.
-                            if (!eu.kanade.presentation.more.settings.RamGateState.isDisabled.value) {
-                                eu.kanade.presentation.more.settings.RamGateState.setDisabled(context, true)
-                                context.toast(
-                                    if (webgpuReset) {
-                                        "RAM gate disabled – WebGPU fallback reset"
-                                    } else {
-                                        "RAM gate disabled – all features unlocked"
-                                    },
-                                )
-                            } else if (webgpuReset) {
+                            if (webgpuReset) {
                                 context.toast("WebGPU fallback reset")
-                            } else {
-                                context.toast("RAM gate already disabled")
                             }
                             // KMK <--
                         }
@@ -296,7 +281,7 @@ private suspend fun checkVersion(
 }
 
 fun getVersionName(withBuildDate: Boolean): String {
-    val build = when {
+    return when {
         isDebugBuildType -> {
             "Debug ${BuildConfig.COMMIT_SHA}".let {
                 if (withBuildDate) {
@@ -327,10 +312,6 @@ fun getVersionName(withBuildDate: Boolean): String {
             }
         }
     }
-    // KMK --> The no-MTL flavor installs under its own app id and ships without the AI
-    // engine, so it names itself here instead of looking like a broken main build.
-    return if (BuildConfig.IS_NOMTL) "$build · No-MTL build" else build
-    // KMK <--
 }
 
 internal fun getFormattedBuildTime(): String {

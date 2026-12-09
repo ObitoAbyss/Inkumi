@@ -121,33 +121,21 @@ object UpscalePolicy {
     ): List<UpscalePlan.Step.Native> {
         if (!input.nativeAvailable) return emptyList()
 
-        // (backend, format) orderings, most preferred first — same shape the old engine's
-        // resolveCandidates owned, now with the device probe applied before a model resolves.
+        // (backend, format) orderings over ONNX Runtime (NNAPI/CPU). Legacy VULKAN selections
+        // resolve cleanly onto the ORT NPU -> CPU chain so existing preferences never break.
         val orderings: List<Pair<BackendPref, String>> = when (config.backendPref) {
-            BackendPref.AUTO -> listOf(
-                BackendPref.VULKAN to "NCNN",
-                BackendPref.NPU to "ONNX",
-                BackendPref.CPU to "NCNN",
-                BackendPref.CPU to "ONNX",
-            )
-            BackendPref.VULKAN -> listOf(
-                BackendPref.VULKAN to "NCNN",
-                BackendPref.CPU to "NCNN",
-                BackendPref.CPU to "ONNX",
-            )
-            BackendPref.NPU -> listOf(
+            BackendPref.AUTO, BackendPref.VULKAN, BackendPref.NPU -> listOf(
                 BackendPref.NPU to "ONNX",
                 BackendPref.CPU to "ONNX",
             )
             BackendPref.CPU -> listOf(
-                BackendPref.CPU to "NCNN",
                 BackendPref.CPU to "ONNX",
             )
         }
         return orderings.mapNotNull { (backend, format) ->
             val backendUsable = when (backend) {
-                BackendPref.VULKAN -> input.vulkanAvailable
                 BackendPref.NPU -> input.npuAvailable
+                BackendPref.VULKAN -> false
                 else -> true
             }
             if (!backendUsable) return@mapNotNull null

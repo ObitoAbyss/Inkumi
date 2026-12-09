@@ -43,8 +43,6 @@ class SettingDefinition<T>(
     val makeItem: @Composable (PreferenceData<T>, Boolean) -> Preference.PreferenceItem<out Any, out Any>,
     // KMK --> visibility gates threaded into the built item (see Preference.isVisible).
     val dependsOn: PreferenceDependency? = null,
-    val mtlOnly: Boolean = false,
-    val ramGated: Boolean = false,
     val grayOut: Boolean = false,
     // KMK <--
 )
@@ -77,8 +75,6 @@ fun switchSetting(
     subtitleRes: StringResource? = null,
     // KMK -->
     dependsOn: PreferenceDependency? = null,
-    mtlOnly: Boolean = false,
-    ramGated: Boolean = false,
     grayOut: Boolean = false,
     // KMK <--
 ): SettingDefinition<Boolean> {
@@ -95,15 +91,11 @@ fun switchSetting(
                 enabled = enabled,
                 // KMK -->
                 dependsOn = dependsOn,
-                mtlOnly = mtlOnly,
-                ramGated = ramGated,
                 grayOut = grayOut,
                 // KMK <--
             )
         },
         dependsOn = dependsOn,
-        mtlOnly = mtlOnly,
-        ramGated = ramGated,
         grayOut = grayOut,
     )
 }
@@ -115,8 +107,6 @@ fun editTextSetting(
     validator: (String) -> Boolean = { it.isNotBlank() },
     // KMK -->
     dependsOn: PreferenceDependency? = null,
-    mtlOnly: Boolean = false,
-    ramGated: Boolean = false,
     grayOut: Boolean = false,
     // KMK <--
 ): SettingDefinition<String> {
@@ -135,15 +125,11 @@ fun editTextSetting(
                 validator = validator,
                 // KMK -->
                 dependsOn = dependsOn,
-                mtlOnly = mtlOnly,
-                ramGated = ramGated,
                 grayOut = grayOut,
                 // KMK <--
             )
         },
         dependsOn = dependsOn,
-        mtlOnly = mtlOnly,
-        ramGated = ramGated,
         grayOut = grayOut,
     )
 }
@@ -156,8 +142,6 @@ fun intSliderSetting(
     valueFormat: @Composable (Int) -> String = { it.toString() },
     // KMK -->
     dependsOn: PreferenceDependency? = null,
-    mtlOnly: Boolean = false,
-    ramGated: Boolean = false,
     grayOut: Boolean = false,
     // KMK <--
 ): SettingDefinition<Int> {
@@ -180,15 +164,11 @@ fun intSliderSetting(
                 onValueChanged = { preference.set(it) },
                 // KMK -->
                 dependsOn = dependsOn,
-                mtlOnly = mtlOnly,
-                ramGated = ramGated,
                 grayOut = grayOut,
                 // KMK <--
             )
         },
         dependsOn = dependsOn,
-        mtlOnly = mtlOnly,
-        ramGated = ramGated,
         grayOut = grayOut,
     )
 }
@@ -200,8 +180,6 @@ fun multiSelectSetting(
     entries: @Composable () -> ImmutableMap<String, String>,
     // KMK -->
     dependsOn: PreferenceDependency? = null,
-    mtlOnly: Boolean = false,
-    ramGated: Boolean = false,
     grayOut: Boolean = false,
     // KMK <--
 ): SettingDefinition<Set<String>> {
@@ -220,15 +198,11 @@ fun multiSelectSetting(
                 enabled = enabled,
                 // KMK -->
                 dependsOn = dependsOn,
-                mtlOnly = mtlOnly,
-                ramGated = ramGated,
                 grayOut = grayOut,
                 // KMK <--
             )
         },
         dependsOn = dependsOn,
-        mtlOnly = mtlOnly,
-        ramGated = ramGated,
         grayOut = grayOut,
     )
 }
@@ -246,8 +220,6 @@ fun <T : Any> listSetting(
     bind: PreferenceStore.(SettingKey<T>) -> PreferenceData<T>,
     // KMK -->
     dependsOn: PreferenceDependency? = null,
-    mtlOnly: Boolean = false,
-    ramGated: Boolean = false,
     grayOut: Boolean = false,
     // KMK <--
 ): SettingDefinition<T> {
@@ -266,15 +238,11 @@ fun <T : Any> listSetting(
                 enabled = enabled,
                 // KMK -->
                 dependsOn = dependsOn,
-                mtlOnly = mtlOnly,
-                ramGated = ramGated,
                 grayOut = grayOut,
                 // KMK <--
             )
         },
         dependsOn = dependsOn,
-        mtlOnly = mtlOnly,
-        ramGated = ramGated,
         grayOut = grayOut,
     )
 }

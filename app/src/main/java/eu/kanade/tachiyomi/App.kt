@@ -140,9 +140,6 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
     @SuppressLint("LaunchActivityFromNotification")
     override fun onCreate() {
         super<Application>.onCreate()
-        // KMK --> domain has no BuildConfig; drop MTL-engine achievements from
-        // the catalog on nomtl builds before anything reads it (lazy).
-        tachiyomi.domain.achievement.model.Achievements.excludeMtlOnly = BuildConfig.IS_NOMTL
         patchInjekt()
         Injekt.addSingleton<Application>(this)
         Injekt.addSingleton<Context>(this)
@@ -229,15 +226,6 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         }
         // KMK <--
 
-        val yakuyomiPrefs = globalAppGraph.translationPreferences
-        val localLlm = globalAppGraph.localLlmManager
-        if (!BuildConfig.IS_NOMTL && yakuyomiPrefs.localLlmAutoStart().get() && localLlm.isLocalProvider()) {
-            ProcessLifecycleOwner.get().lifecycleScope.launchIO {
-                kotlinx.coroutines.delay(5000)
-                runCatching { localLlm.start() }
-                    .onFailure { xLogE("Failed to auto-start local LLM engine", it) }
-            }
-        }
         ProcessLifecycleOwner.get().lifecycleScope.launchIO {
             runCatching { globalAppGraph.achievementNotifier.start() }
                 .onFailure { xLogE("Failed to start achievement notifier", it) }
@@ -288,7 +276,6 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
                     connectionsPreferences = globalAppGraph.connectionsPreferences,
                     webhookPreferences = globalAppGraph.webhookPreferences,
                     readerPreferences = globalAppGraph.readerPreferences,
-                    translationPreferences = globalAppGraph.translationPreferences,
                     libraryPreferences = globalAppGraph.libraryPreferences,
                     // KMK --> tracker-connect achievements count DB-held trackers too
                     trackRepository = globalAppGraph.trackRepository,
@@ -422,12 +409,6 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
             .launchIn(scope)
 
         setAppCompatDelegateThemeMode(globalAppGraph.uiPreferences.themeMode().get())
-
-        // KMK --> Seeded here so RAM-gated settings rows compose against the real bypass
-        // value instead of the default false. Without it, a user who already disabled the gate
-        // on a previous launch still saw every gated AI category hidden.
-        eu.kanade.presentation.more.settings.RamGateState.seed(this)
-        // KMK <--
 
         ProcessLifecycleOwner.get().lifecycleScope.launchIO {
             runCatching { MangaCoverMetadata.load() }

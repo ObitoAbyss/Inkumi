@@ -211,12 +211,12 @@ internal fun WebGpuViewer.scheduleSpreadHeightMatch(sourcePage: ViewerReaderPage
 
     scope.launch(Dispatchers.IO) {
         var scaledImage: Image? = null
-        var translationSource: ByteArray? = null
+        var decodedSource: ByteArray? = null
         try {
             try {
                 val bytes = synchronized(lock) { sourcePage.spreadBytes }
                 if (bytes != null) {
-                    translationSource = bytes
+                    decodedSource = bytes
                     scaledImage = rescaleImageToHeight(bytes, safeTarget)
                 }
             } catch (e: CancellationException) {
@@ -236,7 +236,7 @@ internal fun WebGpuViewer.scheduleSpreadHeightMatch(sourcePage: ViewerReaderPage
                     // so a swapped side keeps fit-mode/wide-zoom anchoring after e-ink resume.
                     applyZoomPolicy(scaledSingle)
                     val oldImagePage = sourcePage.imagePage
-                    onTranslationImageCleanup(oldImagePage)
+                    onFeatureImageCleanup(oldImagePage)
                     sourcePage.imagePage = scaledSingle
                     sourcePage.spreadBytes = null
                     oldImagePage.cleanup()
@@ -252,7 +252,7 @@ internal fun WebGpuViewer.scheduleSpreadHeightMatch(sourcePage: ViewerReaderPage
 
             if (swapped) {
                 viewerState.invalidate()
-                translationSource?.let { runPageDecodedExtensions(sourcePage, it) }
+                decodedSource?.let { runPageDecodedExtensions(sourcePage, it) }
             }
         } finally {
             // Cancellation skipped the reset above, because the catch rethrows before reaching it.

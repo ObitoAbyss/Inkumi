@@ -83,9 +83,8 @@ STUBS=$(find "$STUB_DIR" -name '*.kt' 2>/dev/null)
 
 # Real jars that are cached and worth linking: kotlinx-serialization for @Serializable on the
 # extension API models, metro-common for @Inject/@SingleIn on DI-annotated classes, okhttp/okio
-# for the mtl.* providers' HTTP layer. Entries are dir:artifact[:kind]; kind "aar" extracts
-# classes.jar out of the cached .aar (logcat for the spine's logcat{} calls, onnxruntime for
-# upscale/native/OrtUpscaleSession.kt).
+# for network providers. Entries are dir:artifact[:kind]; kind "aar" extracts classes.jar out of
+# the cached .aar (onnxruntime for upscale/native/OrtUpscaleSession.kt).
 aar_classes() {
     local aar="$1"
     local out="$OUT/$(basename "${aar%.aar}").jar"
@@ -128,10 +127,8 @@ done
 
 # -nowarn keeps the output readable; grep then drops the residual
 # unresolved-reference cascade that comes from a missing project classpath.
-# kotlinx-coroutines is on the compile classpath too: Flow/Semaphore/withTimeout are
-# spine-level dependencies (mtl/*), and without it every suspend-shaped call in a checked
-# file cascades into fake "suspension functions can only be called within coroutine body"
-# errors that bury the real ones.
+# kotlinx-coroutines is on the compile classpath too so suspend-shaped calls in a checked
+# file resolve cleanly without cascading errors.
 java -cp "$COMPILER_CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
     -no-stdlib -nowarn \
     -cp "$STDLIB:$COROUTINES$EXTRA_CP" \

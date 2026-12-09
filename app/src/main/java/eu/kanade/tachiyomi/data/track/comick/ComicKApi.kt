@@ -284,7 +284,6 @@ class ComicKApi(
          *   app.houri:/comick-auth
          *   app.houri.dev:/comick-auth
          *   app.houri.rt:/comick-auth
-         *   app.houri.nomtl:/comick-auth
          *
          * If the Comick app is ever re-registered, update this together with
          * [REDIRECT_URI] and the `app.houri` intent-filter in AndroidManifest.xml.

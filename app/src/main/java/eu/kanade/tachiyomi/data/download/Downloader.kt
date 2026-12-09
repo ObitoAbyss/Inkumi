@@ -28,7 +28,6 @@ import exh.source.isEhBasedSource
 import exh.source.isMergedSourceId
 import exh.util.DataSaver
 import exh.util.DataSaver.Companion.getImage
-import exh.yakuyomi.TranslationWork
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
@@ -512,33 +511,6 @@ class Downloader(
             // KMK --> Counted here, the one place a chapter download is known good; the ERROR
             // paths above return before this.
             runCatching { globalAppGraph.achievementManager.incrementCounter("downloads") }
-
-            // KMK --> Enqueue translation after successful download if enabled
-            try {
-                val translationEnabled = globalAppGraph.mtlController.isEnabled()
-                val autoTranslate = globalAppGraph.translationPreferences.autoTranslateOnDownload().get()
-                val perMangaEnabled = globalAppGraph.mtlController.isPerMangaEnabled(download.manga.id)
-                val gated = globalAppGraph.mtlController.isGated()
-                xLogD("Downloader translation gate manga=${download.manga.id} chapter=${download.chapter.id} enabled=$translationEnabled auto=$autoTranslate perManga=$perMangaEnabled gated=$gated")
-                if (translationEnabled && autoTranslate && perMangaEnabled && !gated) {
-                    val data = Data.Builder()
-                        .putLong("mangaId", download.manga.id)
-                        .putLong("chapterId", download.chapter.id)
-                        .build()
-                    val request = OneTimeWorkRequestBuilder<TranslationWork>()
-                        .setInputData(data)
-                        .setExpedited(androidx.work.OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-                        .addTag("mtl-translation")
-                        .build()
-                    WorkManager.getInstance(context).enqueue(request)
-                    xLogD("Downloader enqueued TranslationWork manga=${download.manga.id} chapter=${download.chapter.id}")
-                } else {
-                    xLogD("Downloader skipped TranslationWork gate")
-                }
-            } catch (e: Exception) {
-                xLogD("Downloader TranslationWork enqueue failed ${e.message}")
-            }
-            // KMK <--
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
             // If the page list threw, it will resume here

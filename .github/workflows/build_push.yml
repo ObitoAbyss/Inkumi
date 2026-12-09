@@ -50,7 +50,6 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           fetch-depth: 0
-          # external/llamatik nests llama.cpp as a submodule of its own, so the checkout must be recursive.
           submodules: recursive
 
       # The beta scripts decide whether a push publishes a beta release and
@@ -94,21 +93,6 @@ jobs:
           key: ${{ runner.os }}-apt-${{ hashFiles('.github/workflows/build_push.yml') }}
           restore-keys: |
             ${{ runner.os }}-apt-
-
-      - name: Install Vulkan headers for the MTL on-device LLM
-        run: |
-          # :llamatik-native compiles ggml's Vulkan backend, which needs a shader compiler
-          # plus Vulkan-Hpp and SPIRV-Headers. None of those are usable from the Android
-          # SDK: the NDK hides its bundled glslc from find_package(Vulkan), and no SDK ships
-          # Vulkan-Hpp. wsl-setup.sh does the same staging the local WSL build uses, and its
-          # NDK probe also matches this runner's SDK location. Keep in sync with
-          # llamatik-native/BUILD.md.
-          sudo apt-get update
-          sudo apt-get install -y glslc
-          bash llamatik-native/wsl-setup.sh --headers-only
-          glslc --version
-          test -f /opt/vulkan-headers/vulkan/vulkan.hpp
-          test -f /opt/vulkan-headers/vk_video/vulkan_video_codec_av1std.h
 
       - name: Install native build dependencies
         run: |
@@ -209,16 +193,8 @@ jobs:
           fi
           echo "FLAGS=$flags" >> "$GITHUB_OUTPUT"
 
-      - name: Build app (mtl)
-        run: ./gradlew assembleMtlPreview ${{ steps.gradle_flags.outputs.FLAGS }} --build-cache --max-workers=4
-        env:
-          CCACHE_DIR: /home/runner/.ccache
-          CMAKE_C_COMPILER_LAUNCHER: ccache
-          CMAKE_CXX_COMPILER_LAUNCHER: ccache
-          JAVA_TOOL_OPTIONS: -Xmx4g
-
-      - name: Build app (nomtl)
-        run: ./gradlew assembleNomtlPreview ${{ steps.gradle_flags.outputs.FLAGS }} --build-cache --max-workers=4
+      - name: Build app
+        run: ./gradlew assemblePreview ${{ steps.gradle_flags.outputs.FLAGS }} --build-cache --max-workers=4
         env:
           CCACHE_DIR: /home/runner/.ccache
           CMAKE_C_COMPILER_LAUNCHER: ccache
@@ -254,17 +230,7 @@ jobs:
         if: steps.signing.outputs.configured == 'true'
         uses: ./.github/actions/sign-apk
         with:
-          releaseDirectory: app/build/outputs/apk/mtl/preview
-          signingKeyBase64: ${{ secrets.SIGNING_KEY }}
-          alias: ${{ secrets.ALIAS }}
-          keyStorePassword: ${{ secrets.KEY_STORE_PASSWORD }}
-          keyPassword: ${{ secrets.KEY_PASSWORD }}
-
-      - name: Sign nomtl APK
-        if: steps.signing.outputs.configured == 'true'
-        uses: ./.github/actions/sign-apk
-        with:
-          releaseDirectory: app/build/outputs/apk/nomtl/preview
+          releaseDirectory: app/build/outputs/apk/preview
           signingKeyBase64: ${{ secrets.SIGNING_KEY }}
           alias: ${{ secrets.ALIAS }}
           keyStorePassword: ${{ secrets.KEY_STORE_PASSWORD }}
@@ -280,19 +246,15 @@ jobs:
           commit_count=$(git rev-list --count HEAD)
           echo "COMMIT_COUNT=$commit_count" >> $GITHUB_OUTPUT
           if [ "${{ steps.signing.outputs.configured }}" = "true" ]; then
-            mv app/build/outputs/apk/mtl/preview/app-mtl-arm64-v8a-preview-signed.apk Inkumi-arm64-v8a-r$commit_count.apk
-            mv app/build/outputs/apk/mtl/preview/app-mtl-armeabi-v7a-preview-signed.apk Inkumi-armeabi-v7a-r$commit_count.apk
-            mv app/build/outputs/apk/mtl/preview/app-mtl-x86-preview-signed.apk Inkumi-x86-r$commit_count.apk
-            mv app/build/outputs/apk/mtl/preview/app-mtl-x86_64-preview-signed.apk Inkumi-x86_64-r$commit_count.apk
-            mv app/build/outputs/apk/nomtl/preview/app-nomtl-arm64-v8a-preview-signed.apk Inkumi-nomtl-arm64-v8a-r$commit_count.apk
-            mv app/build/outputs/apk/nomtl/preview/app-nomtl-armeabi-v7a-preview-signed.apk Inkumi-nomtl-armeabi-v7a-r$commit_count.apk
+            mv app/build/outputs/apk/preview/app-arm64-v8a-preview-signed.apk Inkumi-arm64-v8a-r$commit_count.apk
+            mv app/build/outputs/apk/preview/app-armeabi-v7a-preview-signed.apk Inkumi-armeabi-v7a-r$commit_count.apk
+            mv app/build/outputs/apk/preview/app-x86-preview-signed.apk Inkumi-x86-r$commit_count.apk
+            mv app/build/outputs/apk/preview/app-x86_64-preview-signed.apk Inkumi-x86_64-r$commit_count.apk
           else
-            mv app/build/outputs/apk/mtl/preview/app-mtl-arm64-v8a-preview.apk Inkumi-arm64-v8a-r$commit_count.apk
-            mv app/build/outputs/apk/mtl/preview/app-mtl-armeabi-v7a-preview.apk Inkumi-armeabi-v7a-r$commit_count.apk
-            mv app/build/outputs/apk/mtl/preview/app-mtl-x86-preview.apk Inkumi-x86-r$commit_count.apk
-            mv app/build/outputs/apk/mtl/preview/app-mtl-x86_64-preview.apk Inkumi-x86_64-r$commit_count.apk
-            mv app/build/outputs/apk/nomtl/preview/app-nomtl-arm64-v8a-preview.apk Inkumi-nomtl-arm64-v8a-r$commit_count.apk
-            mv app/build/outputs/apk/nomtl/preview/app-nomtl-armeabi-v7a-preview.apk Inkumi-nomtl-armeabi-v7a-r$commit_count.apk
+            mv app/build/outputs/apk/preview/app-arm64-v8a-preview.apk Inkumi-arm64-v8a-r$commit_count.apk
+            mv app/build/outputs/apk/preview/app-armeabi-v7a-preview.apk Inkumi-armeabi-v7a-r$commit_count.apk
+            mv app/build/outputs/apk/preview/app-x86-preview.apk Inkumi-x86-r$commit_count.apk
+            mv app/build/outputs/apk/preview/app-x86_64-preview.apk Inkumi-x86_64-r$commit_count.apk
           fi
 
       - name: Upload APK
@@ -305,7 +267,7 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: mapping-${{ github.sha }}
-          path: app/build/outputs/mapping/mtl/preview
+          path: app/build/outputs/mapping/preview
 
   # Every master push *may* publish the build the job above already compiled as the next beta.
   # The publish-beta job only releases it when the app itself changed since the last beta: a
@@ -400,9 +362,8 @@ jobs:
             echo "Built from \`master\` at [\`${GITHUB_SHA::9}\`](https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA})."
             echo
             echo "##### Which APK?"
-            echo "- \`Inkumi-arm64-v8a-*\` — standard build with the on-device AI translation (MTL) engine. Pick this if unsure; it suits most modern devices."
-            echo "- \`Inkumi-armeabi-v7a-*\`, \`Inkumi-x86_64-*\`, \`Inkumi-x86-*\` — same MTL build for older ARM or Intel devices."
-            echo "- \`Inkumi-nomtl-*\` — lightweight builds without the MTL engine: smaller download, but AI translation is unavailable."
+            echo "- \`Inkumi-arm64-v8a-*\` — standard build for modern Android devices. Pick this if unsure."
+            echo "- \`Inkumi-armeabi-v7a-*\`, \`Inkumi-x86_64-*\`, \`Inkumi-x86-*\` — builds for older 32-bit ARM or Intel devices."
           } >> beta_notes.md
 
           # Handed to the Discord notifier. Same file body, so the release and
@@ -492,8 +453,6 @@ jobs:
             Inkumi-armeabi-v7a-r${{ needs.build.outputs.commit_count }}.apk
             Inkumi-x86-r${{ needs.build.outputs.commit_count }}.apk
             Inkumi-x86_64-r${{ needs.build.outputs.commit_count }}.apk
-            Inkumi-nomtl-arm64-v8a-r${{ needs.build.outputs.commit_count }}.apk
-            Inkumi-nomtl-armeabi-v7a-r${{ needs.build.outputs.commit_count }}.apk
           draft: false
           # Must stay false: the in-app updater reads /releases/latest, and GitHub's "latest"
           # endpoint never returns a prerelease.

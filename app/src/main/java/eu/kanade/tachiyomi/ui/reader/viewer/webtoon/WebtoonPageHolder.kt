@@ -17,8 +17,6 @@ import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
-import eu.kanade.tachiyomi.ui.reader.viewer.ReaderTranslation
-import eu.kanade.tachiyomi.ui.reader.viewer.mtlAllowedForMode
 import eu.kanade.tachiyomi.ui.webview.WebViewActivity
 import eu.kanade.tachiyomi.util.system.dpToPx
 import kotlinx.coroutines.Job
@@ -207,25 +205,23 @@ class WebtoonPageHolder(
         val mangaId = current.chapter?.chapter?.manga_id
 
         // KMK -->
-        // Materialise the encoded page only when MTL or upscaling will consume it, and read it on
-        // IO rather than this holder's MainScope. Reading copies the whole file, so with both off
-        // this stays a single streamed read like upstream.
-        val needsOriginalBytes = mangaId != null && ReaderTranslation.needsOriginalBytes(current, isContinuous = true)
-        var translationBytes: ByteArray? = null
+        // Materialise the encoded page only when upscaling will consume it, and read it on
+        // IO rather than this holder's MainScope.
+        val needsOriginalBytes = mangaId != null && UpscaleReaderBridge.isUpscaleActive(mangaId)
+        var originalBytes: ByteArray? = null
         // KMK <--
 
         try {
             val (source, isAnimated) = withIOContext {
                 if (needsOriginalBytes) {
-                    translationBytes = try {
+                    originalBytes = try {
                         streamFn().use { it.readBytes() }
                     } catch (_: Exception) {
                         null
                     }
                 }
-                // Display-time upscale of the original bytes (translation below keeps the
-                // originals). Null falls back to the untouched stream.
-                val displayBytes: ByteArray? = translationBytes?.let { bytes ->
+                // Display-time upscale of the original bytes. Null falls back to the untouched stream.
+                val displayBytes: ByteArray? = originalBytes?.let { bytes ->
                     UpscaleReaderBridge.upscaleDisplayBytes(
                         mangaId = mangaId,
                         chapterId = current.chapter?.chapter?.id ?: 0L,
@@ -235,7 +231,7 @@ class WebtoonPageHolder(
                     )
                 }
                 // Reuse the captured bytes when we have them, so the source is never read twice.
-                val input = (displayBytes ?: translationBytes)?.inputStream() ?: streamFn()
+                val input = (displayBytes ?: originalBytes)?.inputStream() ?: streamFn()
                 val source = input.use { process(Buffer().readFrom(it)) }
                 val isAnimated = ImageUtil.isAnimatedAndSupported(source)
                 Pair(source, isAnimated)
@@ -255,15 +251,6 @@ class WebtoonPageHolder(
                 )
                 removeErrorLayout()
             }
-
-            // KMK -->
-            val boundPage = page ?: return
-            if (mtlAllowedForMode(isContinuous = true)) {
-                ReaderTranslation.translate(scope, boundPage, translationBytes) { webpBytes ->
-                    frame.setImage(Buffer().write(webpBytes), false, config)
-                }
-            }
-            // KMK <--
         } catch (e: Throwable) {
             logcat(LogPriority.ERROR, e)
             withUIContext {
