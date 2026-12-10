@@ -90,7 +90,7 @@ fun SettingsNavbarTabsScreen() {
     val tabOrderState = remember { orderedTabs.toMutableStateList() }
     var pendingDrop by remember { mutableStateOf(false) }
 
-    val resetTabsAction = {
+    val resetTabsAction: () -> Unit = {
         uiPreferences.resetNavTabsCustomization()
         pendingDrop = false
         tabOrderState.clear()

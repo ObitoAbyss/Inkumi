@@ -160,10 +160,11 @@ private fun AniListAccountsScreenContent() {
     }
 
     Scaffold(
-        topBar = {
+        topBar = { scrollBehavior ->
             AppBar(
                 title = stringResource(KMR.strings.anilist_accounts),
                 navigateUp = backStack::removeLastOrNull,
+                scrollBehavior = scrollBehavior,
                 actions = {
                     if (state.accounts.isNotEmpty()) {
                         IconButton(

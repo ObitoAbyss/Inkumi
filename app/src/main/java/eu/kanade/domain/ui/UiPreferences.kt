@@ -135,6 +135,8 @@ class UiPreferences(
 
     fun navBarAutoHideOnScroll() = preferenceStore.getBoolean("pref_navbar_auto_hide_scroll", false)
 
+    fun headerAutoHideOnScroll() = preferenceStore.getBoolean("pref_header_auto_hide_scroll", false)
+
     fun navBarStartTab() = preferenceStore.getEnum("pref_nav_start_tab", NavTabId.LIBRARY)
 
     fun navTabOrder() = preferenceStore.getString("pref_nav_tab_order", "")

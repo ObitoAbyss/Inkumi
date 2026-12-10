@@ -275,6 +275,13 @@ data object SettingsAppearanceRoute : NavKey, SearchableRoute {
                     title = stringResource(KMR.strings.pref_rail_button_alignment),
                 ),
                 // KMK <--
+                // INKUMI -->
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = uiPreferences.headerAutoHideOnScroll(),
+                    title = stringResource(KMR.strings.pref_header_auto_hide_scroll),
+                    subtitle = stringResource(KMR.strings.pref_header_auto_hide_scroll_summary),
+                ),
+                // INKUMI <--
                 Preference.PreferenceItem.ListPreference(
                     preference = uiPreferences.dateFormat(),
                     entries = DateFormats

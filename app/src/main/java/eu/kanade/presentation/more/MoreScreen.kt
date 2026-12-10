@@ -33,7 +33,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
@@ -44,7 +43,6 @@ import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.more.DownloadQueueState
-import eu.kanade.tachiyomi.util.system.openInBrowser
 import exh.pref.DelegateSourcePreferences
 import exh.source.ExhPreferences
 import mihon.app.di.globalAppGraph
@@ -236,7 +234,6 @@ fun MoreScreen(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Sponsor() {
-    val context = LocalContext.current
     FlowRow(
         modifier = Modifier
             .fillMaxWidth()
@@ -245,7 +242,8 @@ fun Sponsor() {
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
     ) {
         TextButton(
-            onClick = { context.openInBrowser(Constants.KOFI) },
+            // INKUMI: Keep button UI ready until a new Inkumi support link is configured.
+            onClick = {},
             modifier = Modifier
                 .border(
                     width = 2.dp,
@@ -264,31 +262,6 @@ fun Sponsor() {
                 Spacer(Modifier.width(4.dp))
                 Text(
                     text = stringResource(KMR.strings.sponsor_houri),
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.labelLarge,
-                )
-            }
-        }
-        TextButton(
-            onClick = { context.openInBrowser(Constants.SPONSOR) },
-            modifier = Modifier
-                .border(
-                    width = 2.dp,
-                    color = MaterialTheme.colorScheme.primary,
-                    shape = MaterialTheme.shapes.small,
-                ),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Favorite,
-                    contentDescription = stringResource(KMR.strings.sponsor_original_fork),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = stringResource(KMR.strings.sponsor_original_fork),
                     color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.labelLarge,
                 )

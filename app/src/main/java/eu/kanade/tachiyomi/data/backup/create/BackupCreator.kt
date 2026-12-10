@@ -11,6 +11,7 @@ import eu.kanade.tachiyomi.data.backup.create.creators.FeedBackupCreator
 import eu.kanade.tachiyomi.data.backup.create.creators.MangaBackupCreator
 import eu.kanade.tachiyomi.data.backup.create.creators.PreferenceBackupCreator
 import eu.kanade.tachiyomi.data.backup.create.creators.SavedSearchBackupCreator
+import eu.kanade.tachiyomi.data.backup.create.creators.SeriesGroupsBackupCreator
 import eu.kanade.tachiyomi.data.backup.create.creators.SourcesBackupCreator
 import eu.kanade.tachiyomi.data.backup.models.Backup
 import eu.kanade.tachiyomi.data.backup.models.BackupCategory
@@ -19,6 +20,7 @@ import eu.kanade.tachiyomi.data.backup.models.BackupFeed
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.models.BackupSavedSearch
+import eu.kanade.tachiyomi.data.backup.models.BackupSeriesGroup
 import eu.kanade.tachiyomi.data.backup.models.BackupSource
 import eu.kanade.tachiyomi.data.backup.models.BackupSourcePreferences
 import kotlinx.serialization.protobuf.ProtoBuf
@@ -63,6 +65,9 @@ class BackupCreator(
     // KMK -->
     private val feedBackupCreator: FeedBackupCreator = FeedBackupCreator(),
     // KMK <--
+    // INKUMI -->
+    private val seriesGroupsBackupCreator: SeriesGroupsBackupCreator = SeriesGroupsBackupCreator(),
+    // INKUMI <--
     // SY -->
     private val savedSearchBackupCreator: SavedSearchBackupCreator = SavedSearchBackupCreator(),
     private val getMergedManga: GetMergedManga = globalAppGraph.getMergedManga,
@@ -127,6 +132,9 @@ class BackupCreator(
                 // KMK -->
                 backupFeeds = backupFeeds(options),
                 // KMK <--
+                // INKUMI -->
+                backupSeriesGroups = backupSeriesGroups(mangaToBackup, options),
+                // INKUMI <--
             )
 
             val byteArray = parser.encodeToByteArray(Backup.serializer(), backup)
@@ -248,6 +256,14 @@ class BackupCreator(
         return feedBackupCreator()
     }
     // KMK <--
+
+    // INKUMI -->
+    private suspend fun backupSeriesGroups(mangas: List<Manga>, options: BackupOptions): List<BackupSeriesGroup> {
+        if (!options.libraryEntries) return emptyList()
+
+        return seriesGroupsBackupCreator(mangas, options)
+    }
+    // INKUMI <--
 
     companion object {
         private const val MAX_AUTO_BACKUPS: Int = 4

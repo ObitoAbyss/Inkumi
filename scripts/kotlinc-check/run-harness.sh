@@ -127,6 +127,15 @@ for MAIN in "$HARNESS_DIR"/*Harness.kt; do
     if [ "$NAME" = "EhTagTranslationHarness" ]; then
         SOURCES=("$REPO_ROOT/app/src/main/java/exh/eh/EhTagTranslationParser.kt")
     fi
+    # Series folder grouping, cover resolution, badge aggregation, and reading-order moves.
+    if [ "$NAME" = "SeriesFolderPolicyHarness" ]; then
+        SOURCES=(
+            "$REPO_ROOT/domain/src/main/java/tachiyomi/domain/series/model/SeriesGroup.kt"
+            "$REPO_ROOT/domain/src/main/java/tachiyomi/domain/series/model/SeriesGroupMember.kt"
+            "$REPO_ROOT/domain/src/main/java/tachiyomi/domain/series/model/SeriesGroupWithMembers.kt"
+            "$REPO_ROOT/app/src/main/java/eu/kanade/tachiyomi/ui/library/SeriesFolderPolicy.kt"
+        )
+    fi
 
     # The OPF metadata harness drives the real pull parser — kxml2, the library Android ships
     # behind `Xml.newPullParser` — so `EpubXmlReader`/`EpubOpfParser`/`EpubTocParser` can run on a

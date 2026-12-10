@@ -65,6 +65,7 @@ import eu.kanade.tachiyomi.data.backup.restore.BackupRestoreJob
 import eu.kanade.tachiyomi.data.cache.ChapterCache
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.data.cache.PagePreviewCache
+import eu.kanade.tachiyomi.data.cache.SeriesCoverCache
 import eu.kanade.tachiyomi.data.connections.ConnectionsManager
 import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.download.DownloadManager
@@ -201,6 +202,10 @@ import tachiyomi.domain.recommendation.interactor.DeleteCachedRecommendations
 import tachiyomi.domain.recommendation.interactor.GetCachedRecommendations
 import tachiyomi.domain.recommendation.interactor.InsertCachedRecommendations
 import tachiyomi.domain.release.interactor.GetApplicationRelease
+import tachiyomi.domain.series.interactor.AssignMangaToSeries
+import tachiyomi.domain.series.interactor.GetSeriesGroups
+import tachiyomi.domain.series.interactor.ManageSeriesGroup
+import tachiyomi.domain.series.repository.SeriesGroupRepository
 import tachiyomi.domain.source.interactor.CountFeedSavedSearchBySourceId
 import tachiyomi.domain.source.interactor.CountFeedSavedSearchGlobal
 import tachiyomi.domain.source.interactor.DeleteFeedSavedSearchById
@@ -291,6 +296,7 @@ interface AppGraph : ViewModelGraph {
     val storageManager: StorageManager
     val imageSaver: ImageSaver
     val coverCache: CoverCache
+    val seriesCoverCache: SeriesCoverCache
     val connectionsManager: ConnectionsManager
     val delayedTrackingStore: DelayedTrackingStore
 
@@ -316,6 +322,7 @@ interface AppGraph : ViewModelGraph {
     val databaseHandler: DatabaseHandler
     val database: Database
     val mangaRepository: MangaRepository
+    val seriesGroupRepository: SeriesGroupRepository
     // KMK -->
     // Logout needs to drop the tracker's whole local record, and the only caller is a composable,
     // which cannot be constructor-injected.
@@ -337,6 +344,9 @@ interface AppGraph : ViewModelGraph {
     val categoryReaderPreferences: CategoryReaderPreferences
     val resetViewerFlags: ResetViewerFlags
     val resetCategoryFlags: ResetCategoryFlags
+    val getSeriesGroups: GetSeriesGroups
+    val assignMangaToSeries: AssignMangaToSeries
+    val manageSeriesGroup: ManageSeriesGroup
     val addTracks: AddTracks
     val insertTrack: InsertTrack
     val trackChapter: TrackChapter

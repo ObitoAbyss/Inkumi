@@ -32,7 +32,6 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -79,6 +78,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.components.material.rememberDefaultTopBarScrollBehavior
 import tachiyomi.presentation.core.i18n.stringResource
 
 // KMK --> Replaces the Voyager-era nested Navigator wrapper: with Navigation 3 the settings
@@ -138,7 +138,7 @@ fun SettingsScreen() {
     val topBarState = rememberTopAppBarState()
 
     Scaffold(
-        topBarScrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(topBarState),
+        topBarScrollBehavior = rememberDefaultTopBarScrollBehavior(topBarState),
         topBar = { scrollBehavior ->
             AppBar(
                 title = stringResource(MR.strings.label_settings),

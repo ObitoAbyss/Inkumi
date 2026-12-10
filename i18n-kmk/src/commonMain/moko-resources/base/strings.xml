@@ -329,7 +329,6 @@
   <string name="label_to_be_updated">To be updated</string>
   <string name="sponsor_me">Sponsor Me</string>
   <string name="sponsor_houri">Support Inkumi\'s Development</string>
-  <string name="sponsor_original_fork">Support the Original Fork</string>
   <string name="batch_add_description">Support: E-H, ExH</string>
   <!-- Connections section -->
     <string name="special_services">Special Services</string>
@@ -999,6 +998,8 @@
   <string name="pref_navbar_labels_never">Icons only</string>
   <string name="pref_navbar_auto_hide_scroll">Auto-hide floating bar on scroll</string>
   <string name="pref_navbar_auto_hide_scroll_summary">Hide the floating navigation bar while scrolling down and show it again when scrolling up</string>
+  <string name="pref_header_auto_hide_scroll">Auto-hide header on scroll</string>
+  <string name="pref_header_auto_hide_scroll_summary">Hide the top app bar while scrolling down and show it again when scrolling up</string>
   <string name="pref_navbar_start_tab">Default startup tab</string>
   <string name="pref_navbar_customize_tabs">Customize navigation tabs</string>
   <string name="pref_navbar_customize_tabs_hint">Drag handles or tap arrows to reorder tabs, and switch tabs off to hide them. Hidden tabs stay accessible from More.</string>
@@ -1010,4 +1011,32 @@
   <string name="pref_navbar_tab_move_down">Move down</string>
   <string name="pref_navbar_reset_tabs">Reset tabs to default</string>
   <string name="pref_navbar_reset_done">Navigation bar tabs reset</string>
+  <!-- INKUMI: Custom series folders -->
+  <string name="series_folders">Series folders</string>
+  <string name="action_group_into_series">Group into series</string>
+  <string name="action_remove_from_series">Remove from series</string>
+  <string name="action_open_series">Open series</string>
+  <string name="action_rename_series">Rename series</string>
+  <string name="action_disband_series">Ungroup all</string>
+  <string name="action_change_series_cover">Change cover</string>
+  <string name="action_remove_series_cover">Reset to auto collage</string>
+  <string name="action_reorder_series">Reorder reading order</string>
+  <string name="action_add_titles_to_series">Add or remove titles</string>
+  <string name="action_update_series">Update all in series</string>
+  <string name="action_download_series_unread">Download unread</string>
+  <string name="series_name_label">Series name</string>
+  <string name="series_add_to_existing">Add to an existing series:</string>
+  <string name="series_cover_choose">Choose series cover</string>
+  <string name="series_cover_from_gallery">Custom image from gallery</string>
+  <string name="series_cover_from_member">Pick from a title inside</string>
+  <string name="series_cover_auto_collage">Auto 2×2 collage</string>
+  <string name="series_name_duplicate">A series with that name already exists</string>
+  <string name="series_disband_confirm_title">Ungroup \"%1$s\"?</string>
+  <string name="series_disband_confirm_body">All titles will remain in your library and any custom folder cover will be removed.</string>
+  <string name="series_in_badge">Series: %1$s</string>
+  <string name="series_reorder_hint">Drag handles or use arrows to set your reading order.</string>
+  <string name="series_add_titles_hint">Select titles to keep inside \"%1$s\".</string>
+  <string name="series_empty">No titles left in this series</string>
+  <string name="series_moved_from_other">Currently in %1$s</string>
+  <string name="updating_series">Updating series…</string>
 </resources>

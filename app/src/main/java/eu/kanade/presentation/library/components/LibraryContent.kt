@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
 import eu.kanade.core.preference.PreferenceMutableState
 import eu.kanade.presentation.library.components.AchievementsContent
+import eu.kanade.tachiyomi.ui.library.LibraryDisplayEntry
 import eu.kanade.tachiyomi.ui.library.LibraryItem
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -55,7 +56,7 @@ fun LibraryContent(
     activeSubCategoryId: Long?,
     onSelectSubcategory: (Long?) -> Unit,
     useFolderLayout: Boolean,
-    getFolderData: (Category) -> Pair<List<Pair<Category, List<LibraryItem>>>, List<LibraryItem>>,
+    getFolderData: (Category) -> Pair<List<Pair<Category, List<LibraryItem>>>, List<LibraryDisplayEntry>>,
     showAllChip: Boolean,
     // KMK <--
     searchQuery: String?,
@@ -74,7 +75,12 @@ fun LibraryContent(
     getItemCountForCategory: (Category) -> Int?,
     getDisplayMode: (Int) -> PreferenceMutableState<LibraryDisplayMode>,
     getColumnsForOrientation: (Boolean) -> PreferenceMutableState<Int>,
-    getItemsForCategory: (Category) -> List<LibraryItem>,
+    getItemsForCategory: (Category) -> List<LibraryDisplayEntry>,
+    // INKUMI -->
+    onOpenSeriesFolder: (Long) -> Unit,
+    onLongClickSeriesFolder: (Long) -> Unit,
+    onToggleSeriesFolderSelection: (Long) -> Unit,
+    // INKUMI <--
 ) {
     val censorEnabled by mihon.app.di.globalAppGraph.uiPreferences.censorLewdManga().collectAsState()
     CompositionLocalProvider(LocalCensorEnabled provides censorEnabled) {
@@ -217,6 +223,11 @@ fun LibraryContent(
                         getFolderData = getFolderData,
                         onSelectSubcategory = { onSelectSubcategory(it) },
                         // KMK <--
+                        // INKUMI -->
+                        onOpenSeriesFolder = onOpenSeriesFolder,
+                        onLongClickSeriesFolder = onLongClickSeriesFolder,
+                        onToggleSeriesFolderSelection = onToggleSeriesFolderSelection,
+                        // INKUMI <--
                     )
                 }
             }

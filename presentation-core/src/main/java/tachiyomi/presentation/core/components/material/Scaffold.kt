@@ -35,10 +35,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
+import androidx.compose.material3.TopAppBarState
 import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -104,11 +106,34 @@ import kotlin.math.max
  */
 @ExperimentalMaterial3Api
 @Composable
+fun rememberDefaultTopBarScrollBehavior(
+    state: TopAppBarState = rememberTopAppBarState(),
+    canScroll: () -> Boolean = { true },
+): TopAppBarScrollBehavior {
+    val autoHide = LocalAutoHideTopBarOnScroll.current
+    LaunchedEffect(autoHide, state) {
+        if (!autoHide) {
+            state.heightOffset = 0f
+        }
+    }
+    return if (autoHide) {
+        TopAppBarDefaults.enterAlwaysScrollBehavior(
+            state = state,
+            canScroll = canScroll,
+        )
+    } else {
+        TopAppBarDefaults.pinnedScrollBehavior(
+            state = state,
+            canScroll = canScroll,
+        )
+    }
+}
+
+@ExperimentalMaterial3Api
+@Composable
 fun Scaffold(
     modifier: Modifier = Modifier,
-    topBarScrollBehavior: TopAppBarScrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(
-        rememberTopAppBarState(),
-    ),
+    topBarScrollBehavior: TopAppBarScrollBehavior = rememberDefaultTopBarScrollBehavior(),
     topBar: @Composable (TopAppBarScrollBehavior) -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
     startBar: @Composable () -> Unit = {},
@@ -358,5 +383,7 @@ internal class FabPlacement(
 private val FabSpacing = 16.dp
 
 val LocalFloatingNavBottomPadding = compositionLocalOf { 0.dp }
+
+val LocalAutoHideTopBarOnScroll = compositionLocalOf { false }
 
 private enum class ScaffoldLayoutContent { TopBar, MainContent, Snackbar, Fab, BottomBar, StartBar }

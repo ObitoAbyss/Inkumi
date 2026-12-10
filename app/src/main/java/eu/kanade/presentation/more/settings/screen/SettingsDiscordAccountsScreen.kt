@@ -83,10 +83,11 @@ private fun DiscordAccountsScreenContent() {
     val noAccountsFoundString = stringResource(KMR.strings.no_accounts_found)
 
     Scaffold(
-        topBar = {
+        topBar = { scrollBehavior ->
             AppBar(
                 title = stringResource(KMR.strings.discord_accounts),
                 navigateUp = backStack::removeLastOrNull,
+                scrollBehavior = scrollBehavior,
                 actions = {
                     IconButton(
                         onClick = {

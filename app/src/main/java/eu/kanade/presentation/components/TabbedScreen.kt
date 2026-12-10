@@ -15,6 +15,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -54,7 +55,10 @@ fun TabbedScreen(
     // KMK <--
 
     Scaffold(
-        topBar = {
+        topBar = { scrollBehavior ->
+            LaunchedEffect(state.currentPage, bulkFavoriteState.selectionMode) {
+                scrollBehavior.state.heightOffset = 0f
+            }
             val tab = tabs[state.currentPage]
             val searchEnabled = tab.searchEnabled
             // KMK -->
@@ -87,6 +91,7 @@ fun TabbedScreen(
                     searchQuery = if (searchEnabled) searchQuery else null,
                     onChangeSearchQuery = onChangeSearchQuery,
                     actions = { AppBarActions(tab.actions) },
+                    scrollBehavior = scrollBehavior,
                 )
             }
         },
