@@ -12,10 +12,13 @@ files moved. See .github/scripts/release_notes.py.
 - Added multi-account support for **AniList** (Settings → Tracking → AniList): sign into multiple AniList accounts, set a primary account, and bind/sync a series to multiple AniList accounts at once
 - Added a **Floating Navigation Bar** option and full **Navigation Bar Customization** (Settings → Appearance → Navbar): switch between docked and floating pill styles, customize tab order and visibility (with live preview and More shortcuts for hidden tabs), choose label visibility (`Always show`, `Selected tab only`, `Icons only`), enable scroll-based auto-hide, and pick the default startup tab
 - Added an **Auto-hide header on scroll** toggle (Settings → Appearance → Display) to hide the top app bar while scrolling down and bring it back when scrolling up
-- Added **Custom Series Folders (Franchise Grouping)** in Library: multi-select related titles (e.g. sequels and spin-offs) to group them into named folder cards with auto collage, member cover, or gallery cover options (respecting NSFW cover blur), custom drag-and-drop reading order, in-folder `+ Add titles`, folder unread/download/count badges, quick resume, `series:` search filtering, and `.tachibk` backup/restore support
+- Added **Custom Series Folders (Franchise Grouping)** in Library: multi-select related titles (e.g. sequels and spin-offs) to group them into named folder cards with auto collage, member cover, gallery image, or image URL options (respecting NSFW cover blur), custom drag-and-drop reading order, in-folder `+ Add titles`, folder unread/download/count badges, quick resume, `series:` search filtering, and `.tachibk` backup/restore support
 
 ### Improve
 - Removed old fork sponsor links and the **Support the Original Fork** button from **More**, while keeping the **Support Inkumi's Development** button UI ready for a future link
+- Removed old fork site links, translation links, and Discord invites from **About** (keeping the icon buttons ready for future links), pointed repository links to `ObitoAbyss/Inkumi`, and updated Discord Rich Presence with Inkumi's own Application ID
+- Enlarged the Inkumi logo header in **More** for better visual balance
+- Simplified custom navbar tab and series reading-order lists by using drag handles directly without redundant arrow buttons
 - Rebranded user-facing app identity, package ID (`app.inkumi`), deep-link schemes (`inkumi://`), updater repository, user agents, crash/export filenames, and achievement titles to **Inkumi**
 - Parameterized OAuth tracker client IDs, secrets, and redirect URIs via Gradle properties (`BuildConfig`) for fork branding
 - Added per-account controls inside the unified tracking card, readable AniList score scale labels, account summary in Tracking settings, profile sync, and delete confirmation in AniList Accounts
@@ -24,3 +27,6 @@ files moved. See .github/scripts/release_notes.py.
 
 ### Fix
 - Scoped tracking refresh errors, mismatch badges, and expired-session handling per AniList account instead of logging out or badging all AniList accounts together
+- Fixed series folder updates showing `"Updating library"` in progress banners/notifications instead of `"Updating series…"` and prevented already-queued manual updates from shadowing series updates
+- Fixed bottom content clipping above the floating navigation bar in Browse Sources, Migrate, Multi-Feed, Feed Order, and Achievements
+- Fixed UI scroll freezing across Library, Updates, History, Browse, and More when **Auto-hide header on scroll** is enabled

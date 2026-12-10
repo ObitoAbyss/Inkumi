@@ -17,11 +17,18 @@ object SeriesFolderPolicy {
         val isLewd: Boolean,
     )
 
-    /** Folder cover priority: gallery file > picked member manga > 2x2 collage of first members. */
+    /** Folder cover priority: gallery file > image URL > picked member manga > 2x2 collage of first members. */
     sealed interface CoverChoice {
         data class CustomFile(
             val seriesId: Long,
             val path: String,
+            val updatedAt: Long,
+            val isLewd: Boolean,
+        ) : CoverChoice
+
+        data class CustomUrl(
+            val seriesId: Long,
+            val url: String,
             val updatedAt: Long,
             val isLewd: Boolean,
         ) : CoverChoice
@@ -100,6 +107,23 @@ object SeriesFolderPolicy {
         return result
     }
 
+    /** Normalizes a pasted cover URL, accepting http://, https://, or file:// locations. */
+    fun normalizeCoverUrl(raw: String?): String? {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.isEmpty()) return null
+        val lower = trimmed.lowercase()
+        val schemePrefix = when {
+            lower.startsWith("https://") -> "https://"
+            lower.startsWith("http://") -> "http://"
+            lower.startsWith("file://") -> "file://"
+            else -> return null
+        }
+        val body = trimmed.substring(schemePrefix.length)
+        if (body.isBlank()) return null
+        // Preserve normalized lowercase scheme prefix with original host/path casing.
+        return schemePrefix + body
+    }
+
     /** Resolves which cover representation to render for [group]. */
     fun resolveCoverChoice(
         group: SeriesGroup,
@@ -111,6 +135,15 @@ object SeriesFolderPolicy {
             return CoverChoice.CustomFile(
                 seriesId = group.id,
                 path = customCoverPath,
+                updatedAt = group.coverUpdatedAt,
+                isLewd = anyLewd,
+            )
+        }
+        val normalizedUrl = normalizeCoverUrl(group.coverUrl)
+        if (normalizedUrl != null) {
+            return CoverChoice.CustomUrl(
+                seriesId = group.id,
+                url = normalizedUrl,
                 updatedAt = group.coverUpdatedAt,
                 isLewd = anyLewd,
             )

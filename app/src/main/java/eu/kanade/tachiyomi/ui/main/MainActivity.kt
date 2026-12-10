@@ -263,6 +263,7 @@ class MainActivity : BaseActivity() {
             val restoringProgress by backupRestoreStatus.progress.collectAsState()
             val syncingProgress by syncStatus.progress.collectAsState()
             val updatingProgress by libraryUpdateStatus.progress.collectAsState()
+            val updatingScope by libraryUpdateStatus.updateScope.collectAsState()
             // KMK <--
 
             // KMK --> Ported from jobobby04/TachiyomiSY#1124. Debounced because the status flow
@@ -381,6 +382,7 @@ class MainActivity : BaseActivity() {
                             progress = updatingProgress.takeIf { updating }
                                 ?: syncingProgress.takeIf { syncing }
                                 ?: restoringProgress.takeIf { restoring },
+                            updatingScope = updatingScope,
                             // KMK <--
                             // KMK -->
                             cloudflareBypass = cloudflareBypass.firstOrNull()

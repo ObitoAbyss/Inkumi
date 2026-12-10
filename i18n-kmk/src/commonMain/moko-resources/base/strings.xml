@@ -1002,7 +1002,7 @@
   <string name="pref_header_auto_hide_scroll_summary">Hide the top app bar while scrolling down and show it again when scrolling up</string>
   <string name="pref_navbar_start_tab">Default startup tab</string>
   <string name="pref_navbar_customize_tabs">Customize navigation tabs</string>
-  <string name="pref_navbar_customize_tabs_hint">Drag handles or tap arrows to reorder tabs, and switch tabs off to hide them. Hidden tabs stay accessible from More.</string>
+  <string name="pref_navbar_customize_tabs_hint">Drag handles to reorder tabs, and switch tabs off to hide them. Hidden tabs stay accessible from More.</string>
   <string name="pref_navbar_preview">Preview</string>
   <string name="pref_navbar_tab_required">Always shown so Settings stays reachable</string>
   <string name="pref_navbar_tab_min_required">At least %1$d tabs must stay visible</string>
@@ -1028,15 +1028,20 @@
   <string name="series_add_to_existing">Add to an existing series:</string>
   <string name="series_cover_choose">Choose series cover</string>
   <string name="series_cover_from_gallery">Custom image from gallery</string>
+  <string name="series_cover_from_url">Custom image from URL</string>
+  <string name="series_cover_url_hint">https://... or file:///...</string>
+  <string name="series_cover_url_invalid">Enter a valid http://, https://, or file:// image URL</string>
   <string name="series_cover_from_member">Pick from a title inside</string>
   <string name="series_cover_auto_collage">Auto 2×2 collage</string>
   <string name="series_name_duplicate">A series with that name already exists</string>
   <string name="series_disband_confirm_title">Ungroup \"%1$s\"?</string>
   <string name="series_disband_confirm_body">All titles will remain in your library and any custom folder cover will be removed.</string>
   <string name="series_in_badge">Series: %1$s</string>
-  <string name="series_reorder_hint">Drag handles or use arrows to set your reading order.</string>
+  <string name="series_reorder_hint">Drag handles to set your reading order.</string>
   <string name="series_add_titles_hint">Select titles to keep inside \"%1$s\".</string>
   <string name="series_empty">No titles left in this series</string>
   <string name="series_moved_from_other">Currently in %1$s</string>
   <string name="updating_series">Updating series…</string>
+  <string name="notification_updating_series_progress">Updating series… (%s)</string>
+  <string name="notification_updating_category_progress">Updating category… (%s)</string>
 </resources>

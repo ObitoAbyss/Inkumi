@@ -35,6 +35,7 @@ import eu.kanade.presentation.more.settings.PreferenceDependency
 import eu.kanade.presentation.more.settings.framework.toItems
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.tachiyomi.data.connections.ConnectionsManager
+import eu.kanade.tachiyomi.data.connections.discord.DISCORD_BUTTON_URL
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableMap
@@ -185,17 +186,19 @@ data object SettingsDiscordRoute : NavKey, SearchableRoute {
                         subtitle = stringResource(KMR.strings.pref_discord_custom_message_summary),
                         onClick = { showCustomMessageDialog = true },
                     ),
-                    *listOf(
-                        DiscordSettingsHost.progressSwitch,
+                    *buildList {
+                        add(DiscordSettingsHost.progressSwitch)
                         // KMK -->
-                        DiscordSettingsHost.pageProgressSwitch(showProgressPref),
+                        add(DiscordSettingsHost.pageProgressSwitch(showProgressPref))
                         // KMK <--
-                        DiscordSettingsHost.chapterTitlesSwitch(showProgressPref),
-                        DiscordSettingsHost.timestampSwitch,
-                        DiscordSettingsHost.buttonsSwitch,
-                        DiscordSettingsHost.downloadButtonSwitch(showButtonsPref),
-                        DiscordSettingsHost.discordButtonSwitch(showButtonsPref),
-                    ).toItems(store).toTypedArray(),
+                        add(DiscordSettingsHost.chapterTitlesSwitch(showProgressPref))
+                        add(DiscordSettingsHost.timestampSwitch)
+                        add(DiscordSettingsHost.buttonsSwitch)
+                        add(DiscordSettingsHost.downloadButtonSwitch(showButtonsPref))
+                        if (DISCORD_BUTTON_URL.isNotBlank()) {
+                            add(DiscordSettingsHost.discordButtonSwitch(showButtonsPref))
+                        }
+                    }.toItems(store).toTypedArray(),
                 ),
             ),
             Preference.PreferenceItem.CustomPreference(

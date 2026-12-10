@@ -14,13 +14,14 @@ import androidx.compose.ui.unit.dp
 fun LinkIcon(
     label: String,
     icon: ImageVector,
-    url: String,
+    url: String?,
     modifier: Modifier = Modifier,
 ) {
     val uriHandler = LocalUriHandler.current
     IconButton(
         modifier = modifier.padding(4.dp),
-        onClick = { uriHandler.openUri(url) },
+        // Placeholder links keep the icon visible with a no-op click until configured.
+        onClick = { if (!url.isNullOrBlank()) uriHandler.openUri(url) },
     ) {
         Icon(
             imageVector = icon,

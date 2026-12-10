@@ -11,6 +11,7 @@ data class BackupSeriesGroup(
     @ProtoNumber(4) val coverMangaSource: Long? = null,
     @ProtoNumber(5) val coverMangaUrl: String? = null,
     @ProtoNumber(6) val members: List<BackupSeriesMember> = emptyList(),
+    @ProtoNumber(7) val coverUrl: String? = null,
 )
 
 @Serializable

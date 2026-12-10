@@ -20,8 +20,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowDownward
-import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material.icons.outlined.Clear
@@ -33,6 +31,7 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.Refresh
@@ -387,11 +386,13 @@ fun SeriesCoverDialog(
     folder: LibraryDisplayEntry.SeriesFolder,
     onDismissRequest: () -> Unit,
     onPickFromGallery: () -> Unit,
+    onEnterUrl: () -> Unit,
     onSelectMemberCover: (mangaId: Long) -> Unit,
     onResetToCollage: () -> Unit,
 ) {
     val censorEnabled = LocalCensorEnabled.current
     val selectedMemberId = (folder.coverChoice as? SeriesFolderPolicy.CoverChoice.MemberManga)?.mangaId
+    val isCustomUrl = folder.coverChoice is SeriesFolderPolicy.CoverChoice.CustomUrl
     val isCollage = folder.coverChoice is SeriesFolderPolicy.CoverChoice.Collage
 
     AlertDialog(
@@ -405,6 +406,19 @@ fun SeriesCoverDialog(
                     onClick = {
                         onDismissRequest()
                         onPickFromGallery()
+                    },
+                )
+                SeriesDialogActionRow(
+                    icon = Icons.Outlined.Link,
+                    label = stringResource(KMR.strings.series_cover_from_url),
+                    tint = if (isCustomUrl) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    onClick = {
+                        onDismissRequest()
+                        onEnterUrl()
                     },
                 )
                 SeriesDialogActionRow(
@@ -497,6 +511,76 @@ fun SeriesCoverDialog(
 }
 
 @Composable
+fun SeriesCoverUrlDialog(
+    initialUrl: String?,
+    onDismissRequest: () -> Unit,
+    onConfirm: (url: String) -> Boolean,
+) {
+    var coverUrl by remember(initialUrl) { mutableStateOf(initialUrl.orEmpty()) }
+    var invalidUrlError by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        title = { Text(text = stringResource(KMR.strings.series_cover_from_url)) },
+        text = {
+            OutlinedTextField(
+                value = coverUrl,
+                onValueChange = {
+                    coverUrl = it
+                    invalidUrlError = false
+                },
+                label = { Text(text = stringResource(KMR.strings.series_cover_from_url)) },
+                placeholder = { Text(text = stringResource(KMR.strings.series_cover_url_hint)) },
+                trailingIcon = if (coverUrl.isNotEmpty()) {
+                    {
+                        IconButton(
+                            onClick = {
+                                coverUrl = ""
+                                invalidUrlError = false
+                            },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Clear,
+                                contentDescription = stringResource(MR.strings.action_reset),
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
+                isError = invalidUrlError,
+                supportingText = if (invalidUrlError) {
+                    { Text(text = stringResource(KMR.strings.series_cover_url_invalid)) }
+                } else {
+                    null
+                },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        dismissButton = {
+            TextButton(onClick = onDismissRequest) {
+                Text(text = stringResource(MR.strings.action_cancel))
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = coverUrl.isNotBlank(),
+                onClick = {
+                    if (onConfirm(coverUrl)) {
+                        onDismissRequest()
+                    } else {
+                        invalidUrlError = true
+                    }
+                },
+            ) {
+                Text(text = stringResource(MR.strings.action_ok))
+            }
+        },
+    )
+}
+
+@Composable
 fun ReorderSeriesDialog(
     folder: LibraryDisplayEntry.SeriesFolder,
     onDismissRequest: () -> Unit,
@@ -582,34 +666,6 @@ fun ReorderSeriesDialog(
                                     overflow = TextOverflow.Ellipsis,
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
-                                IconButton(
-                                    enabled = index > 0,
-                                    onClick = {
-                                        val updated = SeriesFolderPolicy.moveItem(orderedMembers, index, index - 1)
-                                        orderedMembers.clear()
-                                        orderedMembers.addAll(updated)
-                                    },
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.ArrowUpward,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                                IconButton(
-                                    enabled = index < orderedMembers.lastIndex,
-                                    onClick = {
-                                        val updated = SeriesFolderPolicy.moveItem(orderedMembers, index, index + 1)
-                                        orderedMembers.clear()
-                                        orderedMembers.addAll(updated)
-                                    },
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.ArrowDownward,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
                             }
                         }
                     }

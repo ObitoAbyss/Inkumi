@@ -33,7 +33,12 @@ interface SeriesGroupRepository {
     suspend fun rename(seriesId: Long, newName: String): RenameResult
 
     /** Sets the cover state for [seriesId]. */
-    suspend fun setCover(seriesId: Long, coverUpdatedAt: Long, coverMangaId: Long?)
+    suspend fun setCover(
+        seriesId: Long,
+        coverUpdatedAt: Long,
+        coverMangaId: Long?,
+        coverUrl: String? = null,
+    )
 
     /** Deletes [seriesId] and all of its member links. */
     suspend fun deleteGroup(seriesId: Long)
@@ -43,6 +48,7 @@ interface SeriesGroupRepository {
         name: String,
         coverUpdatedAt: Long,
         coverMangaId: Long?,
+        coverUrl: String? = null,
         members: List<Pair<Long, Int>>,
     ): RestoreResult
 

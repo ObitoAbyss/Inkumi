@@ -76,6 +76,7 @@ class SeriesGroupRepositoryImpl(
                     name = trimmed,
                     coverUpdatedAt = 0L,
                     coverMangaId = null,
+                    coverUrl = null,
                 )
                 series_groupQueries.selectLastInsertedRowId().executeAsOne()
             }
@@ -171,11 +172,17 @@ class SeriesGroupRepositoryImpl(
         }
     }
 
-    override suspend fun setCover(seriesId: Long, coverUpdatedAt: Long, coverMangaId: Long?) {
+    override suspend fun setCover(
+        seriesId: Long,
+        coverUpdatedAt: Long,
+        coverMangaId: Long?,
+        coverUrl: String?,
+    ) {
         handler.await {
             series_groupQueries.updateGroupCover(
                 coverUpdatedAt = coverUpdatedAt,
                 coverMangaId = coverMangaId,
+                coverUrl = coverUrl,
                 id = seriesId,
             )
         }
@@ -191,9 +198,11 @@ class SeriesGroupRepositoryImpl(
         name: String,
         coverUpdatedAt: Long,
         coverMangaId: Long?,
+        coverUrl: String?,
         members: List<Pair<Long, Int>>,
     ): SeriesGroupRepository.RestoreResult {
         val trimmed = name.trim()
+        val normalizedUrl = coverUrl?.trim()?.takeIf { it.isNotEmpty() }
         return handler.await(inTransaction = true) {
             val existing = series_groupQueries
                 .getSeriesGroupByName(trimmed, SeriesGroupMapper::mapSeriesGroup)
@@ -206,6 +215,7 @@ class SeriesGroupRepositoryImpl(
                     name = trimmed,
                     coverUpdatedAt = coverUpdatedAt,
                     coverMangaId = coverMangaId,
+                    coverUrl = normalizedUrl,
                 )
                 targetId = series_groupQueries.selectLastInsertedRowId().executeAsOne()
                 shouldWriteCover = coverUpdatedAt > 0L
@@ -213,14 +223,23 @@ class SeriesGroupRepositoryImpl(
                 targetId = existing.id
                 shouldWriteCover = coverUpdatedAt > existing.coverUpdatedAt
                 val resolvedUpdatedAt = if (shouldWriteCover) coverUpdatedAt else existing.coverUpdatedAt
-                val resolvedCoverMangaId = if (shouldWriteCover || existing.coverMangaId == null) {
-                    coverMangaId ?: existing.coverMangaId
-                } else {
-                    existing.coverMangaId
+                val hasNoExistingCover = existing.coverUpdatedAt == 0L &&
+                    existing.coverMangaId == null &&
+                    existing.coverUrl.isNullOrBlank()
+                val resolvedCoverMangaId = when {
+                    shouldWriteCover -> coverMangaId
+                    hasNoExistingCover -> coverMangaId
+                    else -> existing.coverMangaId
+                }
+                val resolvedCoverUrl = when {
+                    shouldWriteCover -> normalizedUrl
+                    hasNoExistingCover -> normalizedUrl
+                    else -> existing.coverUrl
                 }
                 series_groupQueries.updateGroupCover(
                     coverUpdatedAt = resolvedUpdatedAt,
                     coverMangaId = resolvedCoverMangaId,
+                    coverUrl = resolvedCoverUrl,
                     id = targetId,
                 )
             }

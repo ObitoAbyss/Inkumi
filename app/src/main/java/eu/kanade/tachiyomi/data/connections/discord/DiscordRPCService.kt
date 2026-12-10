@@ -386,7 +386,8 @@ class DiscordRPCService : Service() {
             val customMessage = connectionsPreferences.discordCustomMessage().get()
             val showButtons = connectionsPreferences.discordShowButtons().get()
             val showDownloadButton = connectionsPreferences.discordShowDownloadButton().get()
-            val showDiscordButton = connectionsPreferences.discordShowDiscordButton().get()
+            val showDiscordButton =
+                connectionsPreferences.discordShowDiscordButton().get() && DISCORD_BUTTON_URL.isNotBlank()
 
             val name = title ?: appName
             val details = customMessage.takeIf { it.isNotBlank() }

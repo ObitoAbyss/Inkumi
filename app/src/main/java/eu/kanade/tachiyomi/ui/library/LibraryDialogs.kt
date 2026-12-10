@@ -39,6 +39,8 @@ sealed interface LibraryDialog {
 
     data class SeriesCoverOptions(val seriesId: Long) : LibraryDialog
 
+    data class SeriesCoverUrl(val seriesId: Long, val currentUrl: String?) : LibraryDialog
+
     data class ReorderSeries(val seriesId: Long) : LibraryDialog
 
     data class AddTitlesToSeries(val seriesId: Long) : LibraryDialog

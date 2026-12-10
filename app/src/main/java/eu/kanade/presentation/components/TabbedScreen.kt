@@ -58,6 +58,9 @@ fun TabbedScreen(
         topBar = { scrollBehavior ->
             LaunchedEffect(state.currentPage, bulkFavoriteState.selectionMode) {
                 scrollBehavior.state.heightOffset = 0f
+                if (bulkFavoriteState.selectionMode) {
+                    scrollBehavior.state.heightOffsetLimit = 0f
+                }
             }
             val tab = tabs[state.currentPage]
             val searchEnabled = tab.searchEnabled

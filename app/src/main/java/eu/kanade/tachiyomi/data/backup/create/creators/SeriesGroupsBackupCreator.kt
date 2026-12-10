@@ -39,13 +39,15 @@ class SeriesGroupsBackupCreator(
                 null
             }
 
+            val coverUrl = group.coverUrl?.takeIf { it.isNotBlank() }
             BackupSeriesGroup(
                 name = group.name,
-                coverUpdatedAt = if (customCoverBytes != null) group.coverUpdatedAt else 0L,
+                coverUpdatedAt = if (customCoverBytes != null || coverUrl != null) group.coverUpdatedAt else 0L,
                 customCover = customCoverBytes,
                 coverMangaSource = coverManga?.source,
                 coverMangaUrl = coverManga?.url,
                 members = members,
+                coverUrl = coverUrl,
             )
         }
     }

@@ -46,14 +46,14 @@ fun LogoHeader() {
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier
-                .padding(top = 56.dp, bottom = if (customName.isBlank()) 56.dp else 12.dp)
-                .size(64.dp),
+                .padding(top = 40.dp, bottom = if (customName.isBlank()) 40.dp else 12.dp)
+                .size(104.dp),
         )
         if (customName.isNotBlank()) {
             Text(
                 text = customName,
                 style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.padding(bottom = 40.dp),
+                modifier = Modifier.padding(bottom = 32.dp),
             )
         }
 

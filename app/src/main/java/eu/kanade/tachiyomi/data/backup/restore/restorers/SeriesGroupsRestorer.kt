@@ -29,14 +29,16 @@ class SeriesGroupsRestorer(
                 null
             }
 
+            val coverUrl = backupGroup.coverUrl?.trim()?.takeIf { it.isNotEmpty() }
             val result = seriesGroupRepository.restoreGroup(
                 name = backupGroup.name,
-                coverUpdatedAt = if (backupGroup.customCover != null) {
+                coverUpdatedAt = if (backupGroup.customCover != null || coverUrl != null) {
                     backupGroup.coverUpdatedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
                 } else {
                     0L
                 },
                 coverMangaId = coverMangaId,
+                coverUrl = coverUrl,
                 members = resolvedMembers,
             )
 

@@ -77,6 +77,28 @@ fun SeriesFolderCover(
             )
         }
 
+        is SeriesFolderPolicy.CoverChoice.CustomUrl -> {
+            val context = LocalContext.current
+            val request = remember(coverChoice.seriesId, coverChoice.url, coverChoice.updatedAt) {
+                ImageRequest.Builder(context)
+                    .data(coverChoice.url)
+                    .memoryCacheKey(
+                        "series_cover_url_${coverChoice.seriesId}_${coverChoice.updatedAt}_${coverChoice.url.hashCode()}",
+                    )
+                    .diskCacheKey("series_cover_url_${coverChoice.seriesId}_${coverChoice.url.hashCode()}")
+                    .crossfade(true)
+                    .build()
+            }
+            coverVariant(
+                data = request,
+                modifier = modifier.then(blurModifier),
+                shape = shape,
+                alpha = alpha,
+                bgColor = resolvedBg,
+                size = size,
+            )
+        }
+
         is SeriesFolderPolicy.CoverChoice.MemberManga -> {
             if (coverManga != null) {
                 coverVariant(

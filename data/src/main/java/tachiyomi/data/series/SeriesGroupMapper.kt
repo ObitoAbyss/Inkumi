@@ -9,11 +9,13 @@ object SeriesGroupMapper {
         name: String,
         coverUpdatedAt: Long,
         coverMangaId: Long?,
+        coverUrl: String?,
     ): SeriesGroup = SeriesGroup(
         id = id,
         name = name,
         coverUpdatedAt = coverUpdatedAt,
         coverMangaId = coverMangaId,
+        coverUrl = coverUrl,
     )
 
     fun mapSeriesGroupMember(

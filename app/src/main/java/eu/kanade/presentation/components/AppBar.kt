@@ -144,6 +144,7 @@ fun AppBar(
     LaunchedEffect(isActionMode, scrollBehavior) {
         if (isActionMode && scrollBehavior != null) {
             scrollBehavior.state.heightOffset = 0f
+            scrollBehavior.state.heightOffsetLimit = 0f
         }
     }
     // INKUMI <--
@@ -342,6 +343,7 @@ fun SearchToolbar(
     LaunchedEffect(isSearching, scrollBehavior) {
         if (isSearching && scrollBehavior != null) {
             scrollBehavior.state.heightOffset = 0f
+            scrollBehavior.state.heightOffsetLimit = 0f
         }
     }
     // INKUMI <--

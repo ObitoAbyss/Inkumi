@@ -184,11 +184,8 @@ fun AboutScreen() {
             item {
                 TextPreferenceWidget(
                     title = stringResource(MR.strings.help_translate),
-                    onPreferenceClick = {
-                        uriHandler.openUri(
-                            "https://hosted.weblate.org/engage/hyoukan/",
-                        )
-                    },
+                    // INKUMI: Keep UI ready until an Inkumi translation project URL is configured.
+                    onPreferenceClick = {},
                 )
             }
 
@@ -202,7 +199,8 @@ fun AboutScreen() {
             item {
                 TextPreferenceWidget(
                     title = stringResource(MR.strings.privacy_policy),
-                    onPreferenceClick = { uriHandler.openUri("https://komikku-app.github.io/privacy/") },
+                    // INKUMI: Keep UI ready until an Inkumi privacy policy URL is configured.
+                    onPreferenceClick = {},
                 )
             }
 
@@ -216,12 +214,12 @@ fun AboutScreen() {
                     LinkIcon(
                         label = stringResource(MR.strings.website),
                         icon = Icons.Outlined.Public,
-                        url = "https://komikku-app.github.io",
+                        url = null,
                     )
                     LinkIcon(
                         label = "Discord",
                         icon = CustomIcons.Discord,
-                        url = "https://discord.gg/JcQZYvCbYH",
+                        url = null,
                     )
                     // LinkIcon(
                     //     label = "X",
@@ -241,7 +239,7 @@ fun AboutScreen() {
                     LinkIcon(
                         label = "GitHub",
                         icon = CustomIcons.Github,
-                        url = "https://github.com/obitoabyss-forks/Inkumi",
+                        url = "https://github.com/ObitoAbyss/Inkumi",
                     )
                 }
             }

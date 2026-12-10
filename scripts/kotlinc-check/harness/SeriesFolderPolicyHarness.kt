@@ -78,9 +78,36 @@ fun main() {
         SeriesFolderPolicy.MemberSnapshot(mangaId = 3L, unreadCount = 7L, downloadCount = 0L, isLewd = true),
     )
     check(
-        "resolveCoverChoice prefers custom file over picked member",
-        SeriesFolderPolicy.resolveCoverChoice(narutoGroup, snapshots, "/cache/series_10"),
+        "resolveCoverChoice prefers custom file over URL and picked member",
+        SeriesFolderPolicy.resolveCoverChoice(
+            narutoGroup.copy(coverUrl = "https://example.com/naruto.jpg"),
+            snapshots,
+            "/cache/series_10",
+        ),
         SeriesFolderPolicy.CoverChoice.CustomFile(10L, "/cache/series_10", 555L, isLewd = true),
+    )
+    check(
+        "resolveCoverChoice selects normalized cover URL over picked member",
+        SeriesFolderPolicy.resolveCoverChoice(
+            narutoGroup.copy(coverUrl = " HTTPS://Example.com/cover.png "),
+            snapshots,
+            null,
+        ),
+        SeriesFolderPolicy.CoverChoice.CustomUrl(10L, "https://Example.com/cover.png", 555L, isLewd = true),
+    )
+    check(
+        "resolveCoverChoice falls back to picked member when coverUrl is invalid",
+        SeriesFolderPolicy.resolveCoverChoice(
+            narutoGroup.copy(coverUrl = "not-a-url"),
+            snapshots,
+            null,
+        ),
+        SeriesFolderPolicy.CoverChoice.MemberManga(mangaId = 2L, isLewd = false),
+    )
+    check(
+        "normalizeCoverUrl rejects empty scheme bodies",
+        SeriesFolderPolicy.normalizeCoverUrl("https://   "),
+        null,
     )
     check(
         "resolveCoverChoice falls back to picked member manga",

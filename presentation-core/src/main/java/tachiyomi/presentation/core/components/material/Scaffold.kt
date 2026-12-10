@@ -44,11 +44,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.offset
@@ -131,6 +135,12 @@ fun rememberDefaultTopBarScrollBehavior(
 
 @ExperimentalMaterial3Api
 @Composable
+fun rememberPinnedTopBarScrollBehavior(
+    state: TopAppBarState = rememberTopAppBarState(),
+): TopAppBarScrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(state = state)
+
+@ExperimentalMaterial3Api
+@Composable
 fun Scaffold(
     modifier: Modifier = Modifier,
     topBarScrollBehavior: TopAppBarScrollBehavior = rememberDefaultTopBarScrollBehavior(),
@@ -147,9 +157,43 @@ fun Scaffold(
 ) {
     // Tachiyomi: Handle consumed window insets
     val remainingWindowInsets = remember { MutableWindowInsets() }
+    // INKUMI: Guard against bar-less or unmeasured TopAppBarState (heightOffsetLimit == -Float.MAX_VALUE),
+    // which otherwise causes Material3 enterAlwaysScrollBehavior to consume 100% of scroll events forever.
+    val safeNestedScrollConnection = remember(topBarScrollBehavior) {
+        object : NestedScrollConnection {
+            private fun isScrollBehaviorActive(): Boolean {
+                return topBarScrollBehavior.isPinned ||
+                    topBarScrollBehavior.state.heightOffsetLimit > -1_000_000f
+            }
+
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (!isScrollBehaviorActive()) return Offset.Zero
+                return topBarScrollBehavior.nestedScrollConnection.onPreScroll(available, source)
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (!isScrollBehaviorActive()) return Offset.Zero
+                return topBarScrollBehavior.nestedScrollConnection.onPostScroll(consumed, available, source)
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (!isScrollBehaviorActive()) return Velocity.Zero
+                return topBarScrollBehavior.nestedScrollConnection.onPreFling(available)
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (!isScrollBehaviorActive()) return Velocity.Zero
+                return topBarScrollBehavior.nestedScrollConnection.onPostFling(consumed, available)
+            }
+        }
+    }
     androidx.compose.material3.Surface(
         modifier = Modifier
-            .nestedScroll(topBarScrollBehavior.nestedScrollConnection)
+            .nestedScroll(safeNestedScrollConnection)
             .onConsumedWindowInsetsChanged {
                 remainingWindowInsets.insets = contentWindowInsets.exclude(
                     it,

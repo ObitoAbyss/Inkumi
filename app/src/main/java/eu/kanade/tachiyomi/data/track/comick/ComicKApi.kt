@@ -62,7 +62,7 @@ class ComicKApi(
                     buildString {
                         append("Inkumi/v${BuildConfig.VERSION_NAME} ")
                         append("(${BuildConfig.APPLICATION_ID} ${BuildConfig.COMMIT_SHA}) ")
-                        append("(Android) (https://github.com/obitoabyss-forks/Inkumi)")
+                        append("(Android) (https://github.com/ObitoAbyss/Inkumi)")
                     },
                 )
                 .header("Accept", jsonMime.toString())

@@ -14,13 +14,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DragHandle
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
@@ -171,10 +169,10 @@ fun SettingsNavbarTabsScreen() {
                 )
             }
 
-            itemsIndexed(
+            items(
                 items = tabOrderState,
-                key = { _, tab -> tab.storageKey },
-            ) { index, tab ->
+                key = { it.storageKey },
+            ) { tab ->
                 val isVisible = tab !in hiddenTabs
                 val toggleEnabled = if (tab.lockedVisible) {
                     false
@@ -189,20 +187,6 @@ fun SettingsNavbarTabsScreen() {
                         isVisible = isVisible,
                         toggleEnabled = toggleEnabled,
                         isStartupTab = startTab == tab,
-                        canMoveUp = index > 0,
-                        canMoveDown = index < tabOrderState.lastIndex,
-                        onMoveUp = {
-                            val updated = NavTabPolicy.moveTab(tabOrderState, index, index - 1)
-                            tabOrderState.clear()
-                            tabOrderState.addAll(updated)
-                            uiPreferences.setNavTabOrder(updated)
-                        },
-                        onMoveDown = {
-                            val updated = NavTabPolicy.moveTab(tabOrderState, index, index + 1)
-                            tabOrderState.clear()
-                            tabOrderState.addAll(updated)
-                            uiPreferences.setNavTabOrder(updated)
-                        },
                         onToggleVisible = { nextVisible ->
                             if (uiPreferences.setNavTabVisible(tab, nextVisible) && !nextVisible && startTab == tab) {
                                 val nextStart = NavTabPolicy.resolveStartTab(startTab, uiPreferences.getVisibleNavTabs())
@@ -333,10 +317,6 @@ private fun ReorderableCollectionItemScope.NavbarTabEditorRow(
     isVisible: Boolean,
     toggleEnabled: Boolean,
     isStartupTab: Boolean,
-    canMoveUp: Boolean,
-    canMoveDown: Boolean,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
     onToggleVisible: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -392,18 +372,6 @@ private fun ReorderableCollectionItemScope.NavbarTabEditorRow(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-            }
-            IconButton(onClick = onMoveUp, enabled = canMoveUp) {
-                Icon(
-                    imageVector = Icons.Outlined.KeyboardArrowUp,
-                    contentDescription = stringResource(KMR.strings.pref_navbar_tab_move_up),
-                )
-            }
-            IconButton(onClick = onMoveDown, enabled = canMoveDown) {
-                Icon(
-                    imageVector = Icons.Outlined.KeyboardArrowDown,
-                    contentDescription = stringResource(KMR.strings.pref_navbar_tab_move_down),
-                )
             }
             Switch(
                 checked = isVisible,

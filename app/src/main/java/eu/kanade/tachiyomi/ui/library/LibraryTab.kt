@@ -46,6 +46,7 @@ import eu.kanade.presentation.library.components.LibraryToolbar
 import eu.kanade.presentation.library.components.RenameSeriesDialog
 import eu.kanade.presentation.library.components.ReorderSeriesDialog
 import eu.kanade.presentation.library.components.SeriesCoverDialog
+import eu.kanade.presentation.library.components.SeriesCoverUrlDialog
 import eu.kanade.presentation.library.components.SeriesFolderActionsDialog
 import eu.kanade.presentation.library.components.SeriesFolderContent
 import eu.kanade.presentation.library.components.SeriesFolderToolbar
@@ -193,9 +194,13 @@ fun LibraryTab() {
                 state.coercedActiveCategoryIndex,
                 state.activeSubCategoryId,
                 state.activeSeriesId,
+                state.selectionMode,
             ) {
                 if (autoHideHeader) {
                     scrollBehavior.state.heightOffset = 0f
+                    if (state.selectionMode) {
+                        scrollBehavior.state.heightOffsetLimit = 0f
+                    }
                 }
             }
             val activeSeriesFolder = state.activeSeriesFolder
@@ -677,6 +682,9 @@ fun LibraryTab() {
                         pendingCoverSeriesId = folder.seriesId
                         pickSeriesCoverLauncher.launch("image/*")
                     },
+                    onEnterUrl = {
+                        screenModel.openSeriesCoverUrlDialog(folder.seriesId)
+                    },
                     onSelectMemberCover = { mangaId ->
                         screenModel.setSeriesMemberCover(folder.seriesId, mangaId)
                     },
@@ -685,6 +693,13 @@ fun LibraryTab() {
                     },
                 )
             }
+        }
+        is LibraryDialog.SeriesCoverUrl -> {
+            SeriesCoverUrlDialog(
+                initialUrl = dialog.currentUrl,
+                onDismissRequest = onDismissRequest,
+                onConfirm = { url -> screenModel.setSeriesCoverUrl(dialog.seriesId, url) },
+            )
         }
         is LibraryDialog.ReorderSeries -> {
             val folder = state.getSeriesFolder(dialog.seriesId)

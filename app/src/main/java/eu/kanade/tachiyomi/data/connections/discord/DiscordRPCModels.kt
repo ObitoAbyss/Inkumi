@@ -16,13 +16,14 @@ import kotlinx.serialization.json.JsonElement
 const val RICH_PRESENCE_TAG = "discord_rpc"
 
 // Constant for application id
-internal const val RICH_PRESENCE_APPLICATION_ID = "1558950409090113596"
+internal const val RICH_PRESENCE_APPLICATION_ID = "1525909888817954836"
 
 val DOWNLOAD_BUTTON_LABEL_RES = R.string.discord_download_button
 // Inkumi's own releases.
-const val DOWNLOAD_BUTTON_URL = "https://github.com/obitoabyss-forks/Inkumi/releases/latest"
+const val DOWNLOAD_BUTTON_URL = "https://github.com/ObitoAbyss/Inkumi/releases/latest"
 const val DISCORD_BUTTON_LABEL = "Discord"
-const val DISCORD_BUTTON_URL = "https://discord.gg/JcQZYvCbYH"
+// INKUMI: Keep empty until Inkumi has its own Discord server invite.
+const val DISCORD_BUTTON_URL = ""
 
 @Serializable
 data class Activity(
@@ -194,7 +195,7 @@ data class ReaderData(
 // Every screen shares it until we upload per-screen art of our own; screenArt() is where that
 // per-screen override slots back in.
 private const val INKUMI_ICON_URL =
-    "https://raw.githubusercontent.com/obitoabyss-forks/Inkumi/master/.github/readme-images/app-icon.png"
+    "https://raw.githubusercontent.com/ObitoAbyss/Inkumi/master/.github/readme-images/app-icon.png"
 
 private fun screenArt(perScreenUrl: String?) = perScreenUrl ?: INKUMI_ICON_URL
 

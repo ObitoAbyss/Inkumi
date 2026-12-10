@@ -96,6 +96,7 @@ import tachiyomi.presentation.core.components.material.LocalFloatingNavBottomPad
 import tachiyomi.presentation.core.components.material.NavigationBar
 import tachiyomi.presentation.core.components.material.NavigationRail
 import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.components.material.rememberPinnedTopBarScrollBehavior
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -272,6 +273,7 @@ fun HomeScreen() {
     }
 
     Scaffold(
+        topBarScrollBehavior = rememberPinnedTopBarScrollBehavior(),
         startBar = {
             if (tabletUi) {
                 val alignment = when (railAlignment) {

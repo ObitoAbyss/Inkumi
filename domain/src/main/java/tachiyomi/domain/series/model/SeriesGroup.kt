@@ -9,4 +9,5 @@ data class SeriesGroup(
     val name: String,
     val coverUpdatedAt: Long = 0L,
     val coverMangaId: Long? = null,
+    val coverUrl: String? = null,
 )

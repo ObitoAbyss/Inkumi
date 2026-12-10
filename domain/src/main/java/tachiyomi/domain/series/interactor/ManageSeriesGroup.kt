@@ -27,8 +27,13 @@ class ManageSeriesGroup(
         return seriesGroupRepository.rename(seriesId, newName)
     }
 
-    suspend fun setCover(seriesId: Long, coverUpdatedAt: Long, coverMangaId: Long?) {
-        seriesGroupRepository.setCover(seriesId, coverUpdatedAt, coverMangaId)
+    suspend fun setCover(
+        seriesId: Long,
+        coverUpdatedAt: Long,
+        coverMangaId: Long?,
+        coverUrl: String? = null,
+    ) {
+        seriesGroupRepository.setCover(seriesId, coverUpdatedAt, coverMangaId, coverUrl)
     }
 
     suspend fun deleteGroup(seriesId: Long) {

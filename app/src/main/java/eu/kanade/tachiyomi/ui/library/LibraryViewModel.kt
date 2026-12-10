@@ -1138,6 +1138,11 @@ class LibraryViewModel(
         mutableState.update { it.copy(dialog = LibraryDialog.SeriesCoverOptions(seriesId)) }
     }
 
+    fun openSeriesCoverUrlDialog(seriesId: Long) {
+        val currentUrl = state.value.seriesById[seriesId]?.group?.coverUrl
+        mutableState.update { it.copy(dialog = LibraryDialog.SeriesCoverUrl(seriesId, currentUrl)) }
+    }
+
     fun setSeriesCustomCover(seriesId: Long, uri: Uri, onError: () -> Unit) {
         viewModelScope.launchIO {
             try {
@@ -1155,6 +1160,20 @@ class LibraryViewModel(
                 onError()
             }
         }
+    }
+
+    fun setSeriesCoverUrl(seriesId: Long, rawUrl: String): Boolean {
+        val normalized = SeriesFolderPolicy.normalizeCoverUrl(rawUrl) ?: return false
+        viewModelScope.launchIO {
+            seriesCoverCache.deleteCover(seriesId)
+            manageSeriesGroup.setCover(
+                seriesId = seriesId,
+                coverUpdatedAt = System.currentTimeMillis(),
+                coverMangaId = null,
+                coverUrl = normalized,
+            )
+        }
+        return true
     }
 
     fun setSeriesMemberCover(seriesId: Long, mangaId: Long) {
@@ -1222,6 +1241,7 @@ class LibraryViewModel(
             context = preferences.context,
             mangaIds = memberIds,
             target = LibraryUpdateJob.Target.CHAPTERS,
+            isSeriesUpdate = true,
         )
     }
 
@@ -1644,6 +1664,7 @@ class LibraryViewModel(
                 continueReadingItem = continueId?.let { libraryData.favoritesById[it] },
                 isLewd = when (coverChoice) {
                     is SeriesFolderPolicy.CoverChoice.CustomFile -> coverChoice.isLewd
+                    is SeriesFolderPolicy.CoverChoice.CustomUrl -> coverChoice.isLewd
                     is SeriesFolderPolicy.CoverChoice.MemberManga -> coverChoice.isLewd
                     is SeriesFolderPolicy.CoverChoice.Collage -> previewCovers.any { it.second }
                 },

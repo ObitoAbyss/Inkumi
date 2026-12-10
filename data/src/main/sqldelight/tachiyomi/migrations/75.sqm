@@ -1,0 +1,4 @@
+-- INKUMI -->
+-- Migration 75: persist custom image URL strings on series_group alongside custom covers.
+ALTER TABLE series_group ADD COLUMN cover_url TEXT;
+-- INKUMI <--
