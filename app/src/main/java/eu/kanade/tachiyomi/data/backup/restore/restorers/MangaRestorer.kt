@@ -202,14 +202,6 @@ class MangaRestorer(
             restoreExistingManga(manga, dbManga)
         }
 
-        // KMK --> Rebind id-keyed feature toggles to the id this restore assigned.
-        restorePerMangaSettings(
-            mangaId = restoredManga.id,
-            upscaleEnabled = backupManga.upscaleEnabled,
-            setUpscaleEnabled = globalAppGraph.upscaleMangaStore::setEnabled,
-        )
-        // KMK <--
-
         restoreMangaDetails(
             manga = restoredManga,
             chapters = backupManga.chapters,

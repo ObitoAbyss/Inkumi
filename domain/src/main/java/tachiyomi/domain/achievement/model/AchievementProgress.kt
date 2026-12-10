@@ -95,10 +95,6 @@ object AchievementProgress {
         "reread_five" to 5,
         "reread_twenty" to 20,
         "reread_hundred" to 100,
-        // Upscale
-        "upscale_first" to 1,
-        "upscale_ten" to 10,
-        "upscale_hundred" to 100,
         // Trackers
         "tracker_connected" to 1,
         "tracker_two" to 2,
@@ -167,8 +163,6 @@ object AchievementProgress {
             prefs.counter("rereads").get().coerceAtLeast(0)
         "incognito_reader" -> prefs.counter("incognito_reads").get().coerceAtLeast(0)
         "night_owl" -> prefs.dailyCounter("after_midnight_reads").get().coerceAtLeast(0)
-        in setOf("upscale_first", "upscale_ten", "upscale_hundred") ->
-            prefs.upscalesServed().get().coerceAtLeast(0)
         "tracker_connected", "tracker_two", "tracker_three", "tracker_five", "tracker_all" -> 0
         "ultimate_perfection" -> prefs.getUnlockedIds().count { Achievements.forId(it)?.countsTowardsProgress == true }.toLong()
         "ultimate_secret_hunter_ultimate" -> prefs.getUnlockedIds().count { Achievements.forId(it)?.isSecret == true }.toLong()

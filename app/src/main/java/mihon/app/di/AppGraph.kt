@@ -226,12 +226,10 @@ import tachiyomi.domain.updates.interactor.GetUpdates
 import tachiyomi.domain.updates.service.UpdatesPreferences
 import tachiyomi.source.local.image.LocalCoverManager
 import tachiyomi.source.local.io.LocalSourceFileSystem
-import upscale.app.UpscaleBindings
-import upscale.app.UpscaleBootstrap
 
 @DependencyGraph(
     scope = AppScope::class,
-    bindingContainers = [AppBindings::class, UpscaleBindings::class],
+    bindingContainers = [AppBindings::class],
 )
 interface AppGraph : ViewModelGraph {
     fun inject(app: App)
@@ -330,10 +328,6 @@ interface AppGraph : ViewModelGraph {
     val rotatingAchievementPool: tachiyomi.domain.achievement.service.RotatingAchievementPool
     val achievementSoundPlayer: eu.kanade.tachiyomi.data.achievement.AchievementSoundPlayer
     val achievementNotifier: eu.kanade.tachiyomi.data.achievement.AchievementNotifier
-    val upscalePreferences: upscale.app.UpscalePreferences
-    val upscaleController: upscale.UpscaleController
-    val upscaleStatus: upscale.status.UpscaleStatusHub
-    val upscaleMangaStore: upscale.app.UpscaleMangaStore
     // KMK <--
 
     // Domain

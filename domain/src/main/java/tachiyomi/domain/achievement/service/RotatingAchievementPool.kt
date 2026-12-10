@@ -272,7 +272,6 @@ class RotatingAchievementPool(
             put("rotating_weekly_read_75", 75)
             put("rotating_weekly_library_10", 10)
             put("rotating_weekly_finish_3", 3)
-            put("rotating_weekly_upscale_20", 20)
             put("rotating_weekly_data_saver_20", 20)
             put("rotating_daily_tracker_update_3", 3)
             put("rotating_weekly_tracker_5", 5)

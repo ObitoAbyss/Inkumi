@@ -17,9 +17,6 @@ enum class EditCoverAction {
 enum class MangaScreenItem {
     INFO_BOX,
     ACTION_ROW,
-    // KMK -->
-    UPSCALE_TOGGLE,
-    // KMK <--
 
     // SY -->
     METADATA_INFO,

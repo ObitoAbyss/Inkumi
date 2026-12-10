@@ -25,7 +25,7 @@ data class Achievement(
 
 enum class AchievementTier { BRONZE, SILVER, GOLD, PLATINUM, LEGENDARY, MYTHIC, ULTIMATE }
 
-enum class AchievementCategory { READING, LIBRARY, TRACKER, UPSCALE, SOCIAL, EXPLORATION, ROTATING }
+enum class AchievementCategory { READING, LIBRARY, TRACKER, SOCIAL, EXPLORATION, ROTATING }
 
 @Serializable
 data class AchievementStats(
@@ -154,11 +154,6 @@ object Achievements {
             a("definitive_tracker", "Definitive Source", "Set a definitive tracker source for a manga/category", AchievementTier.SILVER, AchievementCategory.TRACKER, icon = "📌"),
             a("tracker_mangaupdates", "MangaUpdates Maven", "Use MangaUpdates tracker", AchievementTier.BRONZE, AchievementCategory.TRACKER, icon = "🦉"),
             a("tracker_anilist", "AniLyst", "Use AniList tracker", AchievementTier.BRONZE, AchievementCategory.TRACKER, icon = "🌸"),
-            // === UPSCALE ===
-            a("upscale_first", "Sharp Eye", "Upscale a page", AchievementTier.BRONZE, AchievementCategory.UPSCALE, icon = "🔍"),
-            a("upscale_ten", "HD Fan", "Upscale 10 pages", AchievementTier.SILVER, AchievementCategory.UPSCALE, icon = "🖥️"),
-            a("upscale_hundred", "Pixel Purist", "Upscale 100 pages", AchievementTier.GOLD, AchievementCategory.UPSCALE, icon = "🎞️"),
-            a("upscale_npu", "Neural Boost", "Upscale with NPU backend", AchievementTier.GOLD, AchievementCategory.UPSCALE, icon = "🧠"),
             // === EXPLORATION / SYSTEM ===
             a("download_one", "First Download", "Download a chapter", AchievementTier.BRONZE, AchievementCategory.EXPLORATION, icon = "⬇️"),
             a("download_ten", "Offline Ready", "Download 10 chapters", AchievementTier.BRONZE, AchievementCategory.EXPLORATION, icon = "📥"),
@@ -226,7 +221,6 @@ object Achievements {
             a("rotating_weekly_tracker_5", "Weekly Tracker Pro", "Update tracker status 5 times this week", AchievementTier.SILVER, AchievementCategory.ROTATING, isRotating = true, icon = "⭐"),
             a("rotating_weekly_backup", "Weekly Safety", "Create a backup this week", AchievementTier.BRONZE, AchievementCategory.ROTATING, isRotating = true, icon = "💾"),
             a("rotating_daily_genre_explore", "Genre Hopper", "Browse 3 different sources today", AchievementTier.BRONZE, AchievementCategory.ROTATING, isRotating = true, icon = "🧭"),
-            a("rotating_weekly_upscale_20", "Weekly Sharpener", "Upscale 20 pages this week", AchievementTier.SILVER, AchievementCategory.ROTATING, isRotating = true, icon = "🔍"),
             a("rotating_daily_webtoon_5", "Webtoon Daily", "Read 5 webtoon chapters today", AchievementTier.BRONZE, AchievementCategory.ROTATING, isRotating = true, icon = "⬇️"),
             a("rotating_weekly_night_owl", "Owl Week", "Read after midnight 3 nights this week", AchievementTier.SILVER, AchievementCategory.ROTATING, isRotating = true, icon = "🦉"),
             a("rotating_daily_backlog_clear_1", "Backlog Chip", "Start a stale unstarted entry today", AchievementTier.BRONZE, AchievementCategory.ROTATING, isRotating = true, icon = "⚔️"),
@@ -266,7 +260,6 @@ object Achievements {
             a("secret_herobrine", "Herobrine", "Try to remove Herobrine again", AchievementTier.MYTHIC, AchievementCategory.EXPLORATION, isSecret = true, icon = "👁️‍🗨️"),
             a("secret_alt_f4", "Alt F4", "Spam tap a button until the UI flickers", AchievementTier.BRONZE, AchievementCategory.EXPLORATION, isSecret = true, icon = "⌨️"),
             a("secret_wasm", "WASM Whisperer", "Trigger a WASM keygen for a source", AchievementTier.GOLD, AchievementCategory.EXPLORATION, isSecret = true, icon = "🧩"),
-            a("secret_upscale_4k", "4K Ascension", "Upscale the same page 5 times", AchievementTier.SILVER, AchievementCategory.UPSCALE, isSecret = true, icon = "✨"),
             a("secret_flip_phone", "Flip Phone", "Switch reader direction 20 times in a row", AchievementTier.BRONZE, AchievementCategory.READING, isSecret = true, icon = "📱"),
             a("secret_ghost_category", "Ghost Category", "Create and immediately delete a category", AchievementTier.BRONZE, AchievementCategory.LIBRARY, isSecret = true, icon = "👻"),
             a("secret_perfect_week", "Perfect Week", "Complete 7 manga in 7 days", AchievementTier.GOLD, AchievementCategory.READING, isSecret = true, icon = "📆"),

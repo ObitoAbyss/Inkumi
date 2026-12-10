@@ -56,7 +56,7 @@ closing a reader drops that buffer, not the HTTP download.
    implausible bodies before native code. `ImageDecoder` owns EXIF orientation and `PageName` tags;
    there is no app-level metadata parse.
 3. `applyByteTransforms` runs enabled extensions in `order`, isolating failures and rethrowing
-   cancellation. The original array is never mutated. `UpscaleReaderBridge` is the byte-upscale seam.
+   cancellation. The original array is never mutated.
 4. `ImageDecoder` decodes the display bytes at their source dimensions. Decode-while-downloading is
    retained for post-decode-only extensions; an active byte transformer bypasses streaming and uses
    the complete-file path. Streaming validation uses `DownloadStream.peek`, which never consumes

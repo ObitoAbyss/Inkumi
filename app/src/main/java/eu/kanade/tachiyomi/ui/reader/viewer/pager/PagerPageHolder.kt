@@ -29,7 +29,6 @@ import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
-import upscale.app.UpscaleReaderBridge
 
 /**
  * View of the ViewPager that contains a page of a chapter.
@@ -183,40 +182,9 @@ class PagerPageHolder(
         val streamFn = page.stream ?: return
         val streamFn2 = extraPage?.stream
 
-        // KMK -->
-        // Materialise the encoded page only when upscaling will consume it. Reading copies the whole
-        // file, so with upscaling off this stays a single streamed read like upstream.
-        val mangaId = page.chapter.chapter.manga_id
-        val needsOriginalBytes = extraPage == null && UpscaleReaderBridge.isUpscaleActive(mangaId)
-        var originalBytes: ByteArray? = null
-        // KMK <--
-
         try {
             val (source, isAnimated, background) = withIOContext {
-                if (needsOriginalBytes) {
-                    originalBytes = try {
-                        streamFn().use { it.readBytes() }
-                    } catch (_: Exception) {
-                        null
-                    }
-                }
-                // Display-time upscale of the original bytes. Null falls back to the untouched stream.
-                val displayBytes: ByteArray? = originalBytes?.let { bytes ->
-                    val chapterId = page.chapter.chapter.id ?: return@let bytes
-                    UpscaleReaderBridge.upscaleDisplayBytes(
-                        mangaId = mangaId,
-                        chapterId = chapterId,
-                        pageIndex = page.index,
-                        bytes = bytes,
-                    )
-                }
-                // Reuse the captured bytes when we have them, so the source is never read twice.
-                val byteSource: okio.BufferedSource = when {
-                    displayBytes != null -> Buffer().write(displayBytes)
-                    originalBytes != null -> Buffer().write(originalBytes!!)
-                    else -> streamFn().source().buffer()
-                }
-                byteSource.use { source ->
+                streamFn().source().buffer().use { source ->
                     // SY -->
                     if (extraPage != null) {
                         streamFn2?.invoke()

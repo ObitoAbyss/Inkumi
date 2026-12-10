@@ -44,7 +44,6 @@ SOURCE_ROOTS = (
     "source-api",
     "source-local",
     "telemetry",
-    "upscale/src",
     "external/webgpuviewer-houri/library/src",
 )
 
@@ -54,7 +53,6 @@ PROJECT_PREFIXES = (
     "exh.",
     "mihon.",
     "tachiyomi.",
-    "upscale.",
 )
 
 # These are produced by Android, moko-resources, SQLDelight or Metro during a real build. Keep this

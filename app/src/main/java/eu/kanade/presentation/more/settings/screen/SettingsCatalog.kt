@@ -42,7 +42,6 @@ object SettingsCatalog {
         SettingsEhRoute,
         // SY <--
         // KMK -->
-        SettingsUpscalerRoute,
         SettingsAchievementsRoute,
         SettingsSourceHealthRoute,
         SettingsNovelPluginsRoute,

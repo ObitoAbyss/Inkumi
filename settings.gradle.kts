@@ -81,7 +81,6 @@ include(":presentation-widget")
 include(":source-api")
 include(":source-local")
 include(":telemetry")
-include(":upscale")
 // KMK --> Pin the WebGPU viewer to the upstream checkout in external/, never the published artifact.
 // Upstream's :library publishes `ca.mpreg:webgpuviewer`, so this explicit, version-insensitive
 // substitution keeps [app] on that local project across upstream revision and version changes.

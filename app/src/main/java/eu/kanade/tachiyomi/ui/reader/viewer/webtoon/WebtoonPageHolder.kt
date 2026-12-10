@@ -33,7 +33,6 @@ import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
-import upscale.app.UpscaleReaderBridge
 
 /**
  * Holder of the webtoon reader for a single page of a chapter.
@@ -202,37 +201,9 @@ class WebtoonPageHolder(
         val current = page
         val streamFn = current?.stream ?: return
 
-        val mangaId = current.chapter?.chapter?.manga_id
-
-        // KMK -->
-        // Materialise the encoded page only when upscaling will consume it, and read it on
-        // IO rather than this holder's MainScope.
-        val needsOriginalBytes = mangaId != null && UpscaleReaderBridge.isUpscaleActive(mangaId)
-        var originalBytes: ByteArray? = null
-        // KMK <--
-
         try {
             val (source, isAnimated) = withIOContext {
-                if (needsOriginalBytes) {
-                    originalBytes = try {
-                        streamFn().use { it.readBytes() }
-                    } catch (_: Exception) {
-                        null
-                    }
-                }
-                // Display-time upscale of the original bytes. Null falls back to the untouched stream.
-                val displayBytes: ByteArray? = originalBytes?.let { bytes ->
-                    UpscaleReaderBridge.upscaleDisplayBytes(
-                        mangaId = mangaId,
-                        chapterId = current.chapter?.chapter?.id ?: 0L,
-                        pageIndex = current.index,
-                        bytes = bytes,
-                        readerKind = upscale.core.ReaderKind.WEBTOON,
-                    )
-                }
-                // Reuse the captured bytes when we have them, so the source is never read twice.
-                val input = (displayBytes ?: originalBytes)?.inputStream() ?: streamFn()
-                val source = input.use { process(Buffer().readFrom(it)) }
+                val source = streamFn().use { process(Buffer().readFrom(it)) }
                 val isAnimated = ImageUtil.isAnimatedAndSupported(source)
                 Pair(source, isAnimated)
             }

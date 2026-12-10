@@ -264,9 +264,6 @@ dependencies {
     implementation(projects.presentationCore)
     implementation(projects.presentationWidget)
     implementation(projects.telemetry)
-    // KMK --> the upscaling spine + ONNX Runtime / simple backends.
-    implementation(projects.upscale)
-    // KMK <--
 
     // Compose
     implementation(compose.activity)

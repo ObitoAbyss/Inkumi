@@ -14,7 +14,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ChromeReaderMode
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.outlined.AutoFixHigh
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.Explore
@@ -66,7 +65,6 @@ import eu.kanade.presentation.more.settings.screen.SettingsLibraryRoute
 import eu.kanade.presentation.more.settings.screen.SettingsReaderRoute
 import eu.kanade.presentation.more.settings.screen.SettingsSecurityRoute
 import eu.kanade.presentation.more.settings.screen.SettingsTrackingRoute
-import eu.kanade.presentation.more.settings.screen.SettingsUpscalerRoute
 import eu.kanade.presentation.more.settings.screen.about.getVersionName
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import exh.assets.EhAssets
@@ -362,13 +360,7 @@ private val items = listOf(
         route = SettingsEhRoute,
     ),
     // SY <--
-    // KMK --> Upscaler is standalone (no AI translation dependency).
-    Item(
-        titleRes = KMR.strings.pref_upscale_title,
-        subtitleRes = KMR.strings.pref_upscale_enabled_summary,
-        icon = Icons.Outlined.AutoFixHigh,
-        route = SettingsUpscalerRoute,
-    ),
+    // KMK -->
     Item(
         titleRes = KMR.strings.label_achievements,
         subtitleRes = KMR.strings.achievements_unlocked_count,

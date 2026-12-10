@@ -20,7 +20,6 @@ import eu.kanade.presentation.more.settings.screen.SettingsSearchScreen
 import eu.kanade.presentation.more.settings.screen.SettingsSecurityRoute
 import eu.kanade.presentation.more.settings.screen.SettingsSourceHealthRoute
 import eu.kanade.presentation.more.settings.screen.SettingsTrackingRoute
-import eu.kanade.presentation.more.settings.screen.SettingsUpscalerRoute
 import eu.kanade.presentation.more.settings.screen.SettingsWebhookRoute
 import eu.kanade.presentation.more.settings.screen.about.AboutScreen
 import eu.kanade.presentation.more.settings.screen.about.OpenSourceLibraryLicenseRoute
@@ -482,6 +481,11 @@ fun EntryProviderScope<NavKey>.appEntries() {
         eu.kanade.presentation.more.settings.screen.SettingsAppIdentityRoute.Content()
     }
     // KMK <--
+    // INKUMI --> Floating navbar tab order & visibility editor
+    entry<eu.kanade.presentation.more.settings.screen.appearance.SettingsNavbarTabsRoute> {
+        eu.kanade.presentation.more.settings.screen.appearance.SettingsNavbarTabsScreen()
+    }
+    // INKUMI <--
     entry<SettingsLibraryRoute> {
         SettingsLibraryRoute.Content()
     }
@@ -516,9 +520,6 @@ fun EntryProviderScope<NavKey>.appEntries() {
     }
     entry<SettingsEhRoute> {
         SettingsEhRoute.Content()
-    }
-    entry<SettingsUpscalerRoute> {
-        SettingsUpscalerRoute.Content()
     }
     entry<SettingsWebhookRoute> {
         SettingsWebhookRoute.Content()

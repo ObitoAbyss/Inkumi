@@ -222,10 +222,7 @@ Code in `eu.kanade.tachiyomi.data.backup.{create,restore}`:
   `LibraryPreferences`/`DownloadPreferences` category key sets + `SourcePreferences.PINNED_SOURCES_PREF_KEY`.
 - Key renames require a `mihon.core.migration.Migration` (`MigrateUtils.replacePreferences`);
   backup files match on raw key strings, so framework `SettingKey` values must stay stable.
-- Per-manga MTL/upscale toggles are the nullable `BackupManga` fields 619/620, not raw
-  `…_$mangaId` preferences: a fresh restore assigns new ids. `restorePerMangaSettings` rebinds
-  them to that id, and a missing legacy field must not clear an existing choice. Generic preference
-  backup/restore excludes both relocated key families so an old id cannot land on an unrelated entry.
+- Per-manga legacy MTL/upscale toggles: nullable `BackupManga` fields 619/620 are retained only for wire compatibility with older backups (`PerMangaSettingsRestorer` keeps excluding `yakuyomi_translate_manga_*` / `upscale_manga_*` from generic preference restore so old ids never land on unrelated entries).
 - Post-restore bookkeeping: `LibraryUpdateJob.startNow` is gated on `RestoreOptions.updateLibrary`
   (default **on**; UI row is `RestoreOptions.updateLibraryEntry`, rendered in its own section
   because it is a follow-up, not backup content — it never counts towards `canRestore()`).

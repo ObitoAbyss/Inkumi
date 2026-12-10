@@ -84,7 +84,7 @@ STUBS=$(find "$STUB_DIR" -name '*.kt' 2>/dev/null)
 # Real jars that are cached and worth linking: kotlinx-serialization for @Serializable on the
 # extension API models, metro-common for @Inject/@SingleIn on DI-annotated classes, okhttp/okio
 # for network providers. Entries are dir:artifact[:kind]; kind "aar" extracts classes.jar out of
-# the cached .aar (onnxruntime for upscale/native/OrtUpscaleSession.kt).
+# the cached .aar.
 aar_classes() {
     local aar="$1"
     local out="$OUT/$(basename "${aar%.aar}").jar"
@@ -101,7 +101,6 @@ for spec in "org.jetbrains.kotlinx/kotlinx-serialization-core-jvm:kotlinx-serial
             "dev.zacsweers.metro/runtime-jvm:metro-runtime" \
             "com.squareup.okhttp3/okhttp-jvm:okht" \
             "com.squareup.okio/okio-jvm:okio-jvm" \
-            "com.microsoft.onnxruntime/onnxruntime-android:onnxruntime:aar" \
             "org.junit.jupiter/junit-jupiter-api:junit-jupiter-api" \
             "org.junit.platform/junit-platform-commons:junit-platform-commons" \
             "io.mockk/mockk-jvm:mockk-jvm" \

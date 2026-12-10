@@ -20,7 +20,7 @@ class AchievementPreferences(
         // series every time the user opens it, and `ReaderViewModel` only remembers what it
         // credited for the life of one session. Counting a series once therefore needs state
         // that outlives the process, or "complete 5 manga" is reachable by reading one series
-        // five times. Bounded, oldest-out, for the same reason `upscalePageCounts` is.
+        // five times.
         const val FINISHED_MANGA_LIMIT = 500
         const val FINISHED_DAY_WINDOW = 200
 
@@ -292,8 +292,6 @@ class AchievementPreferences(
     fun setRotatingDayStamps(stamps: Map<String, Long>) {
         rotatingDayStamps().set(stamps.entries.joinToString(",") { "${it.key}:${it.value}" })
     }
-    fun upscalesServed() = preferenceStore.getLong("pref_achievement_upscales_served", 0)
-    fun upscalePageCounts() = preferenceStore.getString("pref_achievement_upscale_page_counts", "")
 
     @Synchronized
     fun incrementOrganicRead() {
@@ -341,38 +339,6 @@ class AchievementPreferences(
         staleUnstartedCount().set(count.coerceIn(0L, 10_000L))
     }
     // KMK <--
-
-    @Synchronized
-    fun incrementUpscalesServed(): Long {
-        val next = (upscalesServed().get() + 1).coerceIn(0L, 1_000_000L)
-        upscalesServed().set(next)
-        return next
-    }
-
-    @Synchronized
-    fun incrementUpscalePageCount(cacheKey: String): Int {
-        if (cacheKey.isBlank()) return 0
-        val counts = linkedMapOf<String, Int>()
-        upscalePageCounts().get().split(",")
-            .mapNotNull { entry ->
-                val parts = entry.split(":", limit = 2)
-                val key = parts.getOrNull(0)?.trim().orEmpty()
-                val count = parts.getOrNull(1)?.toIntOrNull()
-                if (key.isBlank() || key.length > 64 || count == null || count <= 0) {
-                    null
-                } else {
-                    key to count
-                }
-            }
-            .forEach { (key, count) -> counts[key] = count }
-        val next = ((counts[cacheKey] ?: 0) + 1).coerceIn(1, 10_000)
-        counts[cacheKey] = next
-        while (counts.size > 200) {
-            counts.remove(counts.keys.first())
-        }
-        upscalePageCounts().set(counts.entries.joinToString(",") { "${it.key}:${it.value}" })
-        return next
-    }
 
     @Synchronized
     fun unlock(id: String): Boolean {
@@ -515,8 +481,6 @@ class AchievementPreferences(
         finishedDays().set("")
         lastSkippedDay().set(-1L)
         bingeHundredDay().set(-1L)
-        upscalesServed().set(0)
-        upscalePageCounts().set("")
         rotatingDailyIds().set("")
         rotatingWeeklyIds().set("")
         rotatingProgress().set("")

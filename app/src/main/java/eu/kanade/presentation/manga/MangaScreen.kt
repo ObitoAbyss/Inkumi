@@ -763,15 +763,6 @@ private fun MangaScreenSmallImpl(
                         )
                     }
 
-                    // KMK -->
-                    item(
-                        key = "upscale-toggle-${state.manga.id}",
-                        contentType = MangaScreenItem.UPSCALE_TOGGLE,
-                    ) {
-                        UpscaleMangaToggle(manga = state.manga)
-                    }
-                    // KMK <--
-
                     // SY -->
                     if (metadataDescription != null) {
                         item(
@@ -1329,9 +1320,6 @@ private fun MangaScreenLargeImpl(
                             onToggleEntryTypeClicked = onToggleEntryTypeClick,
                             // KMK <--
                         )
-                        // KMK -->
-                        UpscaleMangaToggle(manga = state.manga)
-                        // KMK <--
                         // SY -->
                         metadataDescription?.invoke(
                             state,
@@ -1521,47 +1509,6 @@ private fun MangaScreenLargeImpl(
         }
     }
 }
-
-@Composable
-fun UpscaleMangaToggle(manga: tachiyomi.domain.manga.model.Manga) {
-    val prefs = androidx.compose.runtime.remember { mihon.app.di.globalAppGraph.upscalePreferences }
-    val store = androidx.compose.runtime.remember(manga.id) { mihon.app.di.globalAppGraph.upscaleMangaStore }
-    val globalEnabled by prefs.enabled().collectAsState()
-    val perMangaEnabled by store.getPreference(manga.id).collectAsState()
-    // Decoupled from MTL: upscaling is its own feature; the spine owns the rest of the ladder
-    // (categories, new-entry default) and re-checks it per page anyway.
-    val show = globalEnabled
-    if (!show) return
-    val subtitle = stringResource(tachiyomi.i18n.kmk.KMR.strings.pref_upscale_manga_summary)
-    androidx.compose.foundation.layout.Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
-    ) {
-        androidx.compose.foundation.layout.Column(modifier = Modifier.weight(1f)) {
-            androidx.compose.material3.Text(
-                text = stringResource(tachiyomi.i18n.kmk.KMR.strings.pref_upscale_manga),
-                style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
-            )
-            androidx.compose.material3.Text(
-                text = subtitle,
-                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        androidx.compose.material3.Switch(
-            checked = perMangaEnabled,
-            enabled = globalEnabled,
-            onCheckedChange = {
-                store.setEnabled(manga.id, it)
-            },
-        )
-    }
-}
-
-// KMK <--
 
 // SY -->
 typealias MetadataDescriptionComposable = @Composable (
