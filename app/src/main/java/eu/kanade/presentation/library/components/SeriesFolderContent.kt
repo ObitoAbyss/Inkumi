@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.dp
 import eu.kanade.core.preference.PreferenceMutableState
 import eu.kanade.tachiyomi.ui.library.LibraryDisplayEntry
 import kotlinx.collections.immutable.persistentListOf
@@ -60,18 +61,36 @@ fun SeriesFolderContent(
 
     var isRefreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val layoutDirection = LocalLayoutDirection.current
-    val innerPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding())
+    val topStartEndPadding = remember(contentPadding) {
+        object : PaddingValues {
+            override fun calculateLeftPadding(layoutDirection: androidx.compose.ui.unit.LayoutDirection) =
+                contentPadding.calculateLeftPadding(layoutDirection)
+
+            override fun calculateTopPadding() = contentPadding.calculateTopPadding()
+
+            override fun calculateRightPadding(layoutDirection: androidx.compose.ui.unit.LayoutDirection) =
+                contentPadding.calculateRightPadding(layoutDirection)
+
+            override fun calculateBottomPadding() = 0.dp
+        }
+    }
+    val innerPadding = remember(contentPadding) {
+        object : PaddingValues {
+            override fun calculateLeftPadding(layoutDirection: androidx.compose.ui.unit.LayoutDirection) = 0.dp
+
+            override fun calculateTopPadding() = 0.dp
+
+            override fun calculateRightPadding(layoutDirection: androidx.compose.ui.unit.LayoutDirection) = 0.dp
+
+            override fun calculateBottomPadding() = contentPadding.calculateBottomPadding()
+        }
+    }
 
     CompositionLocalProvider(LocalCensorEnabled provides censorEnabled) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(
-                    top = contentPadding.calculateTopPadding(),
-                    start = contentPadding.calculateStartPadding(layoutDirection),
-                    end = contentPadding.calculateEndPadding(layoutDirection),
-                ),
+                .padding(topStartEndPadding),
         ) {
             if (entries.isEmpty()) {
                 EmptyScreen(

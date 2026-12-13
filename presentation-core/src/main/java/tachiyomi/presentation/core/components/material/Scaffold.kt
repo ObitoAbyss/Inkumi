@@ -42,7 +42,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -52,6 +55,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
@@ -240,6 +244,27 @@ private fun ScaffoldLayout(
     bottomBar: @Composable () -> Unit,
 ) {
     val floatingBottomPadding = LocalFloatingNavBottomPadding.current
+    val contentPadding = remember {
+        object : PaddingValues {
+            var paddingHolder by mutableStateOf(PaddingValues(0.dp))
+
+            override fun calculateLeftPadding(layoutDirection: LayoutDirection): Dp =
+                paddingHolder.calculateLeftPadding(layoutDirection)
+
+            override fun calculateTopPadding(): Dp = paddingHolder.calculateTopPadding()
+
+            override fun calculateRightPadding(layoutDirection: LayoutDirection): Dp =
+                paddingHolder.calculateRightPadding(layoutDirection)
+
+            override fun calculateBottomPadding(): Dp = paddingHolder.calculateBottomPadding()
+        }
+    }
+    val topBarContent: @Composable () -> Unit = remember(topBar) { { topBar() } }
+    val startBarContent: @Composable () -> Unit = remember(startBar) { { startBar() } }
+    val snackbarContent: @Composable () -> Unit = remember(snackbar) { { snackbar() } }
+    val fabContent: @Composable () -> Unit = remember(fab) { { fab() } }
+    val bottomBarContent: @Composable () -> Unit = remember(bottomBar) { { bottomBar() } }
+    val bodyContent: @Composable () -> Unit = remember(content, contentPadding) { { content(contentPadding) } }
 
     SubcomposeLayout { constraints ->
         val layoutWidth = constraints.maxWidth
@@ -247,10 +272,8 @@ private fun ScaffoldLayout(
 
         val looseConstraints = constraints.copy(minWidth = 0, minHeight = 0)
 
-        /**
-         * Tachiyomi: Remove height constraint for expanded app bar
-         */
-        val topBarConstraints = looseConstraints.copy(maxHeight = Constraints.Infinity)
+        // Material3 1.4+ TopAppBarMeasurePolicy disables collapsing when maxHeight == Constraints.Infinity.
+        val topBarConstraints = looseConstraints
 
         layout(layoutWidth, layoutHeight) {
             val leftInset = contentWindowInsets.getLeft(this@SubcomposeLayout, layoutDirection)
@@ -260,7 +283,7 @@ private fun ScaffoldLayout(
             val effectiveBottomInset = max(bottomInset, floatingBottomPaddingPx)
 
             // Tachiyomi: Add startBar slot for Navigation Rail
-            val startBarPlaceables = subcompose(ScaffoldLayoutContent.StartBar, startBar).fastMap {
+            val startBarPlaceables = subcompose(ScaffoldLayoutContent.StartBar, startBarContent).fastMap {
                 it.measure(looseConstraints)
             }
             val startBarWidth = startBarPlaceables.fastMaxBy { it.width }?.width ?: 0
@@ -268,13 +291,13 @@ private fun ScaffoldLayout(
             // Tachiyomi: layoutWidth after horizontal insets
             val insetLayoutWidth = layoutWidth - leftInset - rightInset - startBarWidth
 
-            val topBarPlaceables = subcompose(ScaffoldLayoutContent.TopBar, topBar).fastMap {
+            val topBarPlaceables = subcompose(ScaffoldLayoutContent.TopBar, topBarContent).fastMap {
                 it.measure(topBarConstraints)
             }
 
             val topBarHeight = topBarPlaceables.fastMaxBy { it.height }?.height ?: 0
 
-            val snackbarPlaceables = subcompose(ScaffoldLayoutContent.Snackbar, snackbar).fastMap {
+            val snackbarPlaceables = subcompose(ScaffoldLayoutContent.Snackbar, snackbarContent).fastMap {
                 it.measure(looseConstraints)
             }
 
@@ -289,7 +312,7 @@ private fun ScaffoldLayout(
             }
 
             val fabPlaceables =
-                subcompose(ScaffoldLayoutContent.Fab, fab).fastMapNotNull { measurable ->
+                subcompose(ScaffoldLayoutContent.Fab, fabContent).fastMapNotNull { measurable ->
                     measurable
                         // KMK -->
                         .measure(looseConstraints.offset(-leftInset - rightInset, -bottomInset))
@@ -336,9 +359,8 @@ private fun ScaffoldLayout(
                 null
             }
 
-            val bottomBarPlaceables = subcompose(ScaffoldLayoutContent.BottomBar) {
-                bottomBar()
-            }.fastMap { it.measure(looseConstraints) }
+            val bottomBarPlaceables = subcompose(ScaffoldLayoutContent.BottomBar, bottomBarContent)
+                .fastMap { it.measure(looseConstraints) }
 
             val bottomBarHeight = bottomBarPlaceables
                 .fastMaxBy { it.height }
@@ -354,30 +376,33 @@ private fun ScaffoldLayout(
                 0
             }
 
-            val bodyContentPlaceables = subcompose(ScaffoldLayoutContent.MainContent) {
-                val insets = contentWindowInsets.asPaddingValues(this@SubcomposeLayout)
-                val fabOffsetDp = fabOffsetFromBottom?.toDp() ?: 0.dp
-                val bottomBarHeightPx = bottomBarHeight ?: 0
-                val innerPadding = PaddingValues(
-                    top = if (topBarPlaceables.isEmpty()) {
-                        insets.calculateTopPadding()
-                    } else {
-                        topBarHeight.toDp()
-                    },
-                    // Tachiyomi: Also take account of fab height when providing inner padding
-                    bottom = if (bottomBarPlaceables.isEmpty() || bottomBarHeightPx == 0) {
-                        max(effectiveBottomInset.toDp(), fabOffsetDp)
-                    } else {
-                        max(bottomBarHeightPx.toDp(), fabOffsetDp)
-                    },
-                    start = max(
-                        insets.calculateStartPadding((this@SubcomposeLayout).layoutDirection),
-                        startBarWidth.toDp(),
-                    ),
-                    end = insets.calculateEndPadding((this@SubcomposeLayout).layoutDirection),
-                )
-                content(innerPadding)
-            }.fastMap { it.measure(looseConstraints) }
+            val insets = contentWindowInsets.asPaddingValues(this@SubcomposeLayout)
+            val fabOffsetDp = fabOffsetFromBottom?.toDp() ?: 0.dp
+            val bottomBarHeightPx = bottomBarHeight ?: 0
+            val newPadding = PaddingValues(
+                top = if (topBarPlaceables.isEmpty()) {
+                    insets.calculateTopPadding()
+                } else {
+                    topBarHeight.toDp()
+                },
+                // Tachiyomi: Also take account of fab height when providing inner padding
+                bottom = if (bottomBarPlaceables.isEmpty() || bottomBarHeightPx == 0) {
+                    max(effectiveBottomInset.toDp(), fabOffsetDp)
+                } else {
+                    max(bottomBarHeightPx.toDp(), fabOffsetDp)
+                },
+                start = max(
+                    insets.calculateStartPadding((this@SubcomposeLayout).layoutDirection),
+                    startBarWidth.toDp(),
+                ),
+                end = insets.calculateEndPadding((this@SubcomposeLayout).layoutDirection),
+            )
+            if (contentPadding.paddingHolder != newPadding) {
+                contentPadding.paddingHolder = newPadding
+            }
+
+            val bodyContentPlaceables = subcompose(ScaffoldLayoutContent.MainContent, bodyContent)
+                .fastMap { it.measure(looseConstraints) }
 
             // Placing to control drawing order to match default elevation of each placeable
 

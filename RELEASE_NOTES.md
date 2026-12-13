@@ -29,4 +29,5 @@ files moved. See .github/scripts/release_notes.py.
 - Scoped tracking refresh errors, mismatch badges, and expired-session handling per AniList account instead of logging out or badging all AniList accounts together
 - Fixed series folder updates showing `"Updating library"` in progress banners/notifications instead of `"Updating series…"` and prevented already-queued manual updates from shadowing series updates
 - Fixed bottom content clipping above the floating navigation bar in Browse Sources, Migrate, Multi-Feed, Feed Order, and Achievements
-- Fixed UI scroll freezing across Library, Updates, History, Browse, and More when **Auto-hide header on scroll** is enabled
+- Fixed UI scroll freezing, heavy scroll lag, and header collapse not triggering when **Auto-hide header on scroll** is enabled
+- Fixed a crash when opening manga **Notes** caused by rich-text clipboard incompatibility with newer Compose UI
