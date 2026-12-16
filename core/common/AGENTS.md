@@ -9,7 +9,9 @@ Foundation module providing networking, security, storage, and shared utilities.
 - `CloudflareInterceptor`: WebView-based challenge solving. Recognizes `cf-mitigated: challenge`
   plus legacy challenge markers; requires a changed `cf_clearance`, not merely its presence. Read the
   previous value before removing it. Visible popup preference `show_cloudflare_solve_popup` defaults
-  to true; disabled popups fall back to invisible WebView solving. Modular host: `CloudflareSettingsHost`.
+  to true; disabled popups fall back to invisible WebView solving. The visible popup keeps unresolved
+  page content hidden and presents only the isolated captcha once found; a loading indicator covers
+  automatic challenges, and Expand is the explicit full-page fallback. Modular host: `CloudflareSettingsHost`.
 - KMK: MangaDex cover interceptor, download-with-resume (exponential backoff)
 - 12 DNS-over-HTTPS providers in `DohProviders.kt`
 
@@ -143,5 +145,9 @@ pins decode parallelism to one worker, which is the real reason the cap exists.
 ## Conventions
 
 - No Android framework dependencies except `Context`
-- `InMemoryPreferenceStore` for tests/previews
+- `InMemoryPreferenceStore` for tests/previews. It creates a fresh preference accessor on every
+  `getString`/`getLong`/etc. call, so a value written through one accessor is not visible through a
+  later accessor of the same key. Tests that read and write through a preferences wrapper must cache
+  the accessor instances (or supply a small caching store) rather than assuming the production
+  `AndroidPreferenceStore` behavior.
 - Fork markers: `// KMK -->` for Komikku additions

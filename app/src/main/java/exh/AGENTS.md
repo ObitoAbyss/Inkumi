@@ -23,6 +23,14 @@ resolving.
 | `exh/uconfig/` | E-Hentai server profile auto-configuration |
 | `exh/log/` | XLog logging wrappers (KMK) |
 
+## E-Hentai profile identity
+
+`EHProfileName.kt` names newly created server-side profiles **Hyoukan**. Its predicate deliberately
+matches the legacy **Houri** name too: `EHConfigurator.configure()` recreates app-owned profiles on
+every configuration pass, so both generations must be deleted to avoid occupying the server's three
+profile slots. Matching remains exact and case-sensitive so unrelated user profiles are preserved.
+`EHProfileNameTest` and `EHProfileNameHarness` pin that compatibility contract.
+
 ## Source implementations
 
 **`EHentai.kt`** (1463 lines) – Core E-Hentai/ExHentai source:
@@ -64,6 +72,7 @@ enable and clear the mapping through `SettingsEhRoute`; `EhTagTranslationHarness
 - Fork markers: `// KMK -->` for Komikku additions
 - DI: Injekt with `injectLazy()`, `ExhPreferences`
 - URL import: `GalleryAdder.pickSource()` → `matchesUri()` → `mapUrlToMangaUrl()`
+- EH favorite category indexes map only to ordered top-level categories through `FavoriteCategoryPolicy`; subcategories keep their own names, order namespace and contents (issue #179). Both category renaming and gallery assignment must use that same mapping.
 - Source ID constants in `source-api/.../SourceIds.kt`
 
 ## Conventions

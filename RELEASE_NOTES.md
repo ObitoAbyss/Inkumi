@@ -31,3 +31,5 @@ files moved. See .github/scripts/release_notes.py.
 - Fixed bottom content clipping above the floating navigation bar in Browse Sources, Migrate, Multi-Feed, Feed Order, and Achievements
 - Fixed UI scroll freezing, heavy scroll lag, and header collapse not triggering when **Auto-hide header on scroll** is enabled
 - Fixed a crash when opening manga **Notes** caused by rich-text clipboard incompatibility with newer Compose UI
+- EH favorites sync now leaves custom subcategories and their contents intact. Remote favorite slots map only to top-level categories instead of renaming or reassigning nested categories by position.
+- The Cloudflare popup now shows only the verification captcha once it appears, rather than displaying a manga page, cover, or other website content while verification is still loading. Expanding the popup remains available as an explicit full-page fallback.

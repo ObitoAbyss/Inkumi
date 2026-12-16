@@ -27,8 +27,8 @@ android {
         applicationId = "app.inkumi"
 
         // These need to be updated for every new release that should be automatically pushed
-        versionCode = 222
-        versionName = "2.0.3"
+        versionCode = 227
+        versionName = "2.0.8"
 
         buildConfigField("String", "COMMIT_COUNT", "\"${getCommitCount()}\"")
         buildConfigField("String", "COMMIT_SHA", "\"${getGitSha()}\"")
