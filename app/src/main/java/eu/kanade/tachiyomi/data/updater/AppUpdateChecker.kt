@@ -46,7 +46,7 @@ val GITHUB_REPO: String by lazy { getGithubRepo() }
 // updater read stable tags and never saw a newer beta (issue #80), and the stable check relied on
 // GitHub's rename redirect to find the real repository.
 private const val STABLE_REPO = "ObitoAbyss/Inkumi"
-private const val BETA_REPO = "ObitoAbyss/inkumi-beta"
+private const val BETA_REPO = "ObitoAbyss/inkumi-nightly"
 // KMK <--
 
 fun getGithubRepo(peekIntoPreview: Boolean = false): String =

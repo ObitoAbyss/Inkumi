@@ -5,6 +5,7 @@ import ca.mpreg.webgpuviewer.viewer.ImageViewerContinuousState
 import ca.mpreg.webgpuviewer.viewer.ImageViewerContinuousState.ContinuousPosition
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
+import eu.kanade.tachiyomi.ui.reader.shouldPersistReadingPosition
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -30,12 +31,20 @@ internal fun WebGpuViewer.onFeatureChaptersSet(chapters: ViewerChapters, freshOp
     state.generation++
     state.pendingChapterId = null
     if (!freshOpen) return
-    val chapterId = chapters.currChapter.chapter.id ?: return
+    val chapter = chapters.currChapter.chapter
+    val chapterId = chapter.id ?: return
     val pages = chapters.currChapter.pages ?: return
-    val stored = state.store.load(chapterId) ?: return
+    val stored = state.store.load(chapterId)
+    if (!shouldRestoreFeaturePosition(chapterRead = chapter.read, hasStoredPosition = stored != null)) {
+        // A completed chapter restarts at its first page; drop the stale end anchor so a later
+        // partial read starts from what it actually saved.
+        if (chapter.read) state.store.clear(chapterId)
+        return
+    }
+    val position = stored ?: return
     val targetIndex = restoreTargetIndex(
         requestedPage = chapters.currChapter.requestedPage,
-        storedPage = stored.pageIndex,
+        storedPage = position.pageIndex,
         pageCount = pages.size,
     )
     val target = pages.getOrNull(targetIndex) ?: return
@@ -54,13 +63,13 @@ internal fun WebGpuViewer.onFeatureChaptersSet(chapters: ViewerChapters, freshOp
     }
     state.pendingChapterId = chapterId
     if (isContinuous) {
-        restoreContinuousAfterDecode(chapterId, target.index, stored)
+        restoreContinuousAfterDecode(chapterId, target.index, position)
     } else {
         restorePagedZoomAfterDecode(
             chapterId,
             target.index,
-            needed = stored.zoom != 1f || stored.offsetX != 0f,
-            stored = stored,
+            needed = position.zoom != 1f || position.offsetX != 0f,
+            stored = position,
         )
     }
 }
@@ -166,6 +175,9 @@ internal fun WebGpuViewer.saveFeaturePosition(
     readerPage: ReaderPage? = null,
     force: Boolean = false,
 ) {
+    // The database guard alone cannot cover this independent SharedPreferences store. Skipping the
+    // write preserves the pre-incognito anchor, which is where the next ordinary open must resume.
+    if (!shouldPersistReadingPosition(activity.viewModel.incognitoMode)) return
     val current = currentPage as? ViewerReaderPage ?: return
     val restore = restoreState(this)
     if (isContinuous) {

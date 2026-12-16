@@ -1,191 +1,124 @@
 <div align="center">
 
 <br/>
-<img src="./.github/readme-images/inkumi-icon.svg" width="200" height="200" alt="Inkumi icon"/>
+<img src="./.github/readme-images/inkumi-icon.svg" width="180" height="180" alt="Inkumi icon"/>
 <br/>
- <h1 align="center">Inkumi</h1>
 
-*A new approach to manga & novel reading.*
+# Inkumi
 
-[![CI](https://img.shields.io/github/actions/workflow/status/obitoabyss-forks/Inkumi/build_push.yml?labelColor=27303D&label=CI)](https://github.com/obitoabyss-forks/Inkumi/actions/workflows/build_push.yml)
-[![License: Apache-2.0](https://img.shields.io/github/license/obitoabyss-forks/Inkumi?labelColor=27303D&color=0877d2)](/LICENSE)
+*A lean, customizable manga & novel reader built for clean library organization and smooth reading.*
+
+[![Stable](https://img.shields.io/github/v/release/ObitoAbyss/Inkumi?label=Stable&labelColor=27303D&color=043b69)](https://github.com/ObitoAbyss/Inkumi/releases/latest)
+[![Nightly](https://img.shields.io/github/v/release/ObitoAbyss/inkumi-nightly?include_prereleases&label=Nightly&labelColor=27303D&color=e66a2c)](https://github.com/ObitoAbyss/inkumi-nightly/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/ObitoAbyss/Inkumi/build_push.yml?labelColor=27303D&label=CI)](https://github.com/ObitoAbyss/Inkumi/actions/workflows/build_push.yml)
+[![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?labelColor=27303D&logo=android&logoColor=white)](https://github.com/ObitoAbyss/Inkumi/releases)
+[![Stars](https://img.shields.io/github/stars/ObitoAbyss/Inkumi?labelColor=27303D&color=f5a623)](https://github.com/ObitoAbyss/Inkumi/stargazers)
+[![Downloads](https://img.shields.io/github/downloads/ObitoAbyss/Inkumi/total?label=Downloads&labelColor=27303D&color=2b7bb9)](https://github.com/ObitoAbyss/Inkumi/releases)
+[![License: Apache-2.0](https://img.shields.io/github/license/ObitoAbyss/Inkumi?labelColor=27303D&color=0877d2)](/LICENSE)
 
 ## Download
 
-[![Stable](https://img.shields.io/github/release/obitoabyss-forks/Inkumi.svg?maxAge=3600&label=Stable&labelColor=06599d&color=043b69)](https://github.com/obitoabyss-forks/Inkumi/releases/latest)
+| Channel | Description | Download |
+|---|---|---|
+| **Stable** | Tested public releases | [![Stable Release](https://img.shields.io/github/release/ObitoAbyss/Inkumi.svg?maxAge=3600&label=Stable&labelColor=06599d&color=043b69)](https://github.com/ObitoAbyss/Inkumi/releases/latest) |
+| **Nightly** | Automated builds from `master` for testing upcoming changes | [![Nightly Release](https://img.shields.io/github/release/ObitoAbyss/inkumi-nightly.svg?maxAge=3600&label=Nightly&labelColor=27303D&color=e66a2c)](https://github.com/ObitoAbyss/inkumi-nightly/releases/latest) |
 
-*Requires Android 8.0 or higher.*
+*Requires Android 8.0 (API 26) or higher.*
+
+</div>
 
 <div align="left">
-A free, open source, and bleeding edge manga & novel reader, forked from Hyoukan and Komikku (itself based on TachiyomiSY & Mihon/Tachiyomi).
 
-<div align="left">
+**Inkumi** is a free, open-source manga & novel reader forked from [Hyoukan](https://github.com/PineappleTwilight/hyoukan) and [Komikku](https://github.com/komikku-app/komikku) (based on TachiyomiSY & Mihon).
 
-## Features
+## Goal
 
-### Inkumi's unique features:
-- Inkumi-themed UI and branding (sumi-ink Enso & sakura adaptive icon with light, dark, and monochrome variants).
-- **Multi-account AniList tracking** — sign in to multiple AniList accounts simultaneously, switch the active account, link a single series across several accounts with independent progress sync, and handle expired sessions cleanly.
-- **A full EPUB & novel reader** — open `.epub` files as *books*, not image strips: the publisher's own typography survives (drop caps, ruby annotations, vertical writing, tables), illustrations, stylesheets and embedded fonts are carried inside the page itself so they always render, and DRM-locked books are detected and refused instead of shown as garbage. Handles both EPUB 2 (`toc.ncx`) and EPUB 3 (`nav.xhtml`) contents, declares the charset from the file itself (Shift_JIS/EUC-JP books are not mojibake), and resolves percent-encoded and non-ASCII file names.
-- **Books live in the manga library** — an `.epub` dropped into any library folder opens as a novel. Entries are auto-detected as BOOK or COMIC from the file's own content, art-book imports keep the comic reader, and a per-entry "Render as book / Render as comic" choice survives library updates; extensions can declare their entry types through a new optional API. A book's real title, author(s), description and declared cover land in the library.
-- **Continuous book reading** — a book scrolls like the continuous manga viewer: the next section flows in before you reach the end, the previous one flows back in above you when you scroll up, and pushing past the very end of a book moves to the next volume.
-- **Adjustable reading appearance, with your own fonts** — font size and scale, family (including fonts you import yourself — any `.ttf`/`.otf`/`.woff`/`.woff2` from your device), text and page colours where the text colour is auto-derived for contrast, line/paragraph/letter spacing, margins, and justification, hyphenation and vertical writing as tri-states that default to *follow the book*. Changes apply to the open chapter instantly, and the general reader theme (including black backgrounds with auto-inverted text) works on books too.
-- **Book navigation** — the chapter selector renders the book's own table of contents (indented like a printed ToC, opened scrolled to where you are), the prev/next buttons step the book's own sections — volumes only at the ends — and the bottom-bar slider shows your progress through the current chapter as a percentage, draggable to seek.
-- **In-chapter search** — search the chapter you're reading as you type, case-insensitive, with selectable context snippets and a jump straight to the match.
-- **Positions that survive anything** — where you stopped is remembered per chapter, measured in characters rather than pages, so a book reopens on the same paragraph at a different font size, on a tablet, or in landscape.
-- **Long novels open instantly** — the book's spine is read first and each section's text is loaded only when you reach it, so a five-hundred-file novel opens as fast as a short one.
-- **Book-aware settings** — while reading a book, the settings sheet drops every option that cannot act on text and gains a **Reading appearance** tab instead.
-- **Text-source extension API** — extensions implementing the new `TextSource` interfaces get this reader automatically (incremental loading, contents, in-chapter search, resource streaming), with optional interfaces for per-document base URLs, entry types and mixed-content sources.
-- **WebGPU reader** — a hardware-accelerated (Vulkan) page renderer as the modern viewer: HDR pages (PQ/HLG/UltraHDR) at full brightness with clean SDR tone-mapping, memory that sizes itself to your device *and* to what is actually free right now, GPU device-loss recovery, page transition animations (flip, stack, sphere, cube, fade), LUT colour presets plus custom LUT files, brightness/contrast/HLG-exposure filters, smart dark mode that darkens pages on dark backgrounds, an e-ink preset, built-in ArtCNN upscaling, dual-page spreads with deterministic height matching, border crop in the strip reader, and configurable preload ahead/behind.
-- **Library subcategories** — hierarchical categories with an optional Android home-screen-style folder layout, a virtual "All" view, subcategory reordering, per-subcategory library refresh, orphan cleanup, and full backup/restore support.
-- **Smart categories** — bind a category to a tracker status and entries move between categories on their own: finish chapter 1 on a remote tracker and the entry leaves *Wish to read* and lands in *Reading* automatically. Unbound categories are never touched.
-- **Per-category reader settings & update schedules** — categories and subcategories can override reader settings (inherits parent by default, first-matching-category priority for multi-category manga), pin a reading mode for a whole shelf, and set their own library update interval (daily → monthly, shortest interval wins across categories).
-- **Smart Scanlator filter & chapter deduplication** — deduplicate chapters by scanlator with advanced controls: chapter count ranges, per-scanlator enable/disable, coverage view, and a quick toggle from the manga details menu. On by default, preferring the group with the most complete coverage, with drag-to-reorder scanlator priority — and groups that split the work both keep their chapters.
-- **Find duplicates** — a library screen listing every entry that has more than one copy, with the existing duplicate review, side-by-side open and jump-to-migration.
-- **Enhanced E-Hentai/ExHentai** — automatic censorship status detection (censored / decensored / uncensored) and mosaic vs. full marking, shown as dedicated tags with matching sort/filter options and colors.
-- **Extra trackers** — MangaBaka (with full progress sync including the series' total chapter count, so finishing the last chapter completes it), Anime-Planet, ComicK (rebuilt on the official API), and Hikka in addition to the built-in trackers, with cookie-based auth storage and raw cover support.
-- **Sequel & prequel relations** — relations reported by your trackers (AniList, MangaBaka…) shown as cards in manga details, with a MangaDex fallback; web novels route to the browser instead of the reader.
-- **Bookmark colours** — colour a bookmarked chapter to record why you kept it, and filter a chapter list by any combination of colours.
-- **Dynamic colour theming** — cover-based dynamic themes, and Material You wallpaper palettes that work below Android 12 too.
-- **Webhooks** — send app events (chapter started/finished, manga finished, library update finished, backup created) to Discord webhooks or generic JSON endpoints, including series covers, reading time, and a test button.
-- **Improved Discord RPC** — richer reading presence that respects subcategory filtering.
-- **Mihon backports** — the latest reader, experimental decoder, and in-app updater (with a download progress bar).
-- **Chapter completion moan** — optional, randomized (gacha-style 60/30/10) audio when finishing a chapter, with support for user-provided sound packs and configurable 50/50 placement.
-- **On-device AI upscaling** — optional Real-CUGAN / Real-ESRGAN / Waifu2x via ONNX Runtime (NNAPI NPU/CPU) alongside WebGPU ArtCNN shader upscaling and simple resampling fallbacks, with per-series toggle, category defaults, presets, and a 200 MB LRU cache.
-- **Manga rereading support** — track rereads with full tracker wiring and per-manga reread counts.
-- **Library improvements** — article-ignoring sort (Yokai-style, "A Sign of Affection" sorts under S), a staggered library grid, custom cover image cropping with nudge/zoom controls, source/language badges, sortable categories & subcategories (name, date added, date modified — driving the tab order too), and global-search filtering by source category.
-- **Censor lewd mangas** — blur thumbnails and redact names, tags, and descriptions (works in the library, catalogue, and manga details).
-- **Source-level manga filtering** — set default filters per source, including per-sort defaults.
-- **Heavily improved Feed** — a much more capable feed, opt-in by default.
-- **Hardened database** — startup integrity checks, automatic restore from rolling backups, corrupt-file quarantine, SQLCipher encryption support, fast batched backup restore on large libraries, and one-tap full-database export from Settings → Data.
-- **Self-updating extensions** — new versions of your extensions install in the background on a schedule you pick (6-hourly to weekly), with the Private or Shizuku installers.
-- **Private extension installer** — the only installer that needs no install permission at all, verified against the repository signing key before it is stored, and fast even on a large collection.
-- **Extension diagnostics** — failed extensions say why (icon, version, repository, failing source), with one-tap reporting and switchable error popups.
-- **FlareSolverr support** — point Inkumi at your own FlareSolverr instance for Cloudflare challenges, with a test action and automatic fallback to the built-in solver.
-- **Reader fixes for e-ink / ereaders** — deterministic double-page height matching, corrected scaling and RTL/LTR progress bar inversion, page offset for WebGPU, and other rendering fixes.
-- **Achievements** — collectible rank system (Novice → Ultimate) with 50+ achievements, negative/shame, backlog, reading-time, daily/weekly rotating pools (with real progress bars and a library tab that puts the active ones first), per-achievement progress and animated tier gradients — and nothing unlocks until you've finished onboarding and decided to have them.
-- **WebAssembly engine for extensions** — J2V8 + WASM runtime for site WASM bundles (keygen/auth via `WebAssembly.Memory/Table`), LRU module cache and standalone fallback, used for MangaBaka auth and other site WASM.
-- All features from Komikku, Mihon, and TachiyomiSY.
-- And much more not listed!
+Inkumi focuses on delivering a **fast, lightweight, and customizable** reading experience without heavy bundled AI translation or ONNX/NCNN model bloat—combining modern Material 3 UI customization, better franchise/library organization, multi-account tracking, and hardware-accelerated WebGPU rendering in a single lean APK.
 
+## What's Unique in Inkumi
+
+- **Multi-Account AniList Tracking**
+  - Sign in to multiple AniList accounts simultaneously and set a default account for searches.
+  - Link a single series to multiple AniList accounts with independent score/progress sync inside a unified tracking card.
+  - Per-account error, mismatch, and expired-session handling with quick profile sync and clean account removal.
+- **Custom Series Folders (Franchise Grouping)**
+  - Group related titles (sequels, spin-offs, side stories) into named folder cards inside your library.
+  - Customize folder covers with an **auto 2×2 collage**, **member cover**, **gallery image**, or **custom image URL** (respecting NSFW cover blur).
+  - Drag-and-drop reading order, unread/download/title badges, in-folder `+ Add titles`, `series:` search filtering, scoped `"Updating series…"` progress, and full `.tachibk` backup/restore support.
+- **Floating Navigation Bar & Full Tab Customization**
+  - Switch between **Docked** and **Floating Pill** navigation bar styles.
+  - Drag-and-drop tab reordering, hide/show individual tabs (with shortcuts automatically added to **More**), live preview, label visibility modes (`Always show`, `Selected tab only`, `Icons only`), and customizable default startup tab.
+- **Auto-Hide Header & Navigation Bar on Scroll**
+  - Independently toggle auto-hide for the top app bar and bottom navigation bar while scrolling down, bringing them back smoothly on scroll up.
+- **Lean Single-APK Architecture**
+  - Stripped bundled on-device AI translation (MTL / YakuYomi / local LLM) and ONNX/NCNN upscaling runtimes for a smaller, cleaner build, while keeping the **WebGPU (Vulkan)** reader with built-in **ArtCNN** and custom `.wgsl` shader support.
+- **Inkumi Identity**
+  - Sumi-ink Enso & sakura adaptive icon (light, dark, and monochrome variants), independent `app.inkumi` package ID, `inkumi://` deep links, and dedicated Inkumi tracker/Discord RPC registrations.
+
+## Future Plans & Roadmap
+
+- [ ] Complete final UI polish and first public stable release
+- [ ] Explore a dedicated, lightweight upscaling pipeline
+- [ ] Expand multi-account support to additional trackers
+- [ ] Community-requested library & reader enhancements
+
+## Inherited Features
 
 <details>
-  <summary>Features from Mihon / Tachiyomi</summary>
+  <summary>Features from Hyoukan & Komikku</summary>
 
-#### All up-to-date features from Mihon / Tachiyomi (original), include:
-
-* Online reading from a variety of sources
-* Local reading of downloaded content
-* A configurable reader with multiple viewers, reading directions and other settings.
-* Tracker support: [MyAnimeList](https://myanimelist.net/), [AniList](https://anilist.co/), [Kitsu](https://kitsu.app/), [MangaUpdates](https://mangaupdates.com), [Shikimori](https://shikimori.one), [Bangumi](https://bgm.tv/)
-* Categories to organize your library
-* Light and dark themes
-* Schedule updating your library for new chapters
-* Create backups locally to read offline or to your desired cloud service
-* Continue reading button in library
+- **Full EPUB & Novel Reader** — native typography, custom fonts (`.ttf`/`.otf`/`.woff`/`.woff2`), in-chapter search, ToC navigation, continuous reading, and character-accurate reading positions.
+- **WebGPU Reader (Vulkan)** — HDR/UltraHDR tone-mapping, page entry & transition animations, LUT color presets, smart dark mode, e-ink preset, ArtCNN shader sharpening, and dual-page spreads.
+- **Library Subcategories & Smart Categories** — nested folder categories, tracker-status-bound smart categories, per-category reader settings & update intervals, and duplicate finder.
+- **Extra Trackers & Relations** — MangaBaka, Anime-Planet, ComicK, Hikka, plus sequel/prequel relations and MangaDex recommendations.
+- **Smart Scanlator Filter & Chapter Deduplication** — priority-based scanlator filtering and coverage view.
+- **Extensions, Hardened DB & Privacy** — private extension installer, background extension updates, extension error diagnostics, FlareSolverr support, SQLCipher encryption, rolling DB corruption recovery, Discord RPC, webhooks, and Achievements.
 
 </details>
 
 <details>
-  <summary>Features from Tachiyomi SY</summary>
+  <summary>Features from Mihon & TachiyomiSY</summary>
 
-#### All features from TachiyomiSY:
-* Feed tab, where you can easily view the latest entries or saved search from multiple sources at same time.
-* Automatic webtoon detection, allowing the reader to switch to webtoon mode automatically when viewing one
-* Manga recommendations, uses MAL and Anilist, as well as Neko Similar Manga for Mangadex manga (Thanks to Az, She11Shocked, Carlos, and Goldbattle)
-* Lewd filter, hide the lewd manga in your library when you want to
-* Tracking filter, filter your tracked manga so you can see them or see non-tracked manga, made by She11Shocked
-* Search tracking status in library, made by She11Shocked
-* Custom categories for sources, liked the pinned sources, but you can make your own versions and put any sources in them
-* Manga info edit
-* Manga Cover view + share and save
-* Dynamic Categories, view the library in multiple ways
-* Smart background for reading modes like LTR or Vertical, changes the background based on the page color
-* Force disable webtoon zoom
-* Hentai features enable/disable, in advanced settings
-* Quick clean titles
-* Source migration, migrate all your manga from one source to another
-* Saving searches
-* Autoscroll
-* Page preload customization
-* Customize image cache size
-* Batch import of custom sources and featured extensions
-* Advanced source settings page, searching, enable/disable all
-* Click tag for local search, long click tag for global search
-* Merge multiple of the same manga from different sources
-* Drag and drop library sorting
-* Library search engine, includes exclude, quotes as absolute, and a bunch of other ways to search
-* New E-Hentai/ExHentai features, such as language settings and watched list settings
-* Enhanced views for internal and integrated sources
-* Enhanced usability for internal and delegated sources
-
-Custom sources:
-* E-Hentai/ExHentai
-
-Additional features for some extensions, features include custom description, opening in app, batch add to library, and a bunch of other things based on the source:
-* 8Muses (EroMuse)
-* Mangadex
-* NHentai
-* Puruin
-* LANraragi
+- Online & local reading across extensions, configurable reader modes, and categories.
+- Trackers: [MyAnimeList](https://myanimelist.net/), [AniList](https://anilist.co/), [Kitsu](https://kitsu.app/), [MangaUpdates](https://mangaupdates.com), [Shikimori](https://shikimori.one), [Bangumi](https://bgm.tv/).
+- Feed tab, automatic webtoon detection, source migration, manga info editing, merge entries from multiple sources, custom source categories, E-Hentai/ExHentai enhancements, and library search operators.
 
 </details>
 
-## Issues, Feature Requests and Contributing
+## Issues, Feature Requests & Contributing
 
 Pull requests are welcome. For major changes, please open an issue first to discuss what you would like to change.
 
-<details><summary>Issues</summary>
+<details><summary>Reporting Bugs & Feature Requests</summary>
 
-1. **Before reporting a new issue, take a look at the [changelog](https://github.com/obitoabyss-forks/Inkumi/releases) and the already opened [issues](https://github.com/obitoabyss-forks/Inkumi/issues).**
-
-</details>
-
-<details><summary>Bugs</summary>
-
-* Include version (More → About → Version)
- * If not latest, try updating, it may have already been solved
- * Preview version is equal to the number of commits as seen on the main page
-* Include steps to reproduce (if not obvious from description)
-* Include screenshot (if needed)
-* If it could be device-dependent, try reproducing on another device (if possible)
-* Don't group unrelated requests into one issue
-
-Use the [issue forms](https://github.com/obitoabyss-forks/Inkumi/issues/new/choose) to submit a bug.
+1. Check existing [releases](https://github.com/ObitoAbyss/Inkumi/releases) and [issues](https://github.com/ObitoAbyss/Inkumi/issues) before opening a new one.
+2. Include your app version (`More → About → Version`), steps to reproduce, and screenshots or crash logs if applicable.
+3. Submit via [issue forms](https://github.com/ObitoAbyss/Inkumi/issues/new/choose).
 
 </details>
 
-<details><summary>Feature Requests</summary>
+<details><summary>Contributing & Code of Conduct</summary>
 
-* Write a detailed issue, explaining what it should do or how.
-* Include screenshot (if needed).
-</details>
+- See [CONTRIBUTING.md](./CONTRIBUTING.md)
+- See [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md)
 
-<details><summary>Contributing</summary>
-
-See [CONTRIBUTING.md](./CONTRIBUTING.md).
-</details>
-
-<details><summary>Code of Conduct</summary>
-
-See [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md).
 </details>
 
 <div align="center">
 
 ### Credits
 
-Thank you to all the people who have contributed!
+Thank you to all the people who have contributed to Inkumi and its upstream projects!
 
-<a href="https://github.com/obitoabyss-forks/Inkumi/graphs/contributors">
-    <img src="https://contrib.rocks/image?repo=obitoabyss-forks/Inkumi" alt="Inkumi contributors" title="Inkumi contributors" width="800"/>
+<a href="https://github.com/ObitoAbyss/Inkumi/graphs/contributors">
+    <img src="https://contrib.rocks/image?repo=ObitoAbyss/Inkumi" alt="Inkumi contributors" title="Inkumi contributors" width="800"/>
 </a>
 
 ### Disclaimer
 
-The developer(s) of this application does not have any affiliation with the content providers available, and this application hosts zero content.
+The developer(s) of this application have no affiliation with any content providers, and this application hosts zero content.
 
-<div align="left">
+</div>
 
 ## License
 

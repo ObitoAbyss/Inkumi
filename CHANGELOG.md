@@ -37,6 +37,86 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - Fix app not reading `tachiyomix.extensionLib` extension metadata ([@AntsyLich](https://github.com/AntsyLich)) ([#3545](https://github.com/mihonapp/mihon/pull/3545), [#3559](https://github.com/mihonapp/mihon/pull/3559))
 - Fix reader navigator slider steps not updating after changing chapter ([@AntsyLich](https://github.com/AntsyLich)) ([#3549](https://github.com/mihonapp/mihon/pull/3549))
 
+## [v2.0.8] - 2026-12-14
+### New
+- Four new page entry animations for continuous reading: **Tiles**, **Jigsaw**, **Assembler** and **Masonry**. Pick one in Reader settings → General → Page entry animation.
+- Page entry animation duration is now adjustable in Reader settings → General: a slider scales every style's timing from 25% to 400% (100% is the default).
+- Downloaded chapters can be upscaled automatically once they finish downloading, so they read smoothly offline. It is on by default under Settings → Upscaler → **Upscale downloads** (it uses more storage), and the chapter list shows an upward arrow with a progress ring while it runs.
+### Improve
+- Continuous book reading does less repeated work: probes no longer pile up behind a slow layout read while scrolling, and a publisher stylesheet repeated by every section is applied once per window instead of on each appended one.
+- Page entry animations are cheaper while scrolling: at most two run at once, a page's pieces are laid out once instead of on every frame and only the on-screen ones are drawn, and a queued page that scrolls out stops waiting instead of spending its animation off screen.
+- The entry queue now animates the page you are reading first, then the most visible ones, and a live duration change no longer rewinds an animation that is already running.
+- Continuous page entry animations now run as an overlapping wave: pages that stream in together queue up and start half an entry apart instead of all animating at once and instead of filling the screen one page per full duration.
+- Page entry animations now mirror their vertical motion when you scroll back up: a page entering from above slides down (and its pieces animate bottom to top) instead of replaying the downward gesture. Horizontal motion keeps its direction.
+- Continuous loading is lighter: settled pages return to the normal whole-page renderer after chunked entry animations, and download progress updates are coalesced instead of forcing a recomposition for every source tick.
+- Continuous reading no longer re-uploads the loading placeholder into the page texture on every frame while it scrolls: the fallback snapshot now refreshes at a bounded rate, and off-screen pages skip their warmup and capture work entirely.
+### Fix
+- Book headings keep their own hierarchy again: H1–H6 were all forced to the body text size, so every heading rendered at the same size and a book's structure disappeared.
+- Illustrations listed in `srcset`/`<source>` or named by a `url()` inside a book's inline style now render: they are resolved like ordinary images instead of silently pointing at the wrong file.
+- Continuous book reading no longer leaves the text shifted sideways after a horizontal drag, which clipped the left edge of every line.
+- The **Tiles**, **Jigsaw**, **Assembler** and **Masonry** page entry animations now render. Their pieces were placed thousands of pixels away from the page, so nothing was drawn and the page simply appeared instead of animating in.
+- Continuous page entry animations now actually play: a page's animation starts when it scrolls into view, not a tile early while it is still off screen, so pages slide and fade in instead of snapping into place.
+- Page entry animations no longer flicker or end early: a page's replacement fade ran at the same time and overwrote the animation's alpha from its own 200 ms clock, so the page dimmed and re-faded underneath it. The entry animation now owns the appearance, and a page that finds no room in the queue settles in place instead of animating anyway.
+- Waifu2x and Real-CUGAN upscaling no longer turns skin blue. Their red and blue channels were being swapped on the way out, and pages cached in the wrong colours are discarded.
+- Long-strip manga now open in the continuous reader even when no tag mentions it. The reader used to decide between the paged and the continuous viewer from the entry's genres alone, so a series that was never tagged as a webtoon opened page by page, where a page four thousand pixels tall is an unreadable sliver. The page is now measured when it loads, and the reader switches to the strip view when the page turns out to be one.
+- Deleting a downloaded chapter stored as a CBZ now actually sticks: the download cache kept the bare chapter name while deletion only removed the `.cbz` spelling, so the chapter stayed marked as downloaded and the next delete silently found nothing to remove.
+- Covers in formats the system cannot decode (JXL, JP2, and AVIF/HEIF on older Android versions) now keep their shape and their colour: they are measured with the same image decoder that draws them, instead of being left at the default cover shape with no cover-based theme colour.
+- Translations no longer fail silently, and they no longer crash on Android 10 and older. The translated page is encoded in a way that works on every supported Android version, and when a page really cannot be translated the reader now shows the reason next to the failure chip instead of leaving the page waiting forever.
+- Continuous novel reading no longer repeats a section before moving to the next one when rapid scrolling queues another load before the previous section has appeared.
+
+
+## [v2.0.7] - 2026-12-12
+### Fix
+- Upscaled pages keep their true colors: Real-ESRGAN's NCNN path now uses RGB output as the model expects, and older cache entries with swapped red/blue channels are no longer reused.
+- Scrolling while pages load or upscale is smoother: native inference leaves render/input headroom, and page entry animations no longer draw every animated page twice.
+- Fixed occasional black seam flicker between continuous pages during entry animations.
+- Paged WebGPU reading now retries a decode if the GPU is replaced during upload instead of leaving a mostly black, abandoned page behind.
+
+
+## [v2.0.6] - 2026-12-12
+### New
+- Continuous WebGPU reading now has a page entry animation setting: connected tile (default - pages quickly slide up and lock against the previous one), fade in, grow in, slide from side, or none.
+- The series page overflow menu now has an Incognito mode toggle, so private reading can be started without going back to the More tab.
+- Bookmarking a page now also bookmarks its chapter, so the chapter appears bookmarked in the chapter list and under the Bookmarked filter. Removing the page bookmark leaves the chapter bookmark alone.
+### Fix
+- Upscaled pages keep their true colors: a model's NCNN and ONNX backends no longer borrow each other's channel order, which turned characters blue on devices where NCNN runs.
+- Upscale achievements no longer count cached or prefetched pages, so re-reading one page cannot unlock them.
+- The reader no longer rebuilds a page that is still inside a native upscale or decode, which discarded the running inference on slow devices and made scrolling stutter.
+
+
+## [v2.0.5] - 2026-12-11
+### Improve
+- WebGPU resumes streaming image decode whenever upscaling is inactive for the current manga, reducing loading time for online chapters with many pages and avoiding unnecessary per-page work when the feature is off.
+- Upscaled PNG pages now survive cache readback instead of being deleted and recomputed on every page load.
+### Fix
+- Native AI upscaling now runs on ARM64: pin the NCNN JNI process and cleanup symbols, and upgrade ONNX Runtime so its JNI wrapper also loads on 16 KB page-size devices.
+- Per-manga upscale opt-outs now override the new-entry default, and unavailable NCNN/ONNX runtimes are skipped during planning instead of being retried and reported on every page.
+- Opted-out manga no longer build a background upscale queue, and reader display plus prefetch now share the same in-flight page computation instead of repeating expensive inference.
+- WebGPU page-turn animations no longer visibly snap by a few pixels as they settle.
+- The page loading indicator no longer disappears while a page is still being measured: its frame falls back to the viewport instead of collapsing to zero height.
+- EPUB pages now wrap long unbroken and preformatted text inside column margins instead of clipping it or spilling into the next column.
+
+
+## [v2.0.4] - 2026-12-10
+### Improve
+- Completed the **Hyoukan** rebrand across the app, APK downloads, GitHub releases, Discord announcements, and repository links, and slightly reduced the Frozen Book artwork inside Android icons for better visual balance. Existing installs and beta updates retain their compatibility identifiers
+### Fix
+- Fixed EPUB pages becoming unresponsive after the paged layout measured too early or returned no answer: recovery listeners now attach before measurement, failed layouts retry instead of swallowing later taps and swipes, and section-edge turns still work
+- Fixed the EPUB **Page count** status-line field not appearing when enabled after layout: the reader now re-publishes the current section's count when the setting is turned on, and keeps it updated after layout, fonts, images, and resizing
+- Fixed WebGPU continuous loading staying black when the live loading view misses its first draw; the animation, status, and percentage now keep a rendered fallback until that draw succeeds
+- Fixed WebGPU tile resources accumulating when dual-page spreads changed or were invalidated; old spreads now release their renderer state safely, including during page transitions
+- Fixed a native crash while recovering a lost WebGPU device by abandoning the lost surface instead of calling Dawn's unsafe close operation
+- Fixed large custom-cover backups failing from heap exhaustion: entry writing and post-backup validation now process one entry at a time instead of materializing the whole library, and incomplete output is removed after an out-of-memory failure
+- Fixed native upscaling returning no image for Real-CUGAN and Waifu2x models: tile padding now covers the models' border crops, border tiles use the same geometry, and failures identify the rejected tile
+- Crash reports now include device, Android/build, memory, storage, ABI, and native-crash context to make native failures diagnosable
+- Fixed global search occasionally loading forever when one source stopped answering; each source now has a 30-second deadline and reports an error while other results remain usable
+- Fixed incognito reading sessions changing where WebGPU and EPUB readers resume later: their independent fine-grained reading-position stores now keep the pre-incognito position too
+- Fixed rotating achievements appearing static in Settings; the current daily and weekly draw is shown first and updates at each rotation
+- Improved opening the achievements settings screen by composing cards only as their rows become visible instead of laying out and animating the entire catalogue at once
+- Fixed database corruption recovery silently discarding the current session: restoration now requires confirmation and happens before the next process opens the database, instead of replacing live files and deleting the active WAL
+- Fixed rolling database backups and exports risking stale or half-written copies; SQLite now creates consistent snapshots with `VACUUM INTO` while the app continues running
+
+
 ## [v2.0.3] - 2026-12-08
 ### New
 - Added **Cloudflare solve popups** in Advanced → Network, on by default; turning it off uses automatic solving only
@@ -87,8 +167,8 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 ### New
 - **The EPUB reader can show whole-book progress at the top of the screen.** The read-only bar includes a percentage and stays visible while reading or using the reader controls. Turn it on or off with **Show whole-book progress** in the book-reading settings; it is on by default.
 - **The book reader's status line can show the current chapter's page count.** Enable **Chapter** and **Page count** in the reading-appearance settings to see progress such as `Chapter 43 (1/11)`. Continuous, paged, and double-page layouts are supported, and the count follows font changes, image loading, and rotation.
-- **Hyoukan has a new Frozen Book icon throughout the app.** The launcher variants, splash screen, notifications, repository artwork, and Discord presence use the new design, with the complete book-and-crystal mark optically centered for better visual balance. The original pineapple remains available as **Houri (legacy)** in the built-in launcher icon choices.
-- **Every built-in app icon can now be used for a custom home-screen shortcut.** Choose Glacier, Midnight, Sakura, Ocean, Ember, Paper, or Houri (legacy) as a preset alongside your uploaded images, optionally add a custom name, and pin the result without changing the installed app’s selected launcher icon.
+- **Hyoukan has a new Frozen Book icon throughout the app.** The launcher variants, splash screen, notifications, repository artwork, and Discord presence use the new design, with the complete book-and-crystal mark optically centered for better visual balance. The original pineapple remains available as **Hyoukan (legacy)** in the built-in launcher icon choices.
+- **Every built-in app icon can now be used for a custom home-screen shortcut.** Choose Glacier, Midnight, Sakura, Ocean, Ember, Paper, or Hyoukan (legacy) as a preset alongside your uploaded images, optionally add a custom name, and pin the result without changing the installed app’s selected launcher icon.
 ### Improve
 - **Translation contributions now go to Hyoukan's own Weblate project.** The in-app **Translate** link and contribution docs point to https://hosted.weblate.org/projects/hyoukan/ instead of upstream Komikku.
 - **The WebGPU reader now builds on Mihon's v60 reader and renderer while retaining Hyoukan's reading features.** Upstream decode-while-downloading, animated pages, HDR/gain-map input, Compose chapter pages, and configurable WGSL filters/samplers work alongside the existing upscaling, translation, spreads, position restore, memory budgeting, and diagnostics. Keeping those extensions in a separate compatibility layer also makes future upstream reader updates easier to carry forward.
@@ -481,7 +561,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
   The splash now clears as soon as the start screen is ready, so a cold start takes about as
   long as the app genuinely needs — several seconds faster on most devices.
 - **Faster backup restore for Mihon and older backups**: restoring a backup that carries no
-  update schedule — every backup written by Mihon itself, and Houri backups from before the
+  update schedule — every backup written by Mihon itself, and Hyoukan backups from before the
   schedule existed — made the restore re-read every chapter row it had just written, once per
   library entry, to work out each title's refresh interval. It now computes the interval from
   the chapter list the backup already carries, cutting one full chapter-table read per entry
@@ -1177,7 +1257,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 ## [v1.23.18] - 2026-10-13
 ### New
 - **Find duplicates:** the library overflow menu now has a **Find duplicates** screen listing every entry that has more than one copy, with how many each one has. Tap one to open the existing duplicate review, where you can open either side or jump straight to migration. Matches on shared titles and on the same entry being tracked on the same tracker
-- **FlareSolverr support:** if a site's Cloudflare check defeats the built-in solver, point Houri at your own FlareSolverr instance (Advanced -> Network), turn it on, and it will use that first - retrying with the user agent the challenge was solved under. There is a **Test FlareSolverr and update user agent** action that solves a probe page so you can confirm the setup works, and a banner naming the host and method while a challenge is being worked around. Falls back to the built-in solver whenever the instance is unreachable, and resets the user agent if it stops answering
+- **FlareSolverr support:** if a site's Cloudflare check defeats the built-in solver, point Hyoukan at your own FlareSolverr instance (Advanced -> Network), turn it on, and it will use that first - retrying with the user agent the challenge was solved under. There is a **Test FlareSolverr and update user agent** action that solves a probe page so you can confirm the setup works, and a banner naming the host and method while a challenge is being worked around. Falls back to the built-in solver whenever the instance is unreachable, and resets the user agent if it stops answering
 - **Per-category update schedules:** a category can be given its own update interval — daily, every few days, weekly, fortnightly, or monthly — from the category manager, alongside the status binding above. Entries in that category stop being checked on every global run until their interval has elapsed, and where an entry sits in several categories the shortest interval wins so a daily request is never overridden by a monthly one. Categories left on the default keep following your global library update setting exactly as before
 - **Smart categories:** a category can now be bound to a tracker status from the category manager, and entries move between those categories on their own — finish chapter 1 on a remote tracker and the entry leaves *Wish to read* and lands in *Reading* on its own, and finishing the last chapter moves it to *Completed*. Categories you have not bound are never touched, so a folder you happen to have named *Reading* is left alone. This follows a status change however it happens: while you read, when you change the status yourself, or when a tracker refresh picks up a change you made elsewhere
 ### Fix
@@ -1208,7 +1288,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 - **WebGPU reader:** more stable on device loss and surface resize — a lost GPU device is recovered without crashing, and rotating or resizing rebuilds the surface instead of showing a stale frame
 ### Fix
 - **Library folders:** folder tiles now render as compact rows in list display mode instead of a single oversized card that swallowed most of the screen — the grid layout is unchanged
-- **Discord rich presence:** the presence art and download button are Houri's own — it was still showing Komikku's emoji, and its download button sent you to Komikku's page instead of ours. Every screen shares the app icon for now; distinct per-screen art comes back once Houri has its own assets in the Discord developer portal
+- **Discord rich presence:** the presence art and download button are Hyoukan's own — it was still showing Komikku's emoji, and its download button sent you to Komikku's page instead of ours. Every screen shares the app icon for now; distinct per-screen art comes back once Hyoukan has its own assets in the Discord developer portal
 - **WebGPU page transitions:** turning a page no longer crashes when the GPU refuses to create a texture view — the transition cache falls back to drawing without cached art instead of failing the whole turn
 - **ComicK tracker:** rebuilt on Comick's official API — logging in opens your browser (grant "keep me signed in" and library write access), and your reading status, progress, and ratings sync properly again. Existing ComicK links need a one-time re-login and re-link to your Comick account
 - **Google Drive sync:** signing in no longer crashes or gets stuck when Google rejects the authorization code — failures now show a clear message in the app, and re-linking keeps your existing refresh token instead of silently breaking sync
@@ -1225,7 +1305,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 ### New
 - **Opening a category now lands on its first subcategory when the "All" subcategory is turned off.** Previously it still showed every title from every subcategory combined, with no "All" chip left to narrow it back down.
 ### Fix
-- **Fixed global search hanging the app with covers that never load.** Using global search left every result spinning and the app unusable until it was force-closed; searching a single source was unaffected. Only on Houri and Komikku previews — Mihon and Chimahon were never affected.
+- **Fixed global search hanging the app with covers that never load.** Using global search left every result spinning and the app unusable until it was force-closed; searching a single source was unaffected. Only on Hyoukan and Komikku previews — Mihon and Chimahon were never affected.
 - **A single broken page no longer stops every other page from loading.** The WebGPU reader decoded everything on one thread, with no timeout at all in the path, so a page that never finished decoding left the rest of the chapter queued behind it indefinitely.
 - Pages that arrive as something other than an image — an error or captcha page served in place of a real page — are now spotted before they reach the image decoder, and your source is asked for that page again instead of the reader giving up on it.
 
@@ -1243,7 +1323,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [v1.23.13] - 2026-10-09
 ### New
-- **I'm in the thick of it and everybody knows.** Hey guys, Houri dev here. I'm in the thick of it
+- **I'm in the thick of it and everybody knows.** Hey guys, Hyoukan dev here. I'm in the thick of it
   and everybody knows. Or do they? This release answers the age-old question of "even though we can,
   should we?". Spoiler alert: the answer is **yes**.
 ### Improve
@@ -1308,7 +1388,7 @@ The format is a modified version of [Keep a Changelog](https://keepachangelog.co
 
 ## [v1.23.12] - 2026-10-08
 ### New
-- **I'm in the thick of it and everybody knows.** Hey guys, Houri dev here. I'm in the thick of it and everybody knows. Or do they? This release answers the age-old question of "even though we can, should we?". Spoiler alert: the answer is **yes**.
+- **I'm in the thick of it and everybody knows.** Hey guys, Hyoukan dev here. I'm in the thick of it and everybody knows. Or do they? This release answers the age-old question of "even though we can, should we?". Spoiler alert: the answer is **yes**.
 ### Improve
 - **A new manga cover now shows up straight away** instead of the old one sticking around until the
   app is restarted. The details screen was holding its own copy of the series, so the change was

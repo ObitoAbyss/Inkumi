@@ -560,6 +560,10 @@
   <string name="database_export_success">Database exported</string>
   <string name="database_export_checkpoint_failed">Export failed: the database could not be snapshotted. Try again with the app idle.</string>
   <string name="database_export_failed">Database export failed</string>
+  <string name="database_recovery_title">Database recovery needed</string>
+  <string name="database_recovery_message">The library database failed its integrity check. Restore %1$s and quit Hyoukan? Reopen it to finish recovery. The current database will be kept as a quarantined copy.</string>
+  <string name="database_recovery_no_backup">The library database failed its integrity check, but no database backup is available. Nothing has been changed.</string>
+  <string name="database_recovery_restore_quit">Restore and quit</string>
   <string name="library_interop">Library interoperability</string>
   <string name="library_interop_summary">Import from and export to Kototoro, Usagi and Aniyomi. Off by default; turning it on adds those formats to library import and shows the two export actions.</string>
   <string name="library_interop_export_kototoro">Export to Kototoro</string>
@@ -878,6 +882,8 @@
   <string name="pref_novel_status_show_when_hidden">Show while menus are hidden</string>
   <!-- KMK: Moon+ Reader port — drop the publisher\'s own stylesheets. -->
     <string name="pref_novel_ignore_publisher_css">Ignore publisher styles</string>
+  <!-- KMK: issue #176 — let the book style its own flow. -->
+    <string name="pref_novel_follow_publisher_css">Use the book\'s own styles</string>
   <!-- KMK: Discord manual token login -->
     <string name="pref_discord_token_login">Log in with token</string>
   <string name="pref_discord_token_login_description">Paste your Discord account token — it is validated against Discord and stored locally on this device. Skipping the WebView login avoids Discord flagging embedded-browser sessions.</string>
@@ -897,7 +903,7 @@
   <string name="pref_app_icon_ocean">Ocean</string>
   <string name="pref_app_icon_ember">Ember</string>
   <string name="pref_app_icon_paper">Paper</string>
-  <string name="pref_app_icon_legacy">Houri (legacy)</string>
+  <string name="pref_app_icon_legacy">Hyoukan (legacy)</string>
   <string name="pref_app_icon_applied">Launcher icon updated</string>
   <string name="pref_app_icon_failed">Could not change the launcher icon</string>
   <string name="pref_app_icon_preview">Icon preview</string>
@@ -1044,4 +1050,17 @@
   <string name="updating_series">Updating series…</string>
   <string name="notification_updating_series_progress">Updating series… (%s)</string>
   <string name="notification_updating_category_progress">Updating category… (%s)</string>
+  <string name="pref_page_entry_animation">Page entry animation: %1$s</string>
+  <string name="pref_page_entry_animation_title">Page entry animation</string>
+  <string name="pref_page_entry_animation_connected_tile">Connected tile</string>
+  <string name="pref_page_entry_animation_fade_in">Fade in</string>
+  <string name="pref_page_entry_animation_grow_in">Grow in</string>
+  <string name="pref_page_entry_animation_slide_side">Slide from side</string>
+  <string name="pref_page_entry_animation_tiles">Tiles</string>
+  <string name="pref_page_entry_animation_jigsaw">Jigsaw</string>
+  <string name="pref_page_entry_animation_assembler">Assembler</string>
+  <string name="pref_page_entry_animation_masonry">Masonry</string>
+  <string name="pref_page_entry_animation_none">None</string>
+  <string name="pref_page_entry_duration">Page entry animation duration</string>
+  <string name="pref_page_entry_duration_value">%1$d%%</string>
 </resources>

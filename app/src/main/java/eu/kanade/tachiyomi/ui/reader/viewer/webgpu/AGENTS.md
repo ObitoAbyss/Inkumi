@@ -63,6 +63,12 @@ closing a reader drops that buffer, not the HTTP download.
    input. Both whole-file and streaming header validation reserve the decoded aspect immediately.
    Partial previews and whole-file fallback remain upstream behavior. The loader never cuts a tall
    source image into reader pages; `Mipmap` owns GPU texture tiling.
+   Whole-file eligibility is per page, not a static property of extension registration:
+   `WebGpuExtension.requiresWholeFile(context)` defaults to `transformsBytes`, while the upscaler
+   asks `isUpscaleActive` for the current manga. `startStreamDecode` is suspend and evaluates the
+   active extensions in order, short-circuiting on the first whole-file requirement. Inactive
+   upscaling therefore retains streaming; active upscaling uses complete source bytes.
+   `WebGpuExtensionsTest` pins the default, context, ordering, short-circuit, and switched-off cases.
 5. Still images arrive with EXIF already applied by decoder v18. Dual-page rotate-to-fit uses
    `ImageUtil.rotateQuarter`; `downsampleTargetForDisplay` uses `WebGpuMemoryBudget.maxDecodedPixels`.
    `ImageUtil.resize`/`resizeF16` is the only resize path.
@@ -86,11 +92,19 @@ The width is the resolved content column, not always the full surface; live Comp
 GPU capture both use `continuousPageScaleAtZoom1(contentWidth, page.width)` and derive their left
 edge from that same content width, so side-padded columns stay centered instead of snapping left.
 Continuous `ProgressPage` sets `ImagePage.Compose.usesLiveWindow`: `ComposePageHost` places it directly
-on every moving frame and skips bitmap capture/texture upload entirely. Ordinary Compose pages retain
-stillness handover and snapshots. `docTopOf` walks backward as well as forward so live loaders above
+on every moving frame. It captures a snapshot fallback through warmup and until the first post-warmup
+`dispatchDraw` really draws the child; only then does it drop scratch and skip further capture/upload.
+A missed window pass therefore cannot leave the surface with no loading pixels. Ordinary Compose pages
+retain stillness handover and snapshots. `docTopOf` walks backward as well as forward so live loaders above
 the anchor keep their placement. `ComposeLiveContentHarness` and renderer `ComposeLiveContentTest`
 pin the live/captured split; `LoadingPolicyHarness` and `ContinuousScaleHarness` cover geometry and
-icon/easing/progress policy. An Auto continuous placeholder starts at 0x0 and is excluded from the
+icon/easing/progress policy. Captures are paced after the first snapshot (`composeCaptureDue`, one
+upload per 50 ms): a moving page is redrawn from the same snapshot at every position, so a faster rate
+only refreshes the animated spinner inside it, and each extra upload is a full-viewport
+`writeTexture` (measured dominating `WebGPU-Render-T` during loading on the emulator). Off-screen
+pages capture nothing and keep their warmup for when they appear; on the emulator that alone cut
+captures from 22 to 5 for the same seekbar-gesture sequence. An Auto continuous placeholder
+starts at 0x0 and is excluded from the
 first render walk: `ImagePage.Compose.resize` must invalidate when that first measurement arrives,
 or live-window chrome has neither a snapshot nor a later frame that can discover it. Repeating an
 unchanged measurement deliberately does not invalidate. `ComposeLiveContentHarness` executes this
@@ -140,6 +154,13 @@ dropped from 1,300 validations to 98, without weakening eviction recovery. `Cont
 and `RelativePageWalkTest` pin the counts, eviction recovery, large-jump retention and anchor
 invalidation.
 
+Derived spreads are non-owning views over the cached source pages; never clean their child images
+from `ImageSpread.cleanup`. When a spread is replaced, invalidated, or cleared, use
+`replaceSpreadPage`: it installs the new reference and sends the old spread through pin-safe cleanup,
+so `TileRenderer` drops its old `PageTiles` instead of retaining abandoned tile resources. The source
+pages still own and clean their images. `SpreadLifecycleHarness` and `WebGpuSpreadLifecycleTest` cover
+replacement ordering, identity no-ops, and clearing.
+
 Normal residency is Mihon's pinned-transition-aware cache. Other on-screen pages and LOADING/DECODING
 pages are protected alongside current/keep/pinned pages, including when a neighbour-walk gap forces the
 fallback victim. Memory eviction uses the same protected rules and an estimated RGBA+mip byte cost;
@@ -180,6 +201,9 @@ A device-loss callback or observed native loss marks the old device unavailable,
 `DeviceLossSignal` and notifies listeners. Adapter instances are never reused; recovery requests a
 new adapter/device and pumps process events before deferred teardown. `reinit` is the pre-viewer
 probe; the swapchain ladder is surface → device → fresh instance → park, with bounded backoff.
+A lost device's `GPUSurface` is abandoned without calling `close()`: native Dawn can crash inside
+that call after loss. `closeSurfaceForRecovery` retains the healthy close path and the lost-device
+gate; `SurfaceRecoveryHarness` and renderer `SurfaceRecoveryPolicyTest` cover both branches.
 
 Generation-aware pipelines need **no** `resetForDeviceRebuild` methods. The actual reset set is
 transition snapshot textures/deferred views and the font family cache; transition/text samplers use
@@ -191,6 +215,14 @@ actually measured. Prewarm is diagnostic only, not a substitute for invalidation
 `enabled = false` synchronously calls `invalidate()`, and doing that before those fields exist crashes
 cache-disabled/PowerVR viewer construction. `ImageViewerStateConstructionHarness` executes this real
 path with only platform/GPU boundaries replaced.
+
+Page-turn springs use `PageTurnMotion.OFFSET_VISIBILITY_THRESHOLD` (0.0001 viewport), not the 0.002
+used by pan/zoom motion. Offset is measured in whole viewports: the old threshold let the final frame
+sit several physical pixels from rest before the page-change snap, which presented as a directional
+jump in Basic, flip and cube transitions. Both gesture release and `animatePageTurn` use the constant;
+`PageTurnMotionTest` keeps the residual below half a pixel even at 4096 px. The renderer's mixed JUnit
+4/Jupiter suite runs as `:webgpuviewer:library:testDebugUnitTest` (63 tests), with default Android
+stub return values enabled because pure page-policy tests initialize `WebGpuRenderer` and `Log`.
 
 `ImageViewerState` registers rebuild/loss listeners. Its tile renderer is **abandoned**, not cleaned
 through dead handles: worker jobs are cancelled, references dropped, and a fresh `TileRenderer` gets
@@ -228,6 +260,75 @@ publishes immutable snapshots. `DeviceTier`/`MemoryPressure` are shared with `co
   full-resolution screentone aliasing. Upload pacing is a separate policy and applies only to PowerVR.
 - The continuous shared pass and its page/fade draws share `ContinuousPagePipeline`: tiles on means
   stencil attachment plus masked pipelines; tiles off means neither. Do not change only one side.
+- Chunked page entry (`TILES`/`JIGSAW`/`ASSEMBLER`/`MASONRY`) is one draw path. The renderer's
+  `PageEntryChunks.kt` owns the pure layout - pieces are disjoint rects that exactly tile the page
+  - and `drawChunkedEntry` draws each piece by its own source rect, so pieces never double-blend
+  and the pixel work stays near one page draw. The page-level `pageEntryFrame` stays identity for
+  these styles; their motion comes from `chunkEntryFrame`. When scrolling back up only the
+  vertical direction mirrors (`ImagePage.entryReversed`, fixed when the entry starts): rows
+  stagger bottom-to-top and bottom origins slide down, while horizontal origins keep their
+  direction. `PageEntryChunksHarness` and `PageEntryChunksTest` pin the tiling, determinism,
+  stagger, endpoints and the vertical-only mirror. Static tiles stay suppressed for every
+  entering style. `pageEntryDrawsChunks` must return false at progress 1: a settled page uses
+  the ordinary whole-page fast/tile path, not the per-piece path for the rest of its life.
+  Loading percentage updates use `forLoadingProgress` (10 Hz with the final value retained), so
+  source progress cannot drive one recomposition per tick.
+- **A chunk's source rect is in page pixels, not page fractions.** `PageEntryChunks.kt` cuts the
+  page in fractions, but `drawChunkedEntry` multiplies them by the page's pixel size to get the
+  source rect, so the rect that reaches the renderer is in page pixels. The page's pixels map
+  across the settled screen rect through `PageEntryPlacement` and `pageEntryPieceX`/`pageEntryPieceY`
+  (pure, same file): the visible part of the page (the crop, or the whole page) fills the settled
+  rect, and a piece scales around its own centre and slides by a fraction of the placement's
+  `offsetHeight` - the page by default, the viewport from the continuous state, so a long page
+  does not move proportionally farther (and read as faster) in the same duration. Mapping
+  page pixels as if they were fractions puts every piece thousands of pixels off its slot, so
+  the chunked styles draw nothing and the page just appears - reported as "tile-based animations
+  do not render". `PageEntryChunksHarness` and renderer `PageEntryChunksTest` pin the mapping:
+  every piece lands inside the settled rect, the crop fills it, and the centre does not move
+  while a piece scales. The layout is cut once per page and cached (`entryChunksFor`, a bounded
+  LRU keyed by style, direction and page size) instead of being re-derived with its PRNG on
+  every frame of the entry, and a piece whose transformed bounds miss the target is skipped
+  before its draw, so a page much taller than the viewport does not pay for the pieces no one
+  can see.
+- **An entry animation's clock starts when the page is in the viewport, not when it enters the
+  render snapshot.** The continuous walk includes decoded pages up to a tile beyond either
+  viewport edge so their tiles can be prepared; starting the 180 ms clock there spends the whole
+  motion off screen and the page is already settled when it scrolls in - reported as "the
+  animations don't work, pages zap in". `pageEntryInViewport` (pure, in `PageEntryMotion.kt`) is
+  the gate; a started clock still runs to completion so leaving early cannot freeze a page
+  mid-entry. `PageEntryChunksHarness` and `PageEntryMotionTest` pin the geometry.
+- **Entries are queued and staggered, and their length is a setting.** Pages that scroll in
+  together wait in `PageEntryQueue` (`PageEntryMotion.kt`, bounded at four), ranked by
+  `rankEntryCandidates`: the read-through page first, then the most visible
+  (`pageVisibleFraction`), then reading order of travel. Ranking by visibility is what keeps a
+  bounded queue animating the page the reader is looking at instead of whichever page the walk
+  reached first. A waiting page stays hidden until its turn, and a page that leaves the walk or
+  finds no room settles instead of waiting forever. Only a page still in the viewport may wait:
+  a queued page that scrolls out is dropped - nothing was drawn, so it can animate when it
+  returns - instead of spending its animation on preload and delaying the visible pages. The
+  next queued page starts `pageEntryStaggerNanos` (half the entry duration) into the previous
+  one, not after it finishes: by then the previous page has spent ~87% of its motion, so the
+  seam stays readable while a burst of pages runs as an overlapping wave instead of filling the
+  screen one page per full duration. `pageEntryMayStart` also caps concurrent entries at
+  `PAGE_ENTRY_MAX_CONCURRENT` (two), which bounds the per-frame entry draw work however many
+  pages are in flight. The duration is pinned on the page at `beginEntry`, so changing the
+  setting live never rewinds a running entry (progress is elapsed over duration). A page that
+  finds no room is marked `entrySettled` and drawn in place - it must never start its clock
+  later and jump back to invisible. A queued page is not drawn at all - a full-page draw at
+  alpha 0, or every chunk of a chunked style, is pure GPU waste. `pref_page_entry_duration`
+  (percent, default 100, clamped 25-400) scales every style's own duration through
+  `pageEntryDurationMs(animation, scale)`; 100% is exactly the old timing.
+  `PageEntryQueueHarness`, `PageEntryQueueTest`,
+  `PageEntryChunksTest.durationScalesWithTheSetting`,
+  `PageEntryMotionTest.theNextEntryStartsStaggeredIntoThePreviousOne`,
+  `PageEntryMotionTest.startsAreCappedAndSpaced`,
+  `PageEntryMotionTest.admissionRanksReadThroughThenVisibilityThenOrder` and
+  `PageEntryMotionTest.visibleFractionMeasuresTheOverlap` pin it.
+- **An entry animation owns its page's appearance.** `ImagePage.beginEntry` cancels a running
+  replacement fade, and `fadeIn` refuses to start while an entry is active: both write the same
+  alpha veil from different clocks, so together they flickered the page and the 200 ms fade
+  overrode the entry's alpha whatever its duration. `isSettled` also requires the entry to be
+  over, so `holdUntilFinal` cannot hold a chunked entry's frames after its first one.
 - Continuous fast and tile-cached pages share `ContinuousPageGeometry` for their vertical bands. Both
   snap the same camera anchor and consume the original `docTop`/`contentHeight`: the old raw-camera
   fast draw disagreed with the snapped tile clip by up to half a pixel on mixed-coverage frames, and
@@ -249,9 +350,15 @@ stored fine-grained page index selects the shell as well as its scroll offset, w
 the fallback for missing/stale anchors. A user scroll, chapter change, explicit seek or teardown wins.
 Continuous restore uses v60's `ContinuousPosition`; paged restore clamps zoom and horizontal pan to the
 live page. Saves resolve the actual read-through page (including chapter edges), are coalesced by
-`ReadingPositionSaveGate`, and are skipped while a restore is pending. Explicit jumps, Activity stop
-and destroy force the final write through the throttle. `WebGpuRestoreHarness`,
-`WebGpuRestorePolicyTest` and `ReadingPositionSaveGateTest` cover these rules.
+`ReadingPositionSaveGate`, and are skipped while a restore is pending **or incognito is active**. The
+incognito guard lives in `saveFeaturePosition`, because this separate SharedPreferences store would
+otherwise bypass `ReaderViewModel`'s database guard and resume a later ordinary session at the
+private session's position. Leaving the old record untouched deliberately restores the pre-incognito
+anchor. Explicit jumps, Activity stop and destroy force the final write through the throttle.
+`WebGpuRestoreHarness`, `WebGpuRestorePolicyTest`, `WebGpuIncognitoPolicyTest` and
+`ReadingPositionSaveGateTest` cover these rules. A chapter already marked read never restores its
+fine-grained anchor - it restarts at its first page, and the stored entry is cleared
+(`shouldRestoreFeaturePosition`).
 
 Continuous progress has two clocks: the current anchor owns chapter transitions, while read-through
 owns ordinary intra-chapter progress. `WebGpuContinuousProgress` reports the anchor immediately when
@@ -358,8 +465,11 @@ transitive source closure from the whole WebGPU package and its reader/loader/se
 seeds. Its self-test rejects the audited `ReaderError`, `launchOrToast`, `mihon.icons.*` and stale
 member-import failure classes. It does not type-check Android/Compose, external artifacts or member
 signatures, and narrowly allowlists generated resources/SQLDelight/Metro names; it is not a Gradle
-substitute. A timed-out harness command is not a failed assertion: rerun it with a larger timeout
-and report the actual result separately.
+substitute. Its `code_only` lexer cannot follow nested quoted strings inside a Kotlin string
+template: hoist substitutions such as `path.replace("'", "''")` into a local `val`, or declarations
+after that point disappear from the index and produce a false unresolved-import report. A timed-out
+harness command is not a failed assertion: rerun it with a larger timeout and report the actual
+result separately.
 
 ## App unit tests
 
@@ -379,7 +489,7 @@ nested class through a type alias - so `PageKey.Reader` does not compile.
 | HTML/empty page error | `PageBytesValidator` verdict and the page's source response; do not debug native decoder first |
 | Same corrupt page returns after retry | `requerySuspectPage` budget and segment+parent eviction; `retryPage` alone can reuse bad cache bytes |
 | Loading page/icon regression | `LoadingPolicyHarness`, `ComposeLiveContentHarness`: continuous loaders use the live window, never bitmap capture |
-| Black loading screen until the decoded page pops in | `ComposeLiveContentHarness`: an Auto 0x0 loader must invalidate on its first measurement or the live window is never discovered |
+| Black loading screen until the decoded page pops in | `ComposeLiveContentHarness`: an Auto 0x0 loader must invalidate on its first measurement, and live chrome must retain a snapshot fallback until a post-warmup window draw proves presentation |
 | Loading UI frozen on its first frame with Hold until final | `HoldUntilFinalHarness`: Loading is live; only repeated Fast content may be held |
 | Cache-disabled/PowerVR viewer construction crash | `ImageViewerStateConstructionHarness`; `dirty`/`renderWake` must precede the tile renderer's synchronous invalidation |
 | A fling jumps pages/chapters while placeholders load | `ContinuousPageWalkHarness`; zero/invalid content height must stop the forward walk at that page's top with no carried delta |
@@ -389,11 +499,13 @@ nested class through a type alias - so `PageKey.Reader` does not compile.
 | Tiles blur/reload every polling interval | `MemoryBudgetHarness`: steady pressure must not repeat `onLowMemory`; check `actedAtPressure` and recovery re-arming |
 | Continuous scrolling latency on every device | `ContinuousPageFetchHarness`: the two ordinary render walks cost 24 first-frame navigation steps, not 600, and zero additional steps when unchanged; cache validation must stay scoped (98, not 1,300, on that unchanged pair), and evicted shells must fail the identity check |
 | Continuous frames rejected for a Stencil8 attachment mismatch | `ContinuousRenderPassHarness`; cache-off passes and every page/fade pipeline must agree |
-| Thin flickering black line between continuous pages | `ContinuousPageSeamHarness`; fast and cached pages must share the snapped camera and original-input page band, including long-document offsets |
+| Thin flickering black line between continuous pages | `ContinuousPageSeamHarness`; fast and cached pages must share the snapped camera and original-input page band, including long-document offsets. During entry animation, `continuousPageDrawPlan` must suppress static tiles entirely and the fade veil must use the same transformed band; drawing both paths causes a stationary/animated double image and doubles GPU work |
+| Continuous entry animations do not play (pages snap in) | The entry clock must start only when `pageEntryInViewport` says the page is in the viewport - the render walk includes decoded pages a tile beyond either edge, so a clock started on the snapshot finishes off screen. Also check `entryAnimation` is not NONE and `Hdr.requestFrame` is armed |
+| Tile/jigsaw/assembler/masonry entry styles render nothing (the page just appears) | `PageEntryChunksHarness`: a chunk's source rect is in page pixels, so it must map through `PageEntryPlacement`/`pageEntryPieceX`/`pageEntryPieceY` into the settled rect. Mapping page pixels as fractions puts every piece thousands of pixels off its slot |
 | PowerVR screentone moiré | `ImageMipPolicyHarness` and the real `ImageMipSelectionHarness`; nearest mip selection and the tile-cache preference, not decoder downsampling |
 | Loader never reaches native decode | `PageLivenessHarness`; load/watch timestamps and the 30-second recovery deadline |
 | A decoded page flashes through a background frame | `PageSwapHarness`; Compose loader replacements must not start a background veil |
-| Decode stops after a rebuild | Upload generation triple and whether the old shell was retired; never reuse a retired adapter |
+| Decode stops after a rebuild | Upload generation triple and whether the old shell was retired; never reuse a retired adapter. Recheck the generation under the adoption lock too: acceptance before that lock still left a rebuild window that could strand a retired texture on the page |
 | Black screen with `frames=0` | Surface acquisition/detach, swapchain ladder, `GpuTrace`, not image quality settings |
 | Black screen with `frames>0` and `quads=0` | Page geometry, spread composition, tile coverage and `RenderProbe.lastPage/lastRect` |
 | Black screen with quads present | `RenderProbe.textureSample`, HDR format and compositor/filter chain |
@@ -402,8 +514,16 @@ nested class through a type alias - so `PageKey.Reader` does not compile.
 | Continuous progress stays on the old chapter or jumps back | `ContinuousChapterProgressHarness`: the anchor owns chapter changes; only same-chapter read-through owns ordinary progress |
 | Disable zoom out is ignored in continuous mode | `WebGpuRestoreHarness` zoom policy checks: enabling `webtoonDisableZoomOut` sets the fitted-width floor and pulls an already-zoomed-out strip home; disabling it allows the 0.1 floor |
 | WebGPU paged RTL taps or chapter edges move opposite the tapped side | `WebGpuTapNavigationHarness`; route zones through shared `actionOf` to `moveForward`/`moveBackward`, with no second raw-zone `isReversed` reversal in `onTap` |
+| Basic/flip/cube page turns jump a few pixels as they settle | `PageTurnMotionTest`; both page-turn springs must use the sub-pixel `PageTurnMotion` threshold, not the pan/zoom threshold |
 | Translation appears then disappears | Compare selection, translated-image ownership, spread invalidation and eviction cleanup |
 | ArtCNN does nothing | Whether tiles are enabled, whether the filter is in `imageFilters`, and its backoff/log line |
+| `nativeProcess$upscale` / `nativeDestroy$upscale` is missing on ARM | `upscale/AGENTS.md`: pin the internal JNI methods with `@JvmName`; a loaded library/session is not proof of inference |
+| Per-manga upscale opt-out is ignored with default-on | `UpscaleMangaStore.storedOverride` must distinguish unset from explicit false; global/per-manga/category/default order belongs to `UpscaleEnablement` |
+| Online pages never stream even with upscaling off | `requiresWholeFile` must be evaluated per page, not from static extension registration |
+| The same page pays native upscaling repeatedly | Inspect cache hits and `UpscalePageCache`: PNG output must pass cache-header validation instead of being deleted on every read |
+| A Vulkan screenshot is black even though decode succeeded | Not output evidence by itself. Inspect the cached image bytes and DecodeTrace/draw diagnostics; direct GPU presentation is not always captured |
+| `WebGPU error ... usage ... doesn't include TextureUsage::CopySrc` and a dropped frame | `Mipmap` tile textures must be created with `CopySrc`: the one-shot `RenderProbe` readback copies from them, and a missing usage bit invalidates the whole command buffer at submit |
+| Restored paged enhancement stays stuck while other pages fill the upscale cache | Check `executePrefetch` enablement and `processStep` single-flight. Opted-out prefetch used to build the backlog; display/prefetch used to repeat the same cache key. Do not change decode geometry for this |
 
 ## Update discipline
 

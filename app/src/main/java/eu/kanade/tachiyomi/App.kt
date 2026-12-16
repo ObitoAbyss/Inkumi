@@ -60,6 +60,7 @@ import eu.kanade.tachiyomi.data.coil.PagePreviewKeyer
 import eu.kanade.tachiyomi.data.coil.TachiyomiImageDecoder
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
 import eu.kanade.tachiyomi.data.database.DatabaseMaintenanceManager
+import eu.kanade.tachiyomi.data.database.restoreRequestedDatabase
 import eu.kanade.tachiyomi.data.event.AppEvent
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.data.sync.SyncDataJob
@@ -140,6 +141,10 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
     @SuppressLint("LaunchActivityFromNotification")
     override fun onCreate() {
         super<Application>.onCreate()
+        // KMK --> Apply user-approved corruption recovery before the graph can open SQLDelight.
+        runCatching { restoreRequestedDatabase(this, CbzCrypto.DATABASE_NAME) }
+        runCatching { restoreRequestedDatabase(this, "tachiyomi.db") }
+        // KMK <--
         patchInjekt()
         Injekt.addSingleton<Application>(this)
         Injekt.addSingleton<Context>(this)

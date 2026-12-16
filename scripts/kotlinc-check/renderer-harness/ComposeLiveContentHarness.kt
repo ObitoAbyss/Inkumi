@@ -9,6 +9,8 @@ import ca.mpreg.webgpuviewer.viewer.ImageViewerContinuousState
 import ca.mpreg.webgpuviewer.viewer.ImageViewerState
 import ca.mpreg.webgpuviewer.viewer.PagePlacement
 import ca.mpreg.webgpuviewer.viewer.composeWindowPlacement
+import ca.mpreg.webgpuviewer.viewer.composeCaptureDue
+import ca.mpreg.webgpuviewer.viewer.liveWindowPresentationReady
 import ca.mpreg.webgpuviewer.viewer.shouldCaptureComposePage
 import io.mockk.every
 import io.mockk.mockk
@@ -55,8 +57,25 @@ fun main() {
         println("ok: an off-screen live page has no window placement")
         check(shouldCaptureComposePage(captured))
         println("ok: ordinary Compose pages retain snapshot capture")
-        check(!shouldCaptureComposePage(live))
-        println("ok: live loading chrome never allocates or uploads a snapshot")
+        check(shouldCaptureComposePage(live)) {
+            "a live loader with no presented window frame has no snapshot fallback"
+        }
+        println("ok: live loading chrome captures a fallback before its first window frame")
+        check(!liveWindowPresentationReady(warmup = 1))
+        check(liveWindowPresentationReady(warmup = 0))
+        println("ok: warmup draws cannot discard the snapshot fallback")
+        check(!shouldCaptureComposePage(live, liveWindowPresented = true))
+        println("ok: a proven live window draw stops further snapshot capture")
+
+        val interval = 50_000_000L
+        check(composeCaptureDue(hasSnapshot = false, warmup = 0, sinceLastCaptureNanos = 0, intervalNanos = interval))
+        println("ok: the first snapshot always captures")
+        check(composeCaptureDue(hasSnapshot = true, warmup = 2, sinceLastCaptureNanos = 0, intervalNanos = interval))
+        println("ok: warmup captures are never paced")
+        check(!composeCaptureDue(hasSnapshot = true, warmup = 0, sinceLastCaptureNanos = 16_000_000, intervalNanos = interval))
+        println("ok: a moving page's animated chrome is not re-uploaded every frame")
+        check(composeCaptureDue(hasSnapshot = true, warmup = 0, sinceLastCaptureNanos = interval, intervalNanos = interval))
+        println("ok: a capture lands once the interval has elapsed")
 
         val above = ImagePage.Dummy(100, 200)
         val current = ImagePage.Dummy(100, 200)

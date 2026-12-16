@@ -591,7 +591,7 @@ open class WebGpuViewer(
         // KMK <--
         toRemove.state = PageState.IDLE
         // Through the pin: a decode that swapped this page's image leaves its spread unguarded.
-        (toRemove as? ViewerReaderPage)?.spreadPage?.let(::cleanupImage)
+        (toRemove as? ViewerReaderPage)?.let { replaceSpreadPage(it, null) }
         cleanupImage(toRemove.imagePage)
         return true
     }
@@ -600,7 +600,9 @@ open class WebGpuViewer(
     /** Re-pair existing decoded images after the transient spread-shift action; no re-decode. */
     internal fun refreshSpreadPairing() {
         synchronized(lock) {
-            pageCache.values.forEach { (it as? ViewerReaderPage)?.spreadPage = null }
+            pageCache.values.forEach {
+                (it as? ViewerReaderPage)?.let { page -> replaceSpreadPage(page, null) }
+            }
         }
         viewerState.invalidate()
     }
@@ -628,7 +630,7 @@ open class WebGpuViewer(
                 pageCache.remove(pageKey(page))
                 decodeQueue.remove(page)
                 page.state = PageState.IDLE
-                page.spreadPage?.let(::cleanupImage)
+                replaceSpreadPage(page, null)
                 cleanupImage(page.imagePage)
                 val action = recoveredPageAction(wasCurrent = currentPage === page, requeue = requeue)
                 if (action.installReplacement) {
@@ -958,7 +960,7 @@ open class WebGpuViewer(
         // KMK <--
 
         if (page.spreadPosition == SpreadPosition.SINGLE) {
-            page.spreadPage = null
+            replaceSpreadPage(page, null)
             return imagePage
         }
 
@@ -987,7 +989,7 @@ open class WebGpuViewer(
         // keeps animating independently via its own already-running frame loop - no copying of
         // animation state needed. The other slot is simply null when there's no partner (yet).
         val spread = ImagePage.ImageSpread(left, right)
-        page.spreadPage = spread
+        replaceSpreadPage(page, spread)
         // KMK --> Reviewed Hyoukan compatibility hook; see FEATURE_LEDGER.md.
         maybeScheduleSpreadHeightMatch(page, spread, spreadPartner(page))
         // KMK <--
@@ -1513,7 +1515,9 @@ open class WebGpuViewer(
         val watch = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 val downloadProgressJob = launch {
-                    page.page.progressFlow.collect { value ->
+                    // KMK --> Coalesce presentation-only progress instead of recomposing per tick.
+                    page.page.progressFlow.forLoadingProgress().collect { value ->
+                        // KMK <--
                         // Set under the lookup's lock, or an eviction's cleanup() lands between.
                         synchronized(lock) {
                             if (!pageInCache(page)) return@collect
@@ -1700,9 +1704,9 @@ open class WebGpuViewer(
     }
 
     /** Decodes [page] while it downloads; on failure the whole-file decode takes over. */
-    private fun startStreamDecode(page: ViewerReaderPage, live: DownloadStream) {
-        // KMK --> Byte transforms need a complete source; post-decode-only extensions keep streaming.
-        if (bypassStreamingForFeatures()) return
+    // KMK --> Page-specific byte transforms need a complete source; inactive ones keep streaming.
+    private suspend fun startStreamDecode(page: ViewerReaderPage, live: DownloadStream) {
+        if (bypassStreamingForFeatures(page)) return
         // KMK <--
         synchronized(lock) {
             if (!pageInCache(page) || page.isDecoded || page.streamedFrom?.get() === live) return
@@ -2086,12 +2090,16 @@ open class WebGpuViewer(
             val firstDuration = firstFrame.duration
             firstFrame.close()
             // KMK --> A rebuild during upload invalidates the whole result, not just its tile cache.
-            if (!uploadIsOnCurrentDevice(
-                    generationBeforeUpload,
-                    WebGpuRenderer.deviceGeneration,
-                    WebGpuRenderer.deviceGeneration,
-                )
-            ) {
+            val generationAfterUpload = WebGpuRenderer.deviceGeneration
+            fun rejectUploadAfterRebuild(): Boolean {
+                if (uploadIsOnCurrentDevice(
+                        generationBeforeUpload,
+                        generationAfterUpload,
+                        WebGpuRenderer.deviceGeneration,
+                    )
+                ) {
+                    return false
+                }
                 orphan?.let { ImagePage.ImageSingle(it).cleanup() }
                 orphan = null
                 synchronized(lock) {
@@ -2105,14 +2113,20 @@ open class WebGpuViewer(
                         queueForDecode(page, prioritize = true)
                     }
                 }
-                return
+                return true
             }
+            if (rejectUploadAfterRebuild()) return
             // KMK <--
 
             // KMK --> Reviewed Hyoukan compatibility hook; see FEATURE_LEDGER.md.
             var decoded = false
             // KMK <--
             synchronized(lock) {
+                // KMK --> Recheck under the adoption lock: the earlier acceptance and this block
+                // are separate, and a rebuild between them must requeue rather than install a
+                // retired texture that can never decode itself back into existence.
+                if (rejectUploadAfterRebuild()) return
+                // KMK <--
                 val target = when {
                     // Evicted.
                     !pageInCache(page) -> null
@@ -2354,6 +2368,8 @@ open class WebGpuViewer(
         synchronized(lock) {
             val cachedPage = findInCache(pageKey(page)) ?: return
             if (cachedPage is ViewerReaderPage) {
+                // KMK --> Decoded render fetches need no demand tracking or retry lookups.
+                if (!renderDemandWorkNeeded(cachedPage.isDecoded)) return
                 // KMK --> Render demand tracks genuine absence and cannot immediately undo GIVE_UP.
                 if (prioritize) noteFeatureDemand(cachedPage)
                 if (featureDecodeRetryAllowed(cachedPage)) queueForDecode(cachedPage, prioritize)
