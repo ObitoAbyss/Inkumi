@@ -37,7 +37,7 @@ import urllib.error
 import urllib.request
 from typing import Any, Callable, Sequence
 
-BETA_REPO = "obitoabyss-forks/inkumi-beta"
+BETA_REPO = "ObitoAbyss/inkumi-nightly"
 API_ROOT = "https://api.github.com"
 
 # "Inkumi beta r12071 (ba05f4f468bfb278571612ad4289fd0279cbfaf5)" (and legacy "Houri beta ...").

@@ -444,9 +444,9 @@ jobs:
         if: steps.decision.outputs.PUBLISH == 'true'
         uses: softprops/action-gh-release@718ea10b132b3b2eba29c1007bb80653f286566b # v3.0.1
         with:
-          repository: obitoabyss-forks/inkumi-beta
+          repository: ObitoAbyss/inkumi-nightly
           tag_name: r${{ needs.build.outputs.commit_count }}
-          name: Inkumi beta r${{ needs.build.outputs.commit_count }} (${{ github.sha }})
+          name: Inkumi nightly r${{ needs.build.outputs.commit_count }} (${{ github.sha }})
           body_path: beta_notes.md
           files: |
             Inkumi-arm64-v8a-r${{ needs.build.outputs.commit_count }}.apk
@@ -502,7 +502,7 @@ jobs:
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.BETA_DISCORD_WEBHOOK }}
           DISCORD_ROLE_ID: '1564078706673057902'
-          BETA_REPO: obitoabyss-forks/inkumi-beta
+          BETA_REPO: ObitoAbyss/inkumi-nightly
           BETA_TAG: r${{ needs.build.outputs.commit_count }}
           BETA_CHANGES: ${{ needs.publish-beta.outputs.changes }}
           BETA_CHANGE_COUNT: ${{ needs.publish-beta.outputs.change_count }}

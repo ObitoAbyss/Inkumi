@@ -28,17 +28,17 @@ from datetime import datetime, timezone
 
 USER_AGENT = (
     "Inkumi-Beta-Notifier/1.0 (GitHub Actions; "
-    "+https://github.com/obitoabyss-forks/Inkumi)"
+    "+https://github.com/ObitoAbyss/Inkumi)"
 )
 MAX_ATTEMPTS = 4
 BASE_BACKOFF = 2
 
 ALLOWED_WEBHOOK_HOSTS = ("discord.com", "discordapp.com", "canary.discord.com", "ptb.discord.com")
 
-DEFAULT_BETA_REPO = "obitoabyss-forks/inkumi-beta"
+DEFAULT_BETA_REPO = "ObitoAbyss/inkumi-nightly"
 DEFAULT_ROLE_ID = "1564078706673057902"
 DEFAULT_AVATAR_URL = (
-    "https://raw.githubusercontent.com/obitoabyss-forks/Inkumi/master/"
+    "https://raw.githubusercontent.com/ObitoAbyss/Inkumi/master/"
     ".github/readme-images/app-icon.png"
 )
 
@@ -92,7 +92,7 @@ def _render_changes(raw: str, limit: int = DESCRIPTION_BUDGET) -> str:
 
 
 def build_payload() -> dict:
-    repo = _env("GITHUB_REPOSITORY", "obitoabyss-forks/Inkumi")
+    repo = _env("GITHUB_REPOSITORY", "ObitoAbyss/Inkumi")
     sha = _env("GITHUB_SHA")
     short_sha = sha[:9]
     beta_repo = _env("BETA_REPO", DEFAULT_BETA_REPO)

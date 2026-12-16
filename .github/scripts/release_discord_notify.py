@@ -31,7 +31,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
-USER_AGENT = "Inkumi-Release-Notifier/1.1 (GitHub Actions; +https://github.com/obitoabyss-forks/Inkumi)"
+USER_AGENT = "Inkumi-Release-Notifier/1.1 (GitHub Actions; +https://github.com/ObitoAbyss/Inkumi)"
 MAX_ATTEMPTS = 4
 BASE_BACKOFF = 2
 
