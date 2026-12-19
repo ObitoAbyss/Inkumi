@@ -45,6 +45,7 @@ import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
+import java.io.FileNotFoundException
 import java.io.IOException
 
 // SY -->
@@ -148,6 +149,11 @@ internal fun getGoogleDrivePreferences(): List<Preference> {
                 // used to crash the screen; surface it as a toast instead.
                 try {
                     context.startActivity(googleDriveSync.getSignInIntent())
+                } catch (_: FileNotFoundException) {
+                    context.toast(
+                        context.stringResource(KMR.strings.google_drive_not_configured),
+                        Toast.LENGTH_LONG,
+                    )
                 } catch (e: IOException) {
                     context.toast(
                         context.stringResource(SYMR.strings.google_drive_login_failed, e.message.orEmpty()),

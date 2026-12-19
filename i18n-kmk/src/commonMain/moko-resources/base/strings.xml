@@ -1063,4 +1063,17 @@
   <string name="pref_page_entry_animation_none">None</string>
   <string name="pref_page_entry_duration">Page entry animation duration</string>
   <string name="pref_page_entry_duration_value">%1$d%%</string>
+  <!-- Chapter previews -->
+  <string name="action_preview_chapter">Preview chapter</string>
+  <string name="chapter_preview_empty">No preview pages available for this chapter</string>
+  <string name="chapter_preview_error">Failed to load preview page</string>
+  <string name="chapter_preview_open_reader">Open in reader</string>
+  <string name="chapter_preview_load_previous">Load previous: %1$s</string>
+  <string name="chapter_preview_load_next">Load next: %1$s</string>
+  <string name="chapter_preview_not_supported">Chapter previews are only available for image chapters</string>
+  <string name="chapter_preview_open_page">Open at page %1$d</string>
+  <string name="chapter_preview_columns">%1$d col</string>
+  <string name="chapter_preview_page_label">Page %1$d</string>
+  <string name="chapter_preview_no_chapters">No chapters available to preview</string>
+  <string name="google_drive_not_configured">Google Drive sync is not configured in this build (missing OAuth client_secrets.json)</string>
 </resources>

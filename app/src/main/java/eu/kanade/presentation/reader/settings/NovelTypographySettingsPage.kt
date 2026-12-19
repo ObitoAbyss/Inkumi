@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.tachiyomi.ui.reader.setting.NovelTypographyPreferences
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.viewer.novel.NovelFonts
 import eu.kanade.tachiyomi.ui.reader.viewer.novel.NovelPageLayout
 import eu.kanade.tachiyomi.ui.reader.viewer.novel.NovelStatusLine
@@ -95,6 +96,7 @@ import kotlin.math.roundToInt
 @Composable
 internal fun NovelTypographyPage(
     novelPrefs: NovelTypographyPreferences = globalAppGraph.novelTypographyPreferences,
+    readerPrefs: ReaderPreferences = globalAppGraph.readerPreferences,
 ) {
     // `values()`, not `changes()`: the page has to show what is stored, and `changes()` deliberately
     // drops its first emission so the reader is not told about a value it already has. Without the
@@ -130,6 +132,18 @@ internal fun NovelTypographyPage(
             )
         }
     }
+
+    val isPaged = NovelPageLayout.PageMode.fromPreference(pageMode) != NovelPageLayout.PageMode.CONTINUOUS
+    val navModePref = if (isPaged) readerPrefs.navigationModePager() else readerPrefs.navigationModeWebtoon()
+    val invertModePref = if (isPaged) readerPrefs.pagerNavInverted() else readerPrefs.webtoonNavInverted()
+    val navMode by navModePref.collectAsState()
+    val invertMode by invertModePref.collectAsState()
+    TapZonesItems(
+        selected = navMode,
+        onSelect = navModePref::set,
+        invertMode = invertMode,
+        onSelectInvertMode = invertModePref::set,
+    )
 
     // ---------------------------------------------------------------- legibility
 

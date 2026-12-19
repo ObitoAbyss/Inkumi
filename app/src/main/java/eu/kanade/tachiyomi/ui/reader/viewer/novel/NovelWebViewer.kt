@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.PointF
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -39,7 +40,13 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.ui.reader.shouldPersistReadingPosition
 import eu.kanade.tachiyomi.ui.reader.viewer.Viewer
+import eu.kanade.tachiyomi.ui.reader.viewer.ViewerNavigation
 import eu.kanade.tachiyomi.ui.reader.viewer.ViewerProvider
+import eu.kanade.tachiyomi.ui.reader.viewer.navigation.DisabledNavigation
+import eu.kanade.tachiyomi.ui.reader.viewer.navigation.EdgeNavigation
+import eu.kanade.tachiyomi.ui.reader.viewer.navigation.KindlishNavigation
+import eu.kanade.tachiyomi.ui.reader.viewer.navigation.LNavigation
+import eu.kanade.tachiyomi.ui.reader.viewer.navigation.RightAndLeftNavigation
 import eu.kanade.tachiyomi.util.system.readerBackgroundColor
 import exh.log.xLogE
 import exh.log.xLogI
@@ -794,7 +801,7 @@ internal class NovelWebViewer(
             override fun onDown(e: MotionEvent): Boolean = true
 
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-                scrollTap(e.x)
+                scrollTap(e.x, e.y)
                 return true
             }
 
@@ -1690,27 +1697,38 @@ internal class NovelWebViewer(
      * illustration or not. Zooming lives behind the long-press hit test below now, so a tap only
      * ever means scroll, page or menu, and it means it on the frame it happened.
      */
-    private fun scrollTap(x: Float) {
+    private fun scrollTap(x: Float, y: Float) {
         val width = webView.width
-        if (width <= 0) return
+        val height = webView.height
+        if (width <= 0 || height <= 0) return
 
-        val zone = (if (readerPrefs.smallerTapZone().get()) SMALL_TAP_ZONE else TAP_ZONE) * width
-        // Forward sits on the right in an ordinary horizontal book, on the left in a vertical or
-        // right-to-left one, and always downward in the ordinary vertical scroll.
-        val forwardOnRight = when {
-            isPagedMode -> !pagedForwardIsLeft
-            else -> !documentFlowsHorizontally
+        val modePref = if (isPagedMode) readerPrefs.navigationModePager() else readerPrefs.navigationModeWebtoon()
+        val navMode = modePref.get()
+        val isReversed = if (isPagedMode) pagedForwardIsLeft else documentFlowsHorizontally
+        val navigator = when (navMode) {
+            1 -> LNavigation(isReversed = isReversed)
+            2 -> KindlishNavigation(isReversed = isReversed)
+            3 -> EdgeNavigation(isReversed = isReversed)
+            4 -> RightAndLeftNavigation(isReversed = isReversed)
+            5 -> DisabledNavigation(isReversed = isReversed)
+            else -> RightAndLeftNavigation(isReversed = isReversed)
         }
-        val forward = when {
-            x >= width - zone -> forwardOnRight
-            x <= zone -> !forwardOnRight
-            else -> {
-                activity.toggleMenu()
-                return
-            }
+        val invertMode = if (isPagedMode) {
+            readerPrefs.pagerNavInverted().get()
+        } else {
+            readerPrefs.webtoonNavInverted().get()
         }
-
-        step(volumeForward = forward != readerPrefs.pagerNavInverted().get().shouldInvertHorizontal)
+        navigator.invertMode = invertMode
+        val pos = PointF(x / width, y / height)
+        when (navigator.getAction(pos)) {
+            ViewerNavigation.NavigationRegion.MENU -> activity.toggleMenu()
+            ViewerNavigation.NavigationRegion.NEXT,
+            ViewerNavigation.NavigationRegion.RIGHT,
+            -> step(volumeForward = true)
+            ViewerNavigation.NavigationRegion.PREV,
+            ViewerNavigation.NavigationRegion.LEFT,
+            -> step(volumeForward = false)
+        }
     }
 
     // ---------------------------------------------------------------- turning

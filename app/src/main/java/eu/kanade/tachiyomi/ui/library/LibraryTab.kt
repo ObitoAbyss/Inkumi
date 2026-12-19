@@ -4,9 +4,16 @@ import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
@@ -204,86 +211,95 @@ fun LibraryTab() {
                 }
             }
             val activeSeriesFolder = state.activeSeriesFolder
-            if (activeSeriesFolder != null) {
-                SeriesFolderToolbar(
-                    folder = activeSeriesFolder,
-                    selectedCount = state.selection.size,
-                    onNavigateUp = screenModel::closeSeriesFolder,
-                    onClickUnselectAll = screenModel::clearSelection,
-                    onClickSelectAll = screenModel::selectAll,
-                    onClickInvertSelection = screenModel::invertSelection,
-                    onAddTitles = { screenModel.openAddTitlesToSeriesDialog(activeSeriesFolder.seriesId) },
-                    onReorder = { screenModel.openReorderSeriesDialog(activeSeriesFolder.seriesId) },
-                    onRename = { screenModel.openRenameSeriesDialog(activeSeriesFolder.seriesId) },
-                    onChangeCover = { screenModel.openSeriesCoverDialog(activeSeriesFolder.seriesId) },
-                    onUpdateSeries = {
-                        val started = screenModel.updateSeriesFolderChapters(activeSeriesFolder.seriesId)
-                        scope.launch {
-                            val msgRes = if (started) {
-                                KMR.strings.updating_series
-                            } else {
-                                MR.strings.update_already_running
+            AnimatedContent(
+                targetState = activeSeriesFolder,
+                contentKey = { it != null },
+                transitionSpec = {
+                    fadeIn(tween(180)) togetherWith fadeOut(tween(150))
+                },
+                label = "SeriesFolderToolbarTransition",
+            ) { folder ->
+                if (folder != null) {
+                    SeriesFolderToolbar(
+                        folder = folder,
+                        selectedCount = state.selection.size,
+                        onNavigateUp = screenModel::closeSeriesFolder,
+                        onClickUnselectAll = screenModel::clearSelection,
+                        onClickSelectAll = screenModel::selectAll,
+                        onClickInvertSelection = screenModel::invertSelection,
+                        onAddTitles = { screenModel.openAddTitlesToSeriesDialog(folder.seriesId) },
+                        onReorder = { screenModel.openReorderSeriesDialog(folder.seriesId) },
+                        onRename = { screenModel.openRenameSeriesDialog(folder.seriesId) },
+                        onChangeCover = { screenModel.openSeriesCoverDialog(folder.seriesId) },
+                        onUpdateSeries = {
+                            val started = screenModel.updateSeriesFolderChapters(folder.seriesId)
+                            scope.launch {
+                                val msgRes = if (started) {
+                                    KMR.strings.updating_series
+                                } else {
+                                    MR.strings.update_already_running
+                                }
+                                snackbarHostState.showSnackbar(context.stringResource(msgRes))
                             }
-                            snackbarHostState.showSnackbar(context.stringResource(msgRes))
-                        }
-                    },
-                    onDownloadUnread = { screenModel.downloadSeriesUnread(activeSeriesFolder.seriesId) },
-                    onDisband = { screenModel.openDisbandSeriesConfirm(activeSeriesFolder.seriesId) },
-                    scrollBehavior = scrollBehavior.takeIf { autoHideHeader || !state.showCategoryTabs },
-                )
-            } else {
-                val title = state.getToolbarTitle(
-                    defaultTitle = stringResource(MR.strings.label_library),
-                    defaultCategoryTitle = stringResource(MR.strings.label_default),
-                    page = state.coercedActiveCategoryIndex,
-                )
-                LibraryToolbar(
-                    hasActiveFilters = state.hasActiveFilters,
-                    selectedCount = state.selection.size,
-                    title = title,
-                    onClickUnselectAll = screenModel::clearSelection,
-                    onClickSelectAll = screenModel::selectAll,
-                    onClickInvertSelection = screenModel::invertSelection,
-                    onClickFilter = screenModel::showSettingsDialog,
-                    onClickRefresh = { onClickRefresh(state.activeCategory) },
-                    onClickGlobalUpdate = { onClickRefresh(null) },
-                    onClickOpenRandomManga = {
-                        scope.launch {
-                            val randomItem = screenModel.getRandomLibraryItemForCurrentCategory()
-                            if (randomItem != null) {
-                                if (canNavigate()) backStack.add(MangaRoute(randomItem.libraryManga.manga.id))
-                            } else {
-                                snackbarHostState.showSnackbar(
-                                    context.stringResource(MR.strings.information_no_entries_found),
-                                )
+                        },
+                        onDownloadUnread = { screenModel.downloadSeriesUnread(folder.seriesId) },
+                        onDisband = { screenModel.openDisbandSeriesConfirm(folder.seriesId) },
+                        scrollBehavior = scrollBehavior.takeIf { autoHideHeader || !state.showCategoryTabs },
+                    )
+                } else {
+                    val title = state.getToolbarTitle(
+                        defaultTitle = stringResource(MR.strings.label_library),
+                        defaultCategoryTitle = stringResource(MR.strings.label_default),
+                        page = state.coercedActiveCategoryIndex,
+                    )
+                    LibraryToolbar(
+                        hasActiveFilters = state.hasActiveFilters,
+                        selectedCount = state.selection.size,
+                        title = title,
+                        onClickUnselectAll = screenModel::clearSelection,
+                        onClickSelectAll = screenModel::selectAll,
+                        onClickInvertSelection = screenModel::invertSelection,
+                        onClickFilter = screenModel::showSettingsDialog,
+                        onClickRefresh = { onClickRefresh(state.activeCategory) },
+                        onClickGlobalUpdate = { onClickRefresh(null) },
+                        onClickOpenRandomManga = {
+                            scope.launch {
+                                val randomItem = screenModel.getRandomLibraryItemForCurrentCategory()
+                                if (randomItem != null) {
+                                    if (canNavigate()) backStack.add(MangaRoute(randomItem.libraryManga.manga.id))
+                                } else {
+                                    snackbarHostState.showSnackbar(
+                                        context.stringResource(MR.strings.information_no_entries_found),
+                                    )
+                                }
                             }
-                        }
-                    },
-                    onClickSyncNow = {
-                        if (!SyncDataJob.isRunning(context)) {
-                            SyncDataJob.startNow(context, manual = true)
-                        } else {
-                            context.toast(SYMR.strings.sync_in_progress)
-                        }
-                    },
-                    // SY -->
-                    onClickSyncExh = screenModel::openFavoritesSyncDialog.takeIf { state.showSyncExh },
-                    isSyncEnabled = state.isSyncEnabled,
-                    // SY <--
-                    searchQuery = state.searchQuery,
-                    onSearchQueryChange = screenModel::search,
-                    onInvalidateDownloadCache = { context ->
-                        globalAppGraph.downloadCache.invalidateCache()
-                        context.toast(MR.strings.download_cache_invalidated)
-                    },
-                    // KMK --> Standalone duplicate finder (#34).
-                    onClickFindDuplicates = {
-                        if (canNavigate()) backStack.add(DuplicateMangaRoute)
-                    },
-                    // KMK <--
-                    // For scroll overlay when no tab (or always when auto-hide header on scroll is enabled)
-                    scrollBehavior = scrollBehavior.takeIf { autoHideHeader || !state.showCategoryTabs },
-                )
+                        },
+                        onClickSyncNow = {
+                            if (!SyncDataJob.isRunning(context)) {
+                                SyncDataJob.startNow(context, manual = true)
+                            } else {
+                                context.toast(SYMR.strings.sync_in_progress)
+                            }
+                        },
+                        // SY -->
+                        onClickSyncExh = screenModel::openFavoritesSyncDialog.takeIf { state.showSyncExh },
+                        isSyncEnabled = state.isSyncEnabled,
+                        // SY <--
+                        searchQuery = state.searchQuery,
+                        onSearchQueryChange = screenModel::search,
+                        onInvalidateDownloadCache = { context ->
+                            globalAppGraph.downloadCache.invalidateCache()
+                            context.toast(MR.strings.download_cache_invalidated)
+                        },
+                        // KMK --> Standalone duplicate finder (#34).
+                        onClickFindDuplicates = {
+                            if (canNavigate()) backStack.add(DuplicateMangaRoute)
+                        },
+                        // KMK <--
+                        // For scroll overlay when no tab (or always when auto-hide header on scroll is enabled)
+                        scrollBehavior = scrollBehavior.takeIf { autoHideHeader || !state.showCategoryTabs },
+                    )
+                }
             }
         },
         bottomBar = {
@@ -445,84 +461,101 @@ fun LibraryTab() {
                     null
                 }
                 val activeSeriesFolder = state.activeSeriesFolder
-                if (activeSeriesFolder != null) {
-                    SeriesFolderContent(
-                        folder = activeSeriesFolder,
-                        selection = state.selection,
-                        contentPadding = contentPadding,
-                        getDisplayMode = { screenModel.getDisplayMode() },
-                        getColumnsForOrientation = { screenModel.getColumnsForOrientation(it) },
-                        onClickManga = { manga ->
-                            val selectionCategory = state.activeCategory ?: state.displayedCategories.firstOrNull()
-                            if (state.selection.isNotEmpty() && selectionCategory != null) {
-                                screenModel.toggleSelection(selectionCategory, manga)
-                            } else if (canNavigate()) {
-                                backStack.add(MangaRoute(manga.manga.id))
-                            }
-                        },
-                        onLongClickManga = { manga ->
-                            val selectionCategory = state.activeCategory ?: state.displayedCategories.firstOrNull()
-                            if (selectionCategory != null) {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                screenModel.toggleRangeSelection(selectionCategory, manga)
-                            }
-                        },
-                        onContinueReadingClicked = onContinueReadingClick,
-                        onRefresh = {
-                            val started = screenModel.updateSeriesFolderChapters(activeSeriesFolder.seriesId)
-                            scope.launch {
-                                val msgRes = if (started) {
-                                    KMR.strings.updating_series
-                                } else {
-                                    MR.strings.update_already_running
+                AnimatedContent(
+                    targetState = activeSeriesFolder,
+                    contentKey = { it?.seriesId },
+                    transitionSpec = {
+                        if (targetState != null && initialState == null) {
+                            (fadeIn(tween(220)) + slideInHorizontally(tween(240)) { it / 6 }) togetherWith
+                                (fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { -it / 8 })
+                        } else if (targetState == null && initialState != null) {
+                            (fadeIn(tween(220)) + slideInHorizontally(tween(240)) { -it / 8 }) togetherWith
+                                (fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { it / 6 })
+                        } else {
+                            fadeIn(tween(180)) togetherWith fadeOut(tween(150))
+                        }
+                    },
+                    label = "SeriesFolderContentTransition",
+                ) { folder ->
+                    if (folder != null) {
+                        SeriesFolderContent(
+                            folder = folder,
+                            selection = state.selection,
+                            contentPadding = contentPadding,
+                            getDisplayMode = { screenModel.getDisplayMode() },
+                            getColumnsForOrientation = { screenModel.getColumnsForOrientation(it) },
+                            onClickManga = { manga ->
+                                val selectionCategory = state.activeCategory ?: state.displayedCategories.firstOrNull()
+                                if (state.selection.isNotEmpty() && selectionCategory != null) {
+                                    screenModel.toggleSelection(selectionCategory, manga)
+                                } else if (canNavigate()) {
+                                    backStack.add(MangaRoute(manga.manga.id))
                                 }
-                                snackbarHostState.showSnackbar(context.stringResource(msgRes))
-                            }
-                            started
-                        },
-                        onAddTitles = { screenModel.openAddTitlesToSeriesDialog(activeSeriesFolder.seriesId) },
-                    )
-                } else {
-                    LibraryContent(
-                        categories = state.displayedCategories,
-                        // KMK -->
-                        activeCategoryIndex = state.coercedActiveCategoryIndex,
-                        getSubcategoriesForCategory = screenModel::getSubcategoriesForCategory,
-                        activeSubCategoryId = state.activeSubCategoryId,
-                        onSelectSubcategory = screenModel::selectSubcategory,
-                        useFolderLayout = useFolderLayout,
-                        getFolderData = { state.getFolderViewData(it) },
-                        showAllChip = !hideAllChip,
-                        // KMK <--
-                        searchQuery = state.searchQuery,
-                        selection = state.selection,
-                        contentPadding = contentPadding,
-                        currentPage = state.coercedActiveCategoryIndex,
-                        hasActiveFilters = state.hasActiveFilters,
-                        showPageTabs = state.showCategoryTabs || !state.searchQuery.isNullOrEmpty(),
-                        onChangeCurrentPage = screenModel::updateActiveCategoryIndex,
-                        onClickManga = { if (canNavigate()) backStack.add(MangaRoute(it)) },
-                        onContinueReadingClicked = onContinueReadingClick,
-                        onToggleSelection = screenModel::toggleSelection,
-                        onToggleRangeSelection = { category, manga ->
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            screenModel.toggleRangeSelection(category, manga)
-                        },
-                        onRefresh = { onClickRefresh(state.activeCategory) },
-                        onGlobalSearchClicked = {
-                            if (canNavigate()) backStack.add(GlobalSearchRoute(screenModel.state.value.searchQuery ?: ""))
-                        },
-                        getItemCountForCategory = { state.getItemCountForCategory(it) },
-                        getDisplayMode = { screenModel.getDisplayMode() },
-                        getColumnsForOrientation = { screenModel.getColumnsForOrientation(it) },
-                        getItemsForCategory = { state.getDisplayEntriesForCategory(it) },
-                        onOpenSeriesFolder = screenModel::openSeriesFolder,
-                        onLongClickSeriesFolder = { seriesId ->
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            screenModel.openSeriesFolderActions(seriesId)
-                        },
-                        onToggleSeriesFolderSelection = screenModel::toggleSeriesFolderSelection,
-                    )
+                            },
+                            onLongClickManga = { manga ->
+                                val selectionCategory = state.activeCategory ?: state.displayedCategories.firstOrNull()
+                                if (selectionCategory != null) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    screenModel.toggleRangeSelection(selectionCategory, manga)
+                                }
+                            },
+                            onContinueReadingClicked = onContinueReadingClick,
+                            onRefresh = {
+                                val started = screenModel.updateSeriesFolderChapters(folder.seriesId)
+                                scope.launch {
+                                    val msgRes = if (started) {
+                                        KMR.strings.updating_series
+                                    } else {
+                                        MR.strings.update_already_running
+                                    }
+                                    snackbarHostState.showSnackbar(context.stringResource(msgRes))
+                                }
+                                started
+                            },
+                            onAddTitles = { screenModel.openAddTitlesToSeriesDialog(folder.seriesId) },
+                        )
+                    } else {
+                        LibraryContent(
+                            categories = state.displayedCategories,
+                            // KMK -->
+                            activeCategoryIndex = state.coercedActiveCategoryIndex,
+                            getSubcategoriesForCategory = screenModel::getSubcategoriesForCategory,
+                            activeSubCategoryId = state.activeSubCategoryId,
+                            onSelectSubcategory = screenModel::selectSubcategory,
+                            useFolderLayout = useFolderLayout,
+                            getFolderData = { state.getFolderViewData(it) },
+                            showAllChip = !hideAllChip,
+                            // KMK <--
+                            searchQuery = state.searchQuery,
+                            selection = state.selection,
+                            contentPadding = contentPadding,
+                            currentPage = state.coercedActiveCategoryIndex,
+                            hasActiveFilters = state.hasActiveFilters,
+                            showPageTabs = state.showCategoryTabs || !state.searchQuery.isNullOrEmpty(),
+                            onChangeCurrentPage = screenModel::updateActiveCategoryIndex,
+                            onClickManga = { if (canNavigate()) backStack.add(MangaRoute(it)) },
+                            onContinueReadingClicked = onContinueReadingClick,
+                            onToggleSelection = screenModel::toggleSelection,
+                            onToggleRangeSelection = { category, manga ->
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                screenModel.toggleRangeSelection(category, manga)
+                            },
+                            onRefresh = { onClickRefresh(state.activeCategory) },
+                            onGlobalSearchClicked = {
+                                if (canNavigate()) backStack.add(GlobalSearchRoute(screenModel.state.value.searchQuery ?: ""))
+                            },
+                            getItemCountForCategory = { state.getItemCountForCategory(it) },
+                            getDisplayMode = { screenModel.getDisplayMode() },
+                            getColumnsForOrientation = { screenModel.getColumnsForOrientation(it) },
+                            getItemsForCategory = { state.getDisplayEntriesForCategory(it) },
+                            onOpenSeriesFolder = screenModel::openSeriesFolder,
+                            onLongClickSeriesFolder = { seriesId ->
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                screenModel.openSeriesFolderActions(seriesId)
+                            },
+                            onToggleSeriesFolderSelection = screenModel::toggleSeriesFolderSelection,
+                        )
+                    }
                 }
             }
         }

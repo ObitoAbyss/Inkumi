@@ -105,6 +105,9 @@ internal fun LazyListScope.sharedChapterItems(
     onDownloadChapter: ((List<ChapterList.Item>, ChapterDownloadAction) -> Unit)?,
     onChapterSelected: (ChapterList.Item, Boolean, Boolean) -> Unit,
     onChapterSwipe: (ChapterList.Item, LibraryPreferences.ChapterSwipeAction) -> Unit,
+    // KMK -->
+    onPreviewChapterClicked: ((Chapter) -> Unit)? = null,
+    // KMK <--
 ) {
     items(
         items = chapters,
@@ -191,6 +194,11 @@ internal fun LazyListScope.sharedChapterItems(
                     },
                     onChapterSwipe = {
                         onChapterSwipe(item, it)
+                    },
+                    onPreviewClick = if (onPreviewChapterClicked != null && !isAnyChapterSelected && !manga.isLightNovel) {
+                        { onPreviewChapterClicked(item.chapter) }
+                    } else {
+                        null
                     },
                 )
             }

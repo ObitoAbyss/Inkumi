@@ -41,7 +41,12 @@ import java.io.PipedOutputStream
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
-class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: SyncPreferences) : SyncService(
+class GoogleDriveSyncService(
+    context: Context,
+    json: Json,
+    syncPreferences: SyncPreferences,
+    private val googleDriveService: GoogleDriveService = globalAppGraph.googleDriveService,
+) : SyncService(
     context,
     json,
     syncPreferences,
@@ -53,6 +58,7 @@ class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: Sync
             ignoreUnknownKeys = true
         },
         globalAppGraph.syncPreferences,
+        globalAppGraph.googleDriveService,
     )
 
     enum class DeleteSyncDataStatus {
@@ -65,8 +71,6 @@ class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: Sync
     private val appName = context.stringResource(MR.strings.app_name)
 
     private val remoteFileName = "${appName}_sync.proto.gz"
-
-    private val googleDriveService = GoogleDriveService(context, syncPreferences)
 
     private val protoBuf: ProtoBuf = globalAppGraph.protoBuf
 
@@ -193,8 +197,10 @@ class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: Sync
 
     private fun getAppDataFileList(drive: Drive): MutableList<File> {
         try {
-            // Search for the existing file by name in the appData folder
-            val query = "mimeType='application/x-gzip' and name = '$remoteFileName'"
+            // Search by exact filename without brittle mimeType filtering, since uploads use
+            // application/octet-stream while Drive may or may not re-classify gzip payloads.
+            val escapedName = remoteFileName.replace("'", "\\'")
+            val query = "name = '$escapedName' and trashed = false"
             val fileList = drive.files()
                 .list()
                 .setSpaces("appDataFolder")
@@ -218,10 +224,9 @@ class GoogleDriveSyncService(context: Context, json: Json, syncPreferences: Sync
             logcat(LogPriority.ERROR) { "Google Drive service not initialized" }
             return DeleteSyncDataStatus.NOT_INITIALIZED
         }
-        googleDriveService.refreshToken()
-
         return withIOContext {
             try {
+                googleDriveService.refreshToken()
                 val appDataFileList = getAppDataFileList(drive)
 
                 if (appDataFileList.isEmpty()) {
@@ -310,7 +315,15 @@ class GoogleDriveService(
             return
         }
 
-        setupGoogleDriveService(accessToken, refreshToken)
+        try {
+            setupGoogleDriveService(accessToken, refreshToken)
+        } catch (e: IOException) {
+            // Do not crash on app startup if client_secrets.json is missing or unreadable.
+            this@GoogleDriveService.logcat(LogPriority.WARN, throwable = e) {
+                "Google Drive service unavailable during initialization"
+            }
+            driveService = null
+        }
     }
 
     /**

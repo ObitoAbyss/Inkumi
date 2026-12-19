@@ -168,13 +168,31 @@ object NovelInline {
 
     private fun rewriteTag(tag: String, baseUrl: String, budget: Budget): String = when {
         tag.startsWith("<img", ignoreCase = true) ->
-            rewriteSrcset(rewriteAttribute(tag, baseUrl, budget, setOf("src")), baseUrl, budget)
+            addAsyncImageAttributes(
+                rewriteSrcset(rewriteAttribute(tag, baseUrl, budget, setOf("src")), baseUrl, budget),
+            )
         tag.startsWith("<image", ignoreCase = true) -> rewriteAttribute(tag, baseUrl, budget, setOf("xlink:href", "href"))
         // A <source> in a <picture> carries the candidate list the engine prefers over <img src>.
         tag.startsWith("<source", ignoreCase = true) -> rewriteSrcset(tag, baseUrl, budget)
         tag.startsWith("<link", ignoreCase = true) -> inlineStylesheet(tag, baseUrl, budget)
         else -> tag
     }
+
+    /**
+     * Marks inline illustrations as async-decoded so WebView can decode off the main thread
+     * without collapsing off-screen image heights to zero (which `loading="lazy"` caused on
+     * continuous-scroll EPUB illustration pages).
+     */
+    private fun addAsyncImageAttributes(tag: String): String {
+        if (DECODING_ATTR.containsMatchIn(tag)) return tag
+        return if (tag.endsWith("/>")) {
+            tag.dropLast(2) + " decoding=\"async\"/>"
+        } else {
+            tag.dropLast(1) + " decoding=\"async\">"
+        }
+    }
+
+    private val DECODING_ATTR = Regex("""\sdecoding\s*=""", RegexOption.IGNORE_CASE)
 
     /**
      * `srcset` is a candidate list, and the engine picks from it before `src`. Left alone in an

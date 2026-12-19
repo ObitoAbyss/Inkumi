@@ -13,8 +13,11 @@ files moved. See .github/scripts/release_notes.py.
 - Added a **Floating Navigation Bar** option and full **Navigation Bar Customization** (Settings → Appearance → Navbar): switch between docked and floating pill styles, customize tab order and visibility (with live preview and More shortcuts for hidden tabs), choose label visibility (`Always show`, `Selected tab only`, `Icons only`), enable scroll-based auto-hide, and pick the default startup tab
 - Added an **Auto-hide header on scroll** toggle (Settings → Appearance → Display) to hide the top app bar while scrolling down and bring it back when scrolling up
 - Added **Custom Series Folders (Franchise Grouping)** in Library: multi-select related titles (e.g. sequels and spin-offs) to group them into named folder cards with auto collage, member cover, gallery image, or image URL options (respecting NSFW cover blur), custom drag-and-drop reading order, in-folder `+ Add titles`, folder unread/download/count badges, quick resume, `series:` search filtering, and `.tachibk` backup/restore support
+- Added **Chapter Previews** on chapter rows (eye icon): full-screen, zero-side-effect preview for online, downloaded, local, and merged image chapters with a top thumbnail-size slider (auto-adapting column count), automatic 1-column stitched webtoon mode, continuous next/previous chapter loading, and tap-to-inspect overlay with an explicit **Open at page** button so browsing never modifies reading history or progress
 
 ### Improve
+- Added smooth open/close slide-and-fade transitions when entering and leaving **Custom Series Folders**
+- Added **Tap zone** layout and inversion options to the **EPUB / Novel reader** settings sheet (honored in both continuous and paged modes)
 - Removed old fork sponsor links and the **Support the Original Fork** button from **More**, while keeping the **Support Inkumi's Development** button UI ready for a future link
 - Removed old fork site links, translation links, and Discord invites from **About** (keeping the icon buttons ready for future links), pointed repository links to `ObitoAbyss/Inkumi`, and updated Discord Rich Presence with Inkumi's own Application ID
 - Enlarged the Inkumi logo header in **More** for better visual balance
@@ -31,5 +34,7 @@ files moved. See .github/scripts/release_notes.py.
 - Fixed bottom content clipping above the floating navigation bar in Browse Sources, Migrate, Multi-Feed, Feed Order, and Achievements
 - Fixed UI scroll freezing, heavy scroll lag, and header collapse not triggering when **Auto-hide header on scroll** is enabled
 - Fixed a crash when opening manga **Notes** caused by rich-text clipboard incompatibility with newer Compose UI
+- Fixed **EPUB / Novel reader** continuous-scroll freezes, jumping, side-by-side cover/illustration layout, blank gaps, and seekbar flicker by removing `loading="lazy"` layout collapse, fixing the prepend double-jump height compensation, releasing the single-page cover `flex`/`overflow: hidden` lock when continuous segments are loaded, stacking SVG illustration blocks cleanly, guarding decode waits, and widening the continuous window buffer
+- Fixed **Google Drive sync** file lookup (removed brittle MIME-type mismatch between upload and query), guarded startup initialization and purge token refresh against crashes when credentials or tokens are invalid/missing, reused the shared `GoogleDriveService` instance, and replaced raw `client_secrets.json` errors with a clear message
 - EH favorites sync now leaves custom subcategories and their contents intact. Remote favorite slots map only to top-level categories instead of renaming or reassigning nested categories by position.
 - The Cloudflare popup now shows only the verification captcha once it appears, rather than displaying a manga page, cover, or other website content while verification is still loading. Expanding the popup remains available as an explicit full-page fallback.

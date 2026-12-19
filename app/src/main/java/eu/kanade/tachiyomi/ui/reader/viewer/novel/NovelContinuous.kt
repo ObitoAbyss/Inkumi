@@ -46,7 +46,7 @@ object NovelContinuous {
      * Two in each direction: far enough that a fast fling through a short section does not run off
      * the end before the next append lands, near enough that a long session's DOM stays bounded.
      */
-    const val WINDOW_EDGE = 2
+    const val WINDOW_EDGE = 4
 
     /** Marks [inner] — one section's body content — as the segment at [position]. */
     fun wrap(position: Int, url: String, inner: String): String =
@@ -178,7 +178,7 @@ object NovelContinuous {
             var f = h <= viewport ? 1 : Math.min(1, Math.max(0, (y - t) / h));
             var pages = Math.max(1, Math.ceil(h / viewport));
             var pageRange = Math.max(0, h - viewport);
-            var pf = pageRange <= 0 ? 0 : Math.min(1, Math.max(0, (y - t) / pageRange));
+            var pf = pageRange <= 0 ? 1 : Math.min(1, Math.max(0, (y - t) / pageRange));
             var el = document.documentElement, b = document.body;
             var total = Math.max(el ? el.scrollHeight : 0, b ? b.scrollHeight : 0);
             return {
@@ -200,8 +200,12 @@ object NovelContinuous {
           // writing is left alone because x is its reading axis.
           try {
             var wm = document.body ? getComputedStyle(document.body).writingMode : '';
-            if (wm.indexOf('vertical') !== 0 && window.scrollX !== 0) {
+            if (wm.indexOf('vertical') !== 0 && Math.abs(window.scrollX) > 2) {
+              var root = document.documentElement;
+              var was = root.style.scrollBehavior;
+              root.style.scrollBehavior = 'auto';
               window.scrollTo(0, window.pageYOffset);
+              root.style.scrollBehavior = was;
             }
           } catch (e) {}
 $MEASURE_CHAPTER_PAGE
@@ -234,9 +238,14 @@ $MEASURE_CHAPTER_PAGE
             }
             var waits = [];
             for (var i = 0; i < document.images.length; i++) {
-              if (document.images[i].decode) waits.push(document.images[i].decode());
+              if (!document.images[i].complete && document.images[i].decode) {
+                waits.push(document.images[i].decode().catch(function(){}));
+              }
             }
-            if (waits.length) Promise.all(waits).then(report, report);
+            if (waits.length) {
+              Promise.all(waits).then(report, report);
+              setTimeout(report, 300);
+            }
           }
           window.addEventListener('resize', report);
           window.addEventListener('DOMContentLoaded', settle, { once: true });
@@ -302,6 +311,8 @@ $MEASURE_CHAPTER_PAGE
     fun appendScript(html: String, position: Int, url: String, epoch: Int = 0): String = """
         (function(epoch){
           if (window.KmkEpoch !== epoch) return false;
+          // Continuous scroll must never stay inside the single-page cover flex/overflow lock.
+          if (document.body) document.body.classList.remove('kmk-cover');
           var div = document.createElement('div');
           div.className = '$SEGMENT_CLASS';
           div.setAttribute('data-i', '$position');
@@ -346,13 +357,23 @@ $MEASURE_CHAPTER_PAGE
           div.innerHTML = ${NovelScrollBridge.quoteForJs(html)};
           div.style.visibility = 'hidden';
           document.body.insertBefore(div, document.body.firstChild);
-          jump(div.offsetHeight);
+          var revealed = false;
+          var applied = div.offsetHeight;
+          jump(applied);
           var imgs = div.querySelectorAll('img');
           var waits = [];
           for (var i = 0; i < imgs.length; i++) {
-            if (imgs[i].decode) waits.push(imgs[i].decode());
+            if (!imgs[i].complete && imgs[i].decode) {
+              waits.push(imgs[i].decode().catch(function(){}));
+            }
           }
-          Promise.all(waits).then(reveal, reveal);
+          if (waits.length === 0) {
+            reveal();
+          } else {
+            Promise.all(waits).then(reveal, reveal);
+            // Never strand a prepended section hidden if a decode stalls.
+            setTimeout(reveal, 250);
+          }
           return true;
 
           function jump(px) {
@@ -364,7 +385,13 @@ $MEASURE_CHAPTER_PAGE
             root.style.scrollBehavior = was;
           }
           function reveal() {
-            jump(div.offsetHeight);
+            if (revealed) return;
+            revealed = true;
+            // Compensate only for the height growth since the initial insert;
+            // jumping by the full `div.offsetHeight` again double-counts it.
+            var delta = div.offsetHeight - applied;
+            applied += delta;
+            jump(delta);
             div.style.visibility = '';
           }
         })($epoch)

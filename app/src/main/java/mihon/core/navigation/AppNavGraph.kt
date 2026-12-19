@@ -52,6 +52,7 @@ import eu.kanade.tachiyomi.ui.duplicates.DuplicateMangaScreen
 import eu.kanade.tachiyomi.ui.home.HomeScreen
 import eu.kanade.tachiyomi.ui.library.LibraryTab
 import eu.kanade.tachiyomi.ui.libraryUpdateError.LibraryUpdateErrorScreen
+import eu.kanade.tachiyomi.ui.manga.ChapterPreviewScreen
 import eu.kanade.tachiyomi.ui.manga.MangaScreen
 import eu.kanade.tachiyomi.ui.manga.PaletteScreen
 import eu.kanade.tachiyomi.ui.manga.notes.MangaNotesScreen
@@ -144,6 +145,13 @@ fun EntryProviderScope<NavKey>.appEntries() {
     // Entry
     entry<MangaNotesRoute> { route ->
         MangaNotesScreen(route.manga)
+    }
+
+    entry<ChapterPreviewRoute> { route ->
+        ChapterPreviewScreen(
+            mangaId = route.mangaId,
+            chapterId = route.chapterId,
+        )
     }
 
     entry<MangaRoute> { route ->
