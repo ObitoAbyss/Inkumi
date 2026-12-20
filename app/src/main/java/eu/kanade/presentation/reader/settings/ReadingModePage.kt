@@ -364,6 +364,12 @@ private fun WebtoonViewerSettings(
         pref = screenModel.preferences.pageTransitionsWebtoon(),
     )
     // SY <--
+    // KMK -->
+    CheckboxItem(
+        label = stringResource(KMR.strings.pref_pull_to_switch_chapter),
+        pref = screenModel.preferences.pullToSwitchChapter(),
+    )
+    // KMK <--
 
     val dualPageSplitWebtoon by screenModel.preferences.dualPageSplitWebtoon().collectAsState()
     CheckboxItem(

@@ -164,7 +164,7 @@ fun ChapterPullContainer(
 }
 
 @Composable
-private fun PullArrowPill(
+fun PullArrowPill(
     label: String,
     isTop: Boolean,
     progress: Float,

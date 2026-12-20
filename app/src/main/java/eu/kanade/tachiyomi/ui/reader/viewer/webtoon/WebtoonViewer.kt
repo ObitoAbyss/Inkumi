@@ -1,22 +1,41 @@
 package eu.kanade.tachiyomi.ui.reader.viewer.webtoon
 
 import android.graphics.PointF
+import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.animation.LinearInterpolator
+import android.widget.FrameLayout
 import androidx.annotation.ColorInt
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.view.doOnLayout
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.WebtoonLayoutManager
+import eu.kanade.presentation.reader.PullArrowPill
+import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import tachiyomi.i18n.kmk.KMR
+import tachiyomi.presentation.core.i18n.stringResource
 import eu.kanade.tachiyomi.ui.reader.model.ChapterTransition
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
@@ -236,7 +255,121 @@ class WebtoonViewer(
 
         frame.layoutParams = ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
         frame.addView(recycler)
+        setupPullToSwitchChapter()
     }
+
+    // KMK --> Optional pull-up / pull-down growing arrow chapter switch (disabled by default).
+    private val pullRawPx = MutableStateFlow(0f)
+    private var pullLastY = 0f
+    private var pullHapticFired = false
+
+    private fun setupPullToSwitchChapter() {
+        val density = activity.resources.displayMetrics.density
+        val thresholdPx = 96f * density
+        val maxPullPx = thresholdPx * 1.4f
+
+        val overlay = ComposeView(activity).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            setContent {
+                val raw by pullRawPx.collectAsState()
+                if (raw == 0f) return@setContent
+                val isTop = raw > 4f
+                val isBottom = raw < -4f
+                if (!isTop && !isBottom) return@setContent
+                val chapters = activity.viewModel.state.value.viewerChapters
+                val targetName = if (isTop) {
+                    chapters?.prevChapter?.chapter?.name
+                } else {
+                    chapters?.nextChapter?.chapter?.name
+                } ?: return@setContent
+                val progress = (kotlin.math.abs(raw) / thresholdPx).coerceIn(0f, 1f)
+                val ready = progress >= 1f
+                val label = when {
+                    ready -> stringResource(KMR.strings.chapter_pull_release, targetName)
+                    isTop -> stringResource(KMR.strings.chapter_pull_previous, targetName)
+                    else -> stringResource(KMR.strings.chapter_pull_next, targetName)
+                }
+                TachiyomiTheme {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        PullArrowPill(
+                            label = label,
+                            isTop = isTop,
+                            progress = progress,
+                            ready = ready,
+                            modifier = Modifier
+                                .align(if (isTop) Alignment.TopCenter else Alignment.BottomCenter)
+                                .padding(
+                                    top = if (isTop) 24.dp else 0.dp,
+                                    bottom = if (!isTop) 28.dp else 0.dp,
+                                ),
+                        )
+                    }
+                }
+            }
+        }
+        frame.addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+
+        recycler.addOnItemTouchListener(
+            object : RecyclerView.SimpleOnItemTouchListener() {
+                override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
+                    if (!readerPreferences.pullToSwitchChapter().get()) {
+                        if (pullRawPx.value != 0f) pullRawPx.value = 0f
+                        return false
+                    }
+                    when (e.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> {
+                            pullLastY = e.y
+                            pullHapticFired = false
+                        }
+                        MotionEvent.ACTION_MOVE -> {
+                            val dy = e.y - pullLastY
+                            pullLastY = e.y
+                            val chapters = activity.viewModel.state.value.viewerChapters
+                            val atTop = !rv.canScrollVertically(-1)
+                            val atBottom = !rv.canScrollVertically(1)
+                            val nextPull = when {
+                                atTop && dy > 0f && chapters?.prevChapter != null ->
+                                    (pullRawPx.value + dy * 0.55f).coerceIn(0f, maxPullPx)
+                                atBottom && dy < 0f && chapters?.nextChapter != null ->
+                                    (pullRawPx.value + dy * 0.55f).coerceIn(-maxPullPx, 0f)
+                                pullRawPx.value > 0f && dy < 0f ->
+                                    (pullRawPx.value + dy).coerceAtLeast(0f)
+                                pullRawPx.value < 0f && dy > 0f ->
+                                    (pullRawPx.value + dy).coerceAtMost(0f)
+                                else -> pullRawPx.value
+                            }
+                            if (nextPull != pullRawPx.value) {
+                                pullRawPx.value = nextPull
+                                val reached = kotlin.math.abs(nextPull) >= thresholdPx
+                                if (reached && !pullHapticFired) {
+                                    rv.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                }
+                                pullHapticFired = reached
+                            }
+                        }
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                            val pulled = pullRawPx.value
+                            pullRawPx.value = 0f
+                            pullHapticFired = false
+                            if (e.actionMasked == MotionEvent.ACTION_UP) {
+                                if (pulled >= thresholdPx) {
+                                    activity.lifecycleScope.launch {
+                                        activity.viewModel.loadPreviousChapter()
+                                    }
+                                } else if (pulled <= -thresholdPx) {
+                                    activity.lifecycleScope.launch {
+                                        activity.viewModel.loadNextChapter()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    return false
+                }
+            },
+        )
+    }
+    // KMK <--
 
     private fun checkAllowPreload(page: ReaderPage?): Boolean {
         // Page is transition page - preload allowed

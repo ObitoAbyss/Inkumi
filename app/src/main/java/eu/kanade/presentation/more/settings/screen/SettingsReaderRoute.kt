@@ -440,6 +440,11 @@ data object SettingsReaderRoute : NavKey, SearchableRoute {
                     preference = readerPreferences.longStripGapSmartScale(),
                     title = stringResource(KMR.strings.pref_smart_scale_long_strip_gap),
                 ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = readerPreferences.pullToSwitchChapter(),
+                    title = stringResource(KMR.strings.pref_pull_to_switch_chapter),
+                    subtitle = stringResource(KMR.strings.pref_pull_to_switch_chapter_summary),
+                ),
                 // KMK <--
                 Preference.PreferenceItem.SliderPreference(
                     value = webtoonSidePadding,
