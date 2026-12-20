@@ -36,6 +36,11 @@ Hyoukan (`applicationId app.houri`) — Android manga reader (min SDK 26, target
 
 **Read this section before every change.** These rules override shortcuts (e.g. copying nearby `MR` imports or only running `compileDebugKotlin`).
 
+### Workflow confirmation rules (Inkumi)
+
+1. **Ask follow-up questions before starting any task:** Before beginning work on a task, ask brief follow-up questions to check whether the user has anything else to add, clarify, or adjust.
+2. **Require double confirmation before any code changes:** Do not edit or create code files until the user explicitly confirms **twice** — first to agree on the plan/scope, and a second explicit go-ahead right before modifying code.
+
 ### Builds are opt-in
 
 **Do not build unless the user asks in the current request.**
