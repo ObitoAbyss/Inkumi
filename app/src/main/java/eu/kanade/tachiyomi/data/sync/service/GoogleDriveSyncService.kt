@@ -4,13 +4,11 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.util.Base64
 import com.google.api.client.auth.oauth2.BearerToken
-import com.google.api.client.auth.oauth2.ClientParametersAuthentication
 import com.google.api.client.auth.oauth2.Credential
 import com.google.api.client.auth.oauth2.TokenResponseException
-import com.google.api.client.googleapis.auth.oauth2.GoogleAuthorizationCodeFlow
 import com.google.api.client.googleapis.auth.oauth2.GoogleAuthorizationCodeTokenRequest
-import com.google.api.client.googleapis.auth.oauth2.GoogleClientSecrets
 import com.google.api.client.googleapis.auth.oauth2.GoogleRefreshTokenRequest
 import com.google.api.client.googleapis.auth.oauth2.GoogleTokenResponse
 import com.google.api.client.http.InputStreamContent
@@ -38,6 +36,8 @@ import tachiyomi.i18n.sy.SYMR
 import java.io.IOException
 import java.io.PipedInputStream
 import java.io.PipedOutputStream
+import java.security.MessageDigest
+import java.security.SecureRandom
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
@@ -260,46 +260,38 @@ class GoogleDriveService(
 ) {
     var driveService: Drive? = null
     companion object {
-        /**
-         * Where Google returns the authorisation code.
-         *
-         * Google matches this against the OAuth client in `client_secrets.json` exactly, so it
-         * belongs to the build rather than to the code: a fork registers its own client for its own
-         * application id and passes `-PgoogleDriveRedirect=app.<id>:/oauth2redirect`. The default
-         * is the reverse-DNS name the inherited client was registered with, which the manifest
-         * still declares - an existing secrets file therefore keeps working, and the per-application
-         * scheme is declared too for a build that switches over (issue #73).
-         */
+        val CLIENT_ID: String get() = eu.kanade.tachiyomi.BuildConfig.GOOGLE_DRIVE_CLIENT_ID
         val REDIRECT_URI: String get() = eu.kanade.tachiyomi.BuildConfig.GOOGLE_DRIVE_REDIRECT
-
-        private const val CLIENT_SECRETS_FILE = "client_secrets.json"
+        private const val PKCE_PREFS = "gdrive_oauth_pkce"
+        private const val PKCE_VERIFIER_KEY = "code_verifier"
+        private const val AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth"
     }
 
     init {
         initGoogleDriveService()
     }
 
-    /**
-     * Loads the OAuth credential shipped as an asset (injected in CI).
-     * The reader is closed; a missing or malformed asset fails with a readable
-     * [IOException] instead of a bare NPE at the call site.
-     */
-    private fun loadSecrets(): GoogleClientSecrets {
-        return context.assets.open(CLIENT_SECRETS_FILE).use { stream ->
-            stream.reader().use { reader ->
-                GoogleClientSecrets.load(GsonFactory.getDefaultInstance(), reader)
-            }
-        }
+    private fun generateAndStoreCodeVerifier(): String {
+        val bytes = ByteArray(32)
+        SecureRandom().nextBytes(bytes)
+        val verifier = Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        context.getSharedPreferences(PKCE_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(PKCE_VERIFIER_KEY, verifier)
+            .apply()
+        return verifier
     }
 
-    /**
-     * Credential details for either an `installed` (desktop) or `web` client —
-     * `GoogleClientSecrets.installed` is null for web credentials and would NPE.
-     */
-    private fun GoogleClientSecrets.requireDetails(): GoogleClientSecrets.Details {
-        return details ?: throw IOException(
-            "$CLIENT_SECRETS_FILE has no credential block (expected \"installed\" or \"web\")",
-        )
+    private fun consumeCodeVerifier(): String? {
+        val prefs = context.getSharedPreferences(PKCE_PREFS, Context.MODE_PRIVATE)
+        val verifier = prefs.getString(PKCE_VERIFIER_KEY, null)
+        prefs.edit().remove(PKCE_VERIFIER_KEY).apply()
+        return verifier
+    }
+
+    private fun codeChallengeS256(verifier: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII))
+        return Base64.encodeToString(digest, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
     }
 
     /**
@@ -349,20 +341,21 @@ class GoogleDriveService(
      * @return The authorization URL.
      */
     private fun generateAuthorizationUrl(): String {
-        val jsonFactory: GsonFactory = GsonFactory.getDefaultInstance()
-        val secrets = loadSecrets()
+        val verifier = generateAndStoreCodeVerifier()
+        val challenge = codeChallengeS256(verifier)
+        val scopes = listOf(DriveScopes.DRIVE_FILE, DriveScopes.DRIVE_APPDATA).joinToString(" ")
 
-        val flow = GoogleAuthorizationCodeFlow.Builder(
-            NetHttpTransport(),
-            jsonFactory,
-            secrets,
-            listOf(DriveScopes.DRIVE_FILE, DriveScopes.DRIVE_APPDATA),
-        ).setAccessType("offline").build()
-
-        return flow.newAuthorizationUrl()
-            .setRedirectUri(REDIRECT_URI)
-            .setApprovalPrompt("force")
+        return Uri.parse(AUTH_ENDPOINT).buildUpon()
+            .appendQueryParameter("client_id", CLIENT_ID)
+            .appendQueryParameter("redirect_uri", REDIRECT_URI)
+            .appendQueryParameter("response_type", "code")
+            .appendQueryParameter("scope", scopes)
+            .appendQueryParameter("access_type", "offline")
+            .appendQueryParameter("prompt", "consent")
+            .appendQueryParameter("code_challenge", challenge)
+            .appendQueryParameter("code_challenge_method", "S256")
             .build()
+            .toString()
     }
 
     internal suspend fun refreshToken() = withIOContext {
@@ -373,15 +366,14 @@ class GoogleDriveService(
         }
 
         val jsonFactory: GsonFactory = GsonFactory.getDefaultInstance()
-        val details = loadSecrets().requireDetails()
 
         try {
             val tokenResponse = GoogleRefreshTokenRequest(
                 NetHttpTransport(),
                 jsonFactory,
                 refreshToken,
-                details.clientId,
-                details.clientSecret,
+                CLIENT_ID,
+                null,
             ).execute()
             val newAccessToken = tokenResponse.accessToken
             // Save the new access token
@@ -424,14 +416,10 @@ class GoogleDriveService(
      */
     private fun setupGoogleDriveService(accessToken: String, refreshToken: String) {
         val jsonFactory: GsonFactory = GsonFactory.getDefaultInstance()
-        val details = loadSecrets().requireDetails()
 
         val credential = Credential.Builder(BearerToken.authorizationHeaderAccessMethod())
             .setJsonFactory(jsonFactory)
             .setTransport(NetHttpTransport())
-            .setClientAuthentication(
-                ClientParametersAuthentication(details.clientId, details.clientSecret),
-            )
             .build()
 
         credential.accessToken = accessToken
@@ -464,15 +452,18 @@ class GoogleDriveService(
         val jsonFactory: GsonFactory = GsonFactory.getDefaultInstance()
 
         try {
-            val details = loadSecrets().requireDetails()
+            val codeVerifier = consumeCodeVerifier()
+                ?: throw IOException("Missing OAuth PKCE verifier; please try signing in again")
             val tokenResponse: GoogleTokenResponse = GoogleAuthorizationCodeTokenRequest(
                 NetHttpTransport(),
                 jsonFactory,
-                details.clientId,
-                details.clientSecret,
+                CLIENT_ID,
+                null,
                 authorizationCode,
                 REDIRECT_URI,
-            ).setGrantType("authorization_code").execute()
+            ).setGrantType("authorization_code")
+                .set("code_verifier", codeVerifier)
+                .execute()
 
             val accessToken = tokenResponse.accessToken
                 ?: throw IOException("No access token received from Google")

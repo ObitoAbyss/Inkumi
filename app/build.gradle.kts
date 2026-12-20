@@ -52,7 +52,18 @@ android {
         buildConfigField("String", "HIKKA_CLIENT_SECRET", "\"${Config.hikkaClientSecret}\"")
         buildConfigField("String", "COMICK_CLIENT_ID", "\"${Config.comickClientId}\"")
         buildConfigField("String", "COMICK_REDIRECT_URI", "\"${Config.comickRedirectUri}\"")
-        buildConfigField("String", "GOOGLE_DRIVE_REDIRECT", "\"${Config.googleDriveRedirect}\"")
+        buildConfigField(
+            "String",
+            "GOOGLE_DRIVE_CLIENT_ID",
+            "\"338374070943-socvervhedtd22k69vm50l38fk4rgmgv.apps.googleusercontent.com\"",
+        )
+        buildConfigField(
+            "String",
+            "GOOGLE_DRIVE_REDIRECT",
+            "\"com.googleusercontent.apps.338374070943-socvervhedtd22k69vm50l38fk4rgmgv:/oauth2redirect\"",
+        )
+        manifestPlaceholders["googleDriveRedirectScheme"] =
+            "com.googleusercontent.apps.338374070943-socvervhedtd22k69vm50l38fk4rgmgv"
         // KMK <--
         // INKUMI <--
 
@@ -103,6 +114,18 @@ android {
             matchingFallbacks.addAll(commonMatchingFallbacks)
 
             buildConfigField("String", "BUILD_TIME", "\"${getBuildTime(useLastCommitTime = false)}\"")
+            buildConfigField(
+                "String",
+                "GOOGLE_DRIVE_CLIENT_ID",
+                "\"338374070943-c9kikjon2ekf303kkt6ibrn9h0otjs26.apps.googleusercontent.com\"",
+            )
+            buildConfigField(
+                "String",
+                "GOOGLE_DRIVE_REDIRECT",
+                "\"com.googleusercontent.apps.338374070943-c9kikjon2ekf303kkt6ibrn9h0otjs26:/oauth2redirect\"",
+            )
+            manifestPlaceholders["googleDriveRedirectScheme"] =
+                "com.googleusercontent.apps.338374070943-c9kikjon2ekf303kkt6ibrn9h0otjs26"
         }
         create("benchmark") {
             initWith(release)
