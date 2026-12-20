@@ -99,8 +99,13 @@ object NovelInline {
      * Rewrites [markup] — one document, or one continuous-reading fragment — resolving its
      * references against [baseUrl], the document's own load URL.
      */
-    fun inline(markup: String, baseUrl: String, fetch: Fetcher): String {
-        val budget = Budget(fetch)
+    fun inline(
+        markup: String,
+        baseUrl: String,
+        fetch: Fetcher,
+        inlineImages: Boolean = true,
+    ): String {
+        val budget = Budget(fetch, inlineImages)
         val tagsInlined = EXTERNAL_TAG.replace(markup) { match -> rewriteTag(match.value, baseUrl, budget) }
         // A publisher's inline <style> carries the same url() references as a linked sheet, and
         // it resolves them against the document it lives in - which in an appended continuous
@@ -120,11 +125,15 @@ object NovelInline {
      * plates: the tenth image of a chapter is not refused because it is large, but because the
      * chapter is.
      */
-    private class Budget(private val fetch: Fetcher) {
+    private class Budget(
+        private val fetch: Fetcher,
+        private val inlineImages: Boolean,
+    ) {
         private var spent = 0L
 
         /** The resource as a `data:` URI, or null to leave the reference alone. */
         fun dataUri(absoluteUrl: String): String? {
+            if (!inlineImages) return null
             // Only the archive's own files are inlined: an external image is the publisher's
             // business, the engine fetches it normally, and copying it in would both bloat the
             // document and pin content the reader never asked to download.

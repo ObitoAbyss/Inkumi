@@ -97,12 +97,41 @@ object NovelContinuous {
         val inner = body.groupValues[1].ifBlank { return markup }
         val head = markup.substring(0, body.range.first)
         return HEAD_STYLE.findAll(head).joinToString("") { style ->
-            // The same publisher sheet rides every spine item. Applying it once per appended
-            // segment makes the engine restyle the whole window for no visible change, so a
-            // caller that keeps [seenStyles] across a window gets each sheet only once.
-            if (seenStyles == null || seenStyles.add(style.value)) style.value else ""
+            val sanitized = sanitizeAppendedStyle(style.value)
+            if (sanitized.isBlank()) {
+                ""
+            } else if (seenStyles == null || seenStyles.add(sanitized)) {
+                sanitized
+            } else {
+                ""
+            }
         } + inner
     }
+
+    /**
+     * Prevents a publisher `<style>` block from an appended cover, illustration, or TOC document
+     * from leaking layout locks (`overflow: hidden`, fixed `100vh`/`100%` heights, `position: fixed`,
+     * or `html`/`body` flex rules) onto the entire continuous-scroll document.
+     */
+    internal fun sanitizeAppendedStyle(styleTag: String): String {
+        return styleTag
+            .replace(CSS_OVERFLOW_HIDDEN, "overflow: visible")
+            .replace(CSS_FIXED_HEIGHT_VH, "height: auto")
+            .replace(CSS_FIXED_POS, "position: relative")
+            .replace(CSS_BODY_HTML_RULE) { match ->
+                val cleaned = match.groupValues[2]
+                    .replace(CSS_HEIGHT_PERCENT, "height: auto")
+                    .replace(CSS_DISPLAY_FLEX, "display: block")
+                "${match.groupValues[1]}$cleaned${match.groupValues[3]}"
+            }
+    }
+
+    private val CSS_OVERFLOW_HIDDEN = Regex("""overflow(?:-[xy])?\s*:\s*hidden(?:\s*!important)?""", RegexOption.IGNORE_CASE)
+    private val CSS_FIXED_HEIGHT_VH = Regex("""height\s*:\s*100(?:d|s|l)?vh(?:\s*!important)?""", RegexOption.IGNORE_CASE)
+    private val CSS_HEIGHT_PERCENT = Regex("""height\s*:\s*100%(?:\s*!important)?""", RegexOption.IGNORE_CASE)
+    private val CSS_FIXED_POS = Regex("""position\s*:\s*(?:fixed|sticky)(?:\s*!important)?""", RegexOption.IGNORE_CASE)
+    private val CSS_DISPLAY_FLEX = Regex("""display\s*:\s*(?:inline-)?flex(?:\s*!important)?""", RegexOption.IGNORE_CASE)
+    private val CSS_BODY_HTML_RULE = Regex("""((?:^|[\s,}])(?:html|body)\s*\{)([^}]*)(\})""", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
 
     private val BODY = Regex("""<body\b[^>]*>([\s\S]*)</body\s*>""", RegexOption.IGNORE_CASE)
 

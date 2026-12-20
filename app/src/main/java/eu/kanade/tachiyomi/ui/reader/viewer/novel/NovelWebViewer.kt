@@ -491,6 +491,9 @@ internal class NovelWebViewer(
                 ),
                 baseUrlFor(textPage),
                 inlineFetcher,
+                // Stream images through shouldInterceptRequest in continuous fragments instead of
+                // pushing multi-MB base64 strings through evaluateJavascript on the main thread.
+                inlineImages = false,
             )
         }
     }
@@ -882,7 +885,10 @@ internal class NovelWebViewer(
         // Every scroll of the document — finger, fling, seek or an append's compensation — is the
         // moment to ask where the reader now is: the probe updates the page counter, the saved
         // position and the progress slider, and decides whether the window should grow.
-        setOnScrollChangeListener { _, _, _, _, _ -> scheduleContinuousProbe() }
+        setOnScrollChangeListener { _, _, _, _, _ ->
+            lastScrollEventAt = System.currentTimeMillis()
+            scheduleContinuousProbe()
+        }
         // KMK --> The long press is split on what the finger is on, which only the engine answers.
         // Anything that is not an illustration answers false here, and the WebView's own text
         // selection follows exactly as it did before this existed. `IMAGE_TYPE` carries the image's
@@ -2167,8 +2173,13 @@ internal class NovelWebViewer(
      * viewport, so a long session's DOM stays bounded the way the continuous manga viewer's
      * chapter neighbourhood does. One section per call; the next probe trims the rest.
      */
+    private var lastScrollEventAt: Long = 0L
+
     private fun trimToWindow() {
         val edge = NovelContinuous.WINDOW_EDGE
+        val farEnough = (currentSegment - windowFirst > edge + 2) || (windowLast - currentSegment > edge + 2)
+        val idle = System.currentTimeMillis() - lastScrollEventAt >= TRIM_IDLE_DELAY_MS
+        if (!idle && !farEnough) return
         if (currentSegment - windowFirst > edge && windowFirst < windowLast) {
             webView.evaluateJavascript(
                 NovelContinuous.trimScript(windowFirst, compensate = true, epoch = documentRequest),
@@ -2888,6 +2899,7 @@ internal class NovelWebViewer(
          * enough that the layout of a heavy document has settled, short enough to read as continuous.
          */
         const val TTS_SPEAK_DELAY_MS = 450L
+        private const val TRIM_IDLE_DELAY_MS = 400L
 
         /**
          * How many font faces the [readerFontCache] may hold. See its comment for the number.
