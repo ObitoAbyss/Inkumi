@@ -54,6 +54,6 @@ val Project.Config: BuildConfig get() = object : BuildConfig {
     // A fork whose own Google OAuth client is registered for its application id passes the matching
     // redirect; the default is the one the inherited client (and the manifest's legacy scheme)
     // already uses, so an existing secrets file keeps working unchanged (issue #73).
-    override val googleDriveRedirect: String = stringProp("googleDriveRedirect", "eu.kanade.google.oauth:/oauth2redirect")
+    override val googleDriveRedirect: String = stringProp("googleDriveRedirect", "app.inkumi:/oauth2redirect")
     // KMK <--
 }
