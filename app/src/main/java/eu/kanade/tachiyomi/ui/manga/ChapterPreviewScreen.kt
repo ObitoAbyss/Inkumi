@@ -36,7 +36,6 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.BrokenImage
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -45,7 +44,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -57,7 +55,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,6 +71,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.domain.chapter.model.toDbChapter
 import eu.kanade.domain.manga.model.readingMode
+import eu.kanade.presentation.reader.ChapterPullContainer
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.text.TextSource
@@ -116,13 +114,6 @@ private data class DecodedPreviewBitmap(
     val byteCount: Int,
 )
 
-private sealed interface PreviewChapterStatus {
-    data object Loading : PreviewChapterStatus
-    data object Ready : PreviewChapterStatus
-    data object Unsupported : PreviewChapterStatus
-    data class Error(val message: String?) : PreviewChapterStatus
-}
-
 private class LoadedPreviewChapter(
     val chapter: Chapter,
     val loader: PageLoader,
@@ -137,9 +128,9 @@ private data class InspectedPreviewPage(
 /**
  * Zero-side-effect Kotatsu-style chapter preview screen.
  *
- * Uses the reader's existing [PageLoaderRegistry] so online, downloaded, local archive,
- * local directory, and merged chapters all work identically — while never writing reading
- * history, `lastPageRead`, read status, tracker progress, or Discord RPC state.
+ * Shows one chapter at a time with pull-up / pull-down growing-arrow transitions to switch to the
+ * next or previous chapter. Uses [PageLoaderRegistry] so online, downloaded, local, and merged
+ * chapters all work without writing reading history, `lastPageRead`, read status, or trackers.
  */
 @Composable
 fun ChapterPreviewScreen(
@@ -157,7 +148,8 @@ fun ChapterPreviewScreen(
     }
 
     var isInitializing by remember { mutableStateOf(true) }
-    var initError by remember { mutableStateOf<String?>(null) }
+    var isSwitchingChapter by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
     var manga by remember { mutableStateOf<Manga?>(null) }
     var source by remember { mutableStateOf<Source?>(null) }
     var orderedChapters by remember { mutableStateOf<List<Chapter>>(emptyList()) }
@@ -165,9 +157,7 @@ fun ChapterPreviewScreen(
     var mergedMangaMap by remember { mutableStateOf<Map<Long, Manga>?>(null) }
     var isUnsupportedEntry by remember { mutableStateOf(false) }
 
-    val loadedChapters = remember { mutableStateListOf<LoadedPreviewChapter>() }
-    val chapterStatuses = remember { mutableStateMapOf<Long, PreviewChapterStatus>() }
-    val loadersByChapterId = remember { mutableMapOf<Long, PageLoader>() }
+    var activeChapter by remember { mutableStateOf<LoadedPreviewChapter?>(null) }
     val aspectRatios = remember { mutableStateMapOf<String, Float>() }
 
     // User-adjustable thumbnail width slider state.
@@ -178,31 +168,27 @@ fun ChapterPreviewScreen(
     var inspectedPage by remember { mutableStateOf<InspectedPreviewPage?>(null) }
     var retryToken by remember { mutableIntStateOf(0) }
 
-    // Always recycle every created PageLoader when leaving the preview screen.
+    val gridState = rememberLazyGridState()
+
+    // Recycle active PageLoader when leaving the preview screen.
     DisposableEffect(Unit) {
         onDispose {
-            loadersByChapterId.values.forEach { loader ->
-                runCatching { loader.recycle() }
-            }
-            loadersByChapterId.clear()
+            runCatching { activeChapter?.loader?.recycle() }
+            activeChapter = null
             bitmapCache.evictAll()
         }
     }
 
-    fun loadChapterIntoPreview(
+    fun switchToChapter(
         targetChapter: Chapter,
-        prepend: Boolean,
         targetManga: Manga,
         targetSource: Source,
         refs: List<MergedMangaReference>,
         mergedMap: Map<Long, Manga>?,
     ) {
-        if (loadersByChapterId.containsKey(targetChapter.id) ||
-            chapterStatuses[targetChapter.id] == PreviewChapterStatus.Loading
-        ) {
-            return
-        }
-        chapterStatuses[targetChapter.id] = PreviewChapterStatus.Loading
+        if (isSwitchingChapter) return
+        isSwitchingChapter = true
+        errorMessage = null
         scope.launch {
             try {
                 val created = withContext(Dispatchers.IO) {
@@ -229,32 +215,30 @@ fun ChapterPreviewScreen(
                     LoadedPreviewChapter(targetChapter, loader, pages)
                 }
                 if (created == null) {
-                    chapterStatuses[targetChapter.id] = PreviewChapterStatus.Unsupported
                     isUnsupportedEntry = true
                     return@launch
                 }
-                loadersByChapterId[targetChapter.id] = created.loader
                 if (created.pages.isEmpty()) {
-                    chapterStatuses[targetChapter.id] = PreviewChapterStatus.Error(
-                        context.getString(KMR.strings.chapter_preview_empty.resourceId),
-                    )
-                } else {
-                    if (prepend) {
-                        loadedChapters.add(0, created)
-                    } else {
-                        loadedChapters.add(created)
-                    }
-                    chapterStatuses[targetChapter.id] = PreviewChapterStatus.Ready
+                    runCatching { created.loader.recycle() }
+                    errorMessage = context.getString(KMR.strings.chapter_preview_empty.resourceId)
+                    return@launch
                 }
+                val oldLoader = activeChapter?.loader
+                aspectRatios.clear()
+                activeChapter = created
+                runCatching { oldLoader?.recycle() }
+                gridState.scrollToItem(0)
             } catch (e: Exception) {
-                chapterStatuses[targetChapter.id] = PreviewChapterStatus.Error(e.message)
+                errorMessage = e.message ?: context.getString(KMR.strings.chapter_preview_error.resourceId)
+            } finally {
+                isSwitchingChapter = false
             }
         }
     }
 
     LaunchedEffect(mangaId, chapterId, retryToken) {
         isInitializing = true
-        initError = null
+        errorMessage = null
         isUnsupportedEntry = false
         try {
             val loadedData = withContext(Dispatchers.IO) {
@@ -279,7 +263,7 @@ fun ChapterPreviewScreen(
                 Triple(Triple(m, src, isWebtoon), Pair(refs, mMap), sorted)
             }
             if (loadedData == null) {
-                initError = context.getString(KMR.strings.chapter_preview_error.resourceId)
+                errorMessage = context.getString(KMR.strings.chapter_preview_error.resourceId)
                 return@LaunchedEffect
             }
             val (mangaInfo, mergeInfo, sortedChapters) = loadedData
@@ -302,77 +286,38 @@ fun ChapterPreviewScreen(
 
             val startChapter = sortedChapters.firstOrNull { it.id == chapterId } ?: sortedChapters.firstOrNull()
             if (startChapter == null) {
-                initError = context.getString(KMR.strings.chapter_preview_no_chapters.resourceId)
+                errorMessage = context.getString(KMR.strings.chapter_preview_no_chapters.resourceId)
                 return@LaunchedEffect
             }
-            loadChapterIntoPreview(startChapter, prepend = false, m, src, refs, mMap)
+            switchToChapter(startChapter, m, src, refs, mMap)
         } catch (e: Exception) {
-            initError = e.message ?: context.getString(KMR.strings.chapter_preview_error.resourceId)
+            errorMessage = e.message ?: context.getString(KMR.strings.chapter_preview_error.resourceId)
         } finally {
             isInitializing = false
         }
     }
 
-    val firstLoadedIndex by remember {
+    val currentIndex by remember {
         derivedStateOf {
-            val firstId = loadedChapters.firstOrNull()?.chapter?.id ?: return@derivedStateOf -1
-            orderedChapters.indexOfFirst { it.id == firstId }
-        }
-    }
-    val lastLoadedIndex by remember {
-        derivedStateOf {
-            val lastId = loadedChapters.lastOrNull()?.chapter?.id ?: return@derivedStateOf -1
-            orderedChapters.indexOfFirst { it.id == lastId }
+            val id = activeChapter?.chapter?.id ?: return@derivedStateOf -1
+            orderedChapters.indexOfFirst { it.id == id }
         }
     }
     val previousChapter by remember {
         derivedStateOf {
-            if (firstLoadedIndex > 0) orderedChapters.getOrNull(firstLoadedIndex - 1) else null
+            if (currentIndex > 0) orderedChapters.getOrNull(currentIndex - 1) else null
         }
     }
     val nextChapter by remember {
         derivedStateOf {
-            if (lastLoadedIndex >= 0) orderedChapters.getOrNull(lastLoadedIndex + 1) else null
+            if (currentIndex >= 0) orderedChapters.getOrNull(currentIndex + 1) else null
         }
     }
 
-    val gridState = rememberLazyGridState()
-
-    // Determine currently visible chapter and page for the header & "Open in reader" button.
-    val visibleChapterInfo by remember {
+    val firstVisiblePageIndex by remember {
         derivedStateOf {
-            val firstVisibleKey = gridState.layoutInfo.visibleItemsInfo.firstOrNull()?.key as? String
-            if (firstVisibleKey != null && firstVisibleKey.startsWith("page:")) {
-                val parts = firstVisibleKey.split(":")
-                val cId = parts.getOrNull(1)?.toLongOrNull()
-                val pIdx = parts.getOrNull(2)?.toIntOrNull() ?: 0
-                val chap = loadedChapters.firstOrNull { it.chapter.id == cId }?.chapter
-                if (chap != null) return@derivedStateOf chap to pIdx
-            }
-            if (firstVisibleKey != null && firstVisibleKey.startsWith("header:")) {
-                val cId = firstVisibleKey.removePrefix("header:").toLongOrNull()
-                val chap = loadedChapters.firstOrNull { it.chapter.id == cId }?.chapter
-                if (chap != null) return@derivedStateOf chap to 0
-            }
-            val fallback = loadedChapters.firstOrNull()?.chapter
-            if (fallback != null) fallback to 0 else null
-        }
-    }
-
-    // Automatically append next chapter when scrolling close to the end.
-    val shouldLoadNext by remember {
-        derivedStateOf {
-            val info = gridState.layoutInfo
-            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf false
-            info.totalItemsCount > 0 && lastVisible >= info.totalItemsCount - 4
-        }
-    }
-    LaunchedEffect(shouldLoadNext, nextChapter?.id) {
-        val nxt = nextChapter ?: return@LaunchedEffect
-        val m = manga ?: return@LaunchedEffect
-        val s = source ?: return@LaunchedEffect
-        if (shouldLoadNext && chapterStatuses[nxt.id] == null) {
-            loadChapterIntoPreview(nxt, prepend = false, m, s, mergedRefs, mergedMangaMap)
+            val key = gridState.layoutInfo.visibleItemsInfo.firstOrNull()?.key as? String
+            key?.takeIf { it.startsWith("page:") }?.substringAfterLast(":")?.toIntOrNull() ?: 0
         }
     }
 
@@ -400,7 +345,7 @@ fun ChapterPreviewScreen(
                         title = {
                             Column {
                                 Text(
-                                    text = visibleChapterInfo?.first?.name
+                                    text = activeChapter?.chapter?.name
                                         ?: manga?.title
                                         ?: stringResource(KMR.strings.action_preview_chapter),
                                     style = MaterialTheme.typography.titleMedium,
@@ -425,15 +370,15 @@ fun ChapterPreviewScreen(
                             }
                         },
                         actions = {
-                            visibleChapterInfo?.let { (chap, pageIdx) ->
+                            activeChapter?.let { loaded ->
                                 IconButton(
                                     onClick = {
                                         context.startActivity(
                                             ReaderActivity.newIntent(
                                                 context = context,
                                                 mangaId = mangaId,
-                                                chapterId = chap.id,
-                                                page = pageIdx,
+                                                chapterId = loaded.chapter.id,
+                                                page = firstVisiblePageIndex,
                                             ),
                                         )
                                     },
@@ -446,7 +391,7 @@ fun ChapterPreviewScreen(
                             }
                         },
                     )
-                    if (!isUnsupportedEntry && loadedChapters.isNotEmpty()) {
+                    if (!isUnsupportedEntry && activeChapter != null) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -483,20 +428,20 @@ fun ChapterPreviewScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 when {
-                    isInitializing -> CircularProgressIndicator()
+                    isInitializing || (isSwitchingChapter && activeChapter == null) -> CircularProgressIndicator()
                     isUnsupportedEntry -> Text(
                         text = stringResource(KMR.strings.chapter_preview_not_supported),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(24.dp),
                     )
-                    initError != null -> Column(
+                    errorMessage != null && activeChapter == null -> Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.padding(24.dp),
                     ) {
                         Text(
-                            text = initError.orEmpty(),
+                            text = errorMessage.orEmpty(),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -504,122 +449,46 @@ fun ChapterPreviewScreen(
                             Text(stringResource(MR.strings.action_retry))
                         }
                     }
-                    loadedChapters.isEmpty() -> {
-                        val firstStatus = chapterStatuses.values.firstOrNull()
-                        if (firstStatus is PreviewChapterStatus.Error) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier.padding(24.dp),
-                            ) {
-                                Text(
-                                    text = firstStatus.message ?: stringResource(KMR.strings.chapter_preview_error),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                                TextButton(onClick = { retryToken++ }) {
-                                    Text(stringResource(MR.strings.action_retry))
-                                }
-                            }
-                        } else {
-                            CircularProgressIndicator()
-                        }
-                    }
-                    else -> {
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(columns),
-                            state = gridState,
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(
-                                horizontal = if (isSingleColumn) 0.dp else 4.dp,
-                                vertical = if (isSingleColumn) 0.dp else 4.dp,
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(spacingDp),
-                            horizontalArrangement = Arrangement.spacedBy(spacingDp),
+                    activeChapter != null -> {
+                        val loaded = activeChapter!!
+                        ChapterPullContainer(
+                            previousLabel = previousChapter?.let {
+                                stringResource(KMR.strings.chapter_pull_previous, it.name)
+                            },
+                            nextLabel = nextChapter?.let {
+                                stringResource(KMR.strings.chapter_pull_next, it.name)
+                            },
+                            releasePreviousLabel = previousChapter?.let {
+                                stringResource(KMR.strings.chapter_pull_release, it.name)
+                            },
+                            releaseNextLabel = nextChapter?.let {
+                                stringResource(KMR.strings.chapter_pull_release, it.name)
+                            },
+                            onTriggerPrevious = {
+                                val prev = previousChapter ?: return@ChapterPullContainer
+                                val m = manga ?: return@ChapterPullContainer
+                                val s = source ?: return@ChapterPullContainer
+                                switchToChapter(prev, m, s, mergedRefs, mergedMangaMap)
+                            },
+                            onTriggerNext = {
+                                val nxt = nextChapter ?: return@ChapterPullContainer
+                                val m = manga ?: return@ChapterPullContainer
+                                val s = source ?: return@ChapterPullContainer
+                                switchToChapter(nxt, m, s, mergedRefs, mergedMangaMap)
+                            },
+                            enabled = !isSwitchingChapter,
                         ) {
-                            previousChapter?.let { prev ->
-                                item(
-                                    key = "prev:${prev.id}",
-                                    span = { GridItemSpan(maxLineSpan) },
-                                ) {
-                                    val prevStatus = chapterStatuses[prev.id]
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 8.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        when (prevStatus) {
-                                            PreviewChapterStatus.Loading -> CircularProgressIndicator(
-                                                modifier = Modifier.size(24.dp),
-                                                strokeWidth = 2.dp,
-                                            )
-                                            else -> TextButton(
-                                                onClick = {
-                                                    val m = manga ?: return@TextButton
-                                                    val s = source ?: return@TextButton
-                                                    loadChapterIntoPreview(
-                                                        prev,
-                                                        prepend = true,
-                                                        m,
-                                                        s,
-                                                        mergedRefs,
-                                                        mergedMangaMap,
-                                                    )
-                                                },
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.KeyboardArrowUp,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(18.dp),
-                                                )
-                                                Spacer(Modifier.width(4.dp))
-                                                Text(
-                                                    text = stringResource(
-                                                        KMR.strings.chapter_preview_load_previous,
-                                                        prev.name,
-                                                    ),
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            loadedChapters.forEach { loaded ->
-                                item(
-                                    key = "header:${loaded.chapter.id}",
-                                    span = { GridItemSpan(maxLineSpan) },
-                                ) {
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                        ) {
-                                            Text(
-                                                text = loaded.chapter.name,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            Spacer(Modifier.width(8.dp))
-                                            Text(
-                                                text = "${loaded.pages.size}",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                    }
-                                }
-
+                            LazyVerticalGrid(
+                                columns = GridCells.Fixed(columns),
+                                state = gridState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(
+                                    horizontal = if (isSingleColumn) 0.dp else 4.dp,
+                                    vertical = if (isSingleColumn) 0.dp else 4.dp,
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(spacingDp),
+                                horizontalArrangement = Arrangement.spacedBy(spacingDp),
+                            ) {
                                 items(
                                     count = loaded.pages.size,
                                     key = { index -> "page:${loaded.chapter.id}:$index" },
@@ -635,11 +504,10 @@ fun ChapterPreviewScreen(
                                         isSingleColumn = isSingleColumn,
                                         showPageBadge = !isSeamlessWebtoon,
                                         maxDecodeWidthPx = decodeMaxWidthPx,
-                                        aspectRatio = knownRatio ?: if (isSingleColumn) 0.7f else 0.7f,
+                                        aspectRatio = knownRatio ?: 0.7f,
                                         onAspectRatioKnown = { ratio ->
                                             if (ratio > 0f && aspectRatios[ratioKey] == null) {
                                                 aspectRatios[ratioKey] = ratio
-                                                // Auto-switch to seamless 1-col webtoon mode when tall strips appear.
                                                 if (!userAdjustedSlider && !webtoonDetected &&
                                                     index < 3 && (1f / ratio) > WEBTOON_ASPECT_THRESHOLD
                                                 ) {
@@ -652,68 +520,39 @@ fun ChapterPreviewScreen(
                                         },
                                     )
                                 }
-                            }
 
-                            nextChapter?.let { nxt ->
-                                item(
-                                    key = "next:${nxt.id}",
-                                    span = { GridItemSpan(maxLineSpan) },
-                                ) {
-                                    val nxtStatus = chapterStatuses[nxt.id]
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 16.dp),
-                                        contentAlignment = Alignment.Center,
+                                nextChapter?.let { nxt ->
+                                    item(
+                                        key = "footer-hint:${nxt.id}",
+                                        span = { GridItemSpan(maxLineSpan) },
                                     ) {
-                                        when (nxtStatus) {
-                                            PreviewChapterStatus.Loading -> CircularProgressIndicator(
-                                                modifier = Modifier.size(24.dp),
-                                                strokeWidth = 2.dp,
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 20.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = stringResource(KMR.strings.chapter_pull_next, nxt.name),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
                                             )
-                                            is PreviewChapterStatus.Error -> TextButton(
-                                                onClick = {
-                                                    val m = manga ?: return@TextButton
-                                                    val s = source ?: return@TextButton
-                                                    chapterStatuses.remove(nxt.id)
-                                                    loadChapterIntoPreview(
-                                                        nxt,
-                                                        prepend = false,
-                                                        m,
-                                                        s,
-                                                        mergedRefs,
-                                                        mergedMangaMap,
-                                                    )
-                                                },
-                                            ) {
-                                                Text(stringResource(MR.strings.action_retry))
-                                            }
-                                            else -> TextButton(
-                                                onClick = {
-                                                    val m = manga ?: return@TextButton
-                                                    val s = source ?: return@TextButton
-                                                    loadChapterIntoPreview(
-                                                        nxt,
-                                                        prepend = false,
-                                                        m,
-                                                        s,
-                                                        mergedRefs,
-                                                        mergedMangaMap,
-                                                    )
-                                                },
-                                            ) {
-                                                Text(
-                                                    text = stringResource(
-                                                        KMR.strings.chapter_preview_load_next,
-                                                        nxt.name,
-                                                    ),
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
                                         }
                                     }
                                 }
+                            }
+                        }
+
+                        if (isSwitchingChapter) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = 0.25f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator()
                             }
                         }
                     }
@@ -767,7 +606,6 @@ private fun PreviewPageTile(
     var decoded by remember(cacheKey) { mutableStateOf(bitmapCache.get(cacheKey)) }
     var decodeFailed by remember(cacheKey) { mutableStateOf(false) }
 
-    // Trigger lazy loading only while this tile is composed; scrolling away cancels queued work.
     LaunchedEffect(page, loader) {
         if (page.status != Page.State.Ready && page.status !is Page.State.Error) {
             loader.loadPage(page)

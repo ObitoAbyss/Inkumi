@@ -1075,5 +1075,10 @@
   <string name="chapter_preview_columns">%1$d col</string>
   <string name="chapter_preview_page_label">Page %1$d</string>
   <string name="chapter_preview_no_chapters">No chapters available to preview</string>
+  <string name="chapter_pull_previous">Pull for %1$s</string>
+  <string name="chapter_pull_next">Pull up for %1$s</string>
+  <string name="chapter_pull_release">Release for %1$s</string>
+  <string name="pref_pull_to_switch_chapter">Pull transition between chapters</string>
+  <string name="pref_pull_to_switch_chapter_summary">In continuous/webtoon mode, pull past the edge to switch chapters with an animated arrow</string>
   <string name="google_drive_not_configured">Google Drive sync is not configured in this build (missing OAuth client_secrets.json)</string>
 </resources>

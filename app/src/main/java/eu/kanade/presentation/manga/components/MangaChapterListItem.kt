@@ -18,8 +18,8 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Done
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FileDownloadOff
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.RemoveDone
-import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -229,7 +229,7 @@ fun MangaChapterListItem(
                     modifier = Modifier.align(Alignment.CenterVertically),
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Visibility,
+                        imageVector = Icons.Outlined.GridView,
                         contentDescription = stringResource(tachiyomi.i18n.kmk.KMR.strings.action_preview_chapter),
                         tint = LocalContentColor.current.copy(alpha = SECONDARY_ALPHA),
                         modifier = Modifier.size(20.dp),
