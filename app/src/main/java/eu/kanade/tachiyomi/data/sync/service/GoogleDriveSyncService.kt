@@ -6,9 +6,11 @@ import android.content.Intent
 import android.net.Uri
 import android.util.Base64
 import com.google.api.client.auth.oauth2.BearerToken
+import com.google.api.client.auth.oauth2.ClientParametersAuthentication
 import com.google.api.client.auth.oauth2.Credential
 import com.google.api.client.auth.oauth2.TokenResponseException
 import com.google.api.client.googleapis.auth.oauth2.GoogleAuthorizationCodeTokenRequest
+import com.google.api.client.googleapis.auth.oauth2.GoogleOAuthConstants
 import com.google.api.client.googleapis.auth.oauth2.GoogleRefreshTokenRequest
 import com.google.api.client.googleapis.auth.oauth2.GoogleTokenResponse
 import com.google.api.client.http.InputStreamContent
@@ -420,6 +422,8 @@ class GoogleDriveService(
         val credential = Credential.Builder(BearerToken.authorizationHeaderAccessMethod())
             .setJsonFactory(jsonFactory)
             .setTransport(NetHttpTransport())
+            .setTokenServerEncodedUrl(GoogleOAuthConstants.TOKEN_SERVER_URL)
+            .setClientAuthentication(ClientParametersAuthentication(CLIENT_ID, null))
             .build()
 
         credential.accessToken = accessToken
