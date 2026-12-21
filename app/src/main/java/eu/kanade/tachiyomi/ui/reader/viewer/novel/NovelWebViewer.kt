@@ -1673,7 +1673,7 @@ internal class NovelWebViewer(
      * a position in the reader's own page list. See the comment on the lookup below for why the two
      * are not interchangeable.
      */
-    fun jumpToFraction(documentIndex: Int, fraction: Float) {
+    override fun jumpToFraction(documentIndex: Int, fraction: Float) {
         val pages = chapters?.currChapter?.pages
         // Matched on `textPage.index`, which is what `TextSearchHit.pageIndex` is defined to carry —
         // not on the page's position in the list. The two agree only when every spine document read

@@ -22,6 +22,7 @@ internal interface BookViewer : Viewer {
     fun nextSection()
     fun previousSection()
     fun jumpTo(document: String, fragment: String?)
+    fun jumpToFraction(documentIndex: Int, fraction: Float)
     fun seekFraction(fraction: Float)
     fun seekFractionEnd()
 }

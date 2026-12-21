@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.reader.viewer.novel
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.PointF
 import android.net.Uri
@@ -35,6 +36,7 @@ import eu.kanade.tachiyomi.util.system.readerBackgroundColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -42,6 +44,7 @@ import logcat.LogPriority
 import org.readium.r2.navigator.epub.EpubNavigatorFactory
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
 import org.readium.r2.navigator.epub.EpubPreferences
+import org.readium.r2.navigator.epub.css.FontStyle
 import org.readium.r2.navigator.input.InputListener
 import org.readium.r2.navigator.input.TapEvent
 import org.readium.r2.navigator.preferences.ColumnCount
@@ -65,10 +68,10 @@ import org.readium.r2.navigator.preferences.Color as ReadiumColor
 /**
  * EPUB viewer backed by the Readium Kotlin Toolkit (`EpubNavigatorFragment`).
  *
- * Keeps 100% of Inkumi's chrome, theme, typography settings, tap zones, TOC sheet, seekbar,
- * and progress overlay while delegating archive streaming, layout, pagination, and scrolling
- * to Readium — eliminating the lag, CSS leaks, DOM-splicing jumps, and base64 stalls of the
- * single-WebView splicer.
+ * Keeps Inkumi's own chrome, theme, typography settings, built-in & user fonts, custom CSS/JS,
+ * highlights, auto-scroll, TTS, tap zones, TOC sheet, in-book search, seekbar, and progress
+ * overlay — while delegating fast random-access archive streaming, layout, pagination, and
+ * continuous scrolling to Readium.
  */
 @OptIn(ExperimentalReadiumApi::class)
 internal class ReadiumEpubViewer(
@@ -118,8 +121,32 @@ internal class ReadiumEpubViewer(
     private var openJob: Job? = null
     private var locatorJob: Job? = null
     private var prefsJob: Job? = null
+    private var extraPrefsJob: Job? = null
+    private var autoScrollJob: Job? = null
+    private var ttsJob: Job? = null
     private var currentLocator: Locator? = null
+    private var lastInjectedDocument: String? = null
+    private var lastCustomJsDocument: String? = null
+    private var speakAfterTurn = false
     private var isDestroyed = false
+
+    private val userFontCssCache = mutableMapOf<String, String>()
+
+    private val tts: NovelTts by lazy {
+        NovelTts(
+            context = activity,
+            main = { r -> rootContainer.post(r) },
+            onDocumentEnd = {
+                if (isDestroyed || !novelPrefs.ttsEnabled.get()) return@NovelTts
+                if (hasNextSection) {
+                    speakAfterTurn = true
+                    nextSection()
+                } else {
+                    novelPrefs.ttsEnabled.set(false)
+                }
+            },
+        )
+    }
 
     private val httpClient by lazy { DefaultHttpClient() }
     private val assetRetriever by lazy { AssetRetriever(activity.contentResolver, httpClient) }
@@ -185,7 +212,6 @@ internal class ReadiumEpubViewer(
         if (publication == null && openJob?.isActive != true) {
             openPublication(chapters)
         } else if (chapterChanged && publication != null) {
-            // Viewer is rebuilt on loader change by ReaderActivity; keep safe.
             restoreSavedLocator(chapters)
         }
     }
@@ -232,6 +258,17 @@ internal class ReadiumEpubViewer(
 
     private fun attachNavigator(pub: Publication, chapters: ViewerChapters) {
         val initialLocator = loadSavedLocator(chapters.currChapter.chapter.url)
+        val fragmentConfig = EpubNavigatorFragment.Configuration().apply {
+            servedAssets += "novel-fonts/.*"
+            NovelBuiltinFonts.all.forEach { family ->
+                addFontFamilyDeclaration(FontFamily(family.name)) {
+                    addFontFace {
+                        addSource(family.asset, preload = false)
+                        setFontStyle(FontStyle.NORMAL)
+                    }
+                }
+            }
+        }
         val factory = EpubNavigatorFactory(pub)
         val initialPrefs = buildReadiumPreferences()
 
@@ -243,11 +280,12 @@ internal class ReadiumEpubViewer(
                 override fun onExternalLinkActivated(url: AbsoluteUrl) {
                     runCatching {
                         activity.startActivity(
-                            android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url.toString())),
+                            Intent(Intent.ACTION_VIEW, Uri.parse(url.toString())),
                         )
                     }
                 }
             },
+            configuration = fragmentConfig,
         )
 
         fm.beginTransaction()
@@ -274,6 +312,7 @@ internal class ReadiumEpubViewer(
 
         observeLocator(nav, chapters)
         observePreferences(nav)
+        observeExtraFeatures(nav, chapters)
     }
 
     private fun observeLocator(nav: EpubNavigatorFragment, chapters: ViewerChapters) {
@@ -281,12 +320,14 @@ internal class ReadiumEpubViewer(
         locatorJob = activity.lifecycleScope.launch {
             nav.currentLocator.collectLatest { locator ->
                 currentLocator = locator
-                currentDocument = locator.href.toString()
+                val href = locator.href.toString()
+                val docChanged = href != currentDocument
+                currentDocument = href
                 currentSectionName = locator.title?.takeIf { it.isNotBlank() }
                     ?: publication?.readingOrder?.firstOrNull {
-                        it.href.toString() == locator.href.toString()
+                        it.href.toString() == href
                     }?.title?.takeIf { it.isNotBlank() }
-                    ?: currentDocument?.substringAfterLast('/')
+                    ?: href.substringAfterLast('/')
                 val docProg = locator.locations.progression
                 if (docProg != null) {
                     scrollFraction = docProg.toFloat().coerceIn(0f, 1f)
@@ -299,6 +340,15 @@ internal class ReadiumEpubViewer(
                     saveLocator(chapters.currChapter.chapter.url, locator)
                 }
                 currentReaderPage?.let { activity.onPageSelected(it) }
+
+                if (docChanged || lastInjectedDocument != href) {
+                    lastInjectedDocument = href
+                    applyExtraCssAndFeatures(nav, chapters.currChapter.chapter.url, href)
+                    if (speakAfterTurn && novelPrefs.ttsEnabled.get()) {
+                        speakAfterTurn = false
+                        speakCurrentDocument(nav)
+                    }
+                }
             }
         }
     }
@@ -315,7 +365,203 @@ internal class ReadiumEpubViewer(
                 typography = effectiveTypography()
                 updateRootBackground()
                 nav.submitPreferences(buildReadiumPreferences())
+                val chapterUrl = chapters?.currChapter?.chapter?.url
+                val href = currentDocument
+                if (chapterUrl != null && href != null) {
+                    applyExtraCssAndFeatures(nav, chapterUrl, href)
+                }
             }
+        }
+    }
+
+    private fun observeExtraFeatures(nav: EpubNavigatorFragment, chapters: ViewerChapters) {
+        extraPrefsJob?.cancel()
+        extraPrefsJob = activity.lifecycleScope.launch {
+            merge(
+                novelPrefs.showImages.changes().drop(1),
+                novelPrefs.customCssEnabled.changes().drop(1),
+                novelPrefs.customCss.changes().drop(1),
+                novelPrefs.highlightsEnabled.changes().drop(1),
+            ).collectLatest {
+                currentDocument?.let { href ->
+                    applyExtraCssAndFeatures(nav, chapters.currChapter.chapter.url, href)
+                }
+            }
+        }
+
+        autoScrollJob?.cancel()
+        autoScrollJob = activity.lifecycleScope.launch {
+            merge(
+                novelPrefs.autoScrollEnabled.changes(),
+                novelPrefs.autoScrollSpeedDp.changes(),
+            ).collectLatest {
+                syncAutoScroll(nav)
+            }
+        }
+
+        ttsJob?.cancel()
+        ttsJob = activity.lifecycleScope.launch {
+            merge(
+                novelPrefs.ttsEnabled.changes(),
+                novelPrefs.ttsRate.changes(),
+            ).collectLatest {
+                if (novelPrefs.ttsEnabled.get()) {
+                    speakCurrentDocument(nav)
+                } else {
+                    speakAfterTurn = false
+                    tts.stop()
+                }
+            }
+        }
+    }
+
+    /**
+     * Injects Inkumi's extra CSS rules (bold/italic overrides, text shadow/outline, force dark
+     * neutralizer, hide images, link accent, user-imported font `@font-face`, custom CSS),
+     * plus custom JS (once per document), highlights, and auto-scroll engine.
+     */
+    private fun applyExtraCssAndFeatures(
+        nav: EpubNavigatorFragment,
+        chapterUrl: String,
+        href: String,
+    ) {
+        val t = effectiveTypography().sanitized()
+        val extraCss = buildExtraCss(t)
+        val script = buildString {
+            appendLine("(function(){")
+            appendLine("  var old = document.getElementById('kmk-readium-extra');")
+            appendLine("  if (old && old.parentNode) old.parentNode.removeChild(old);")
+            if (extraCss.isNotBlank()) {
+                appendLine("  var s = document.createElement('style');")
+                appendLine("  s.id = 'kmk-readium-extra';")
+                appendLine("  s.textContent = ${NovelScrollBridge.quoteForJs(extraCss)};")
+                appendLine("  if (document.head) document.head.appendChild(s);")
+            }
+            appendLine("})();")
+        }
+
+        activity.lifecycleScope.launch {
+            runCatching { nav.evaluateJavascript(script) }
+
+            // Auto-scroll engine (continuous mode only)
+            if (novelPrefs.pageMode == NovelPageLayout.PageMode.CONTINUOUS) {
+                runCatching { nav.evaluateJavascript(NovelAutoScroll.ENGINE_SCRIPT) }
+                syncAutoScroll(nav)
+            }
+
+            // Stored highlights
+            if (novelPrefs.highlightsEnabled.get()) {
+                val saved = novelPrefs.highlights(chapterUrl)
+                if (saved.isNotEmpty()) {
+                    runCatching { nav.evaluateJavascript(NovelHighlights.ENGINE_SCRIPT) }
+                    runCatching {
+                        nav.evaluateJavascript(NovelHighlights.applyScript(NovelHighlights.encode(saved)))
+                    }
+                }
+            }
+
+            // User custom JS (runs once per document load)
+            if (novelPrefs.customJsEnabled.get() && lastCustomJsDocument != href) {
+                val js = novelPrefs.customJs.get()
+                if (js.isNotBlank()) {
+                    lastCustomJsDocument = href
+                    runCatching { nav.evaluateJavascript(js) }
+                }
+            }
+        }
+    }
+
+    private fun buildExtraCss(t: NovelTypography): String = buildString {
+        // User-imported font (@font-face)
+        if (t.fontFamily.startsWith(NovelFonts.PREFIX)) {
+            val css = userFontCssCache.getOrPut(t.fontFamily) {
+                NovelFonts.load(activity, t.fontFamily)?.let { NovelFonts.faceCss(t.fontFamily, it) }.orEmpty()
+            }
+            if (css.isNotBlank()) {
+                appendLine(css)
+                val quoted = "\"${t.fontFamily.replace("\"", "")}\""
+                appendLine("html, body, p, div, span, li, td, th, blockquote { font-family: $quoted !important; }")
+            }
+        }
+
+        // Bold / italic overrides
+        t.boldText?.let {
+            appendLine(
+                "body, p, div, span, li, td, th, blockquote, dd, dt, section, article, figcaption, small " +
+                    "{ font-weight: ${if (it) 700 else 400} !important; }",
+            )
+        }
+        t.italicText?.let {
+            appendLine(
+                "body, p, div, span, li, td, th, blockquote, dd, dt, section, article, figcaption, small " +
+                    "{ font-style: ${if (it) "italic" else "normal"} !important; }",
+            )
+        }
+        t.textShadow?.let {
+            appendLine(
+                "body, p, div, span, li, td, th, blockquote, dd, dt, section, article, figcaption, small " +
+                    "{ text-shadow: ${if (it) "0.04em 0.04em 0.07em" else "none"} !important; }",
+            )
+        }
+        t.textOutline?.let {
+            appendLine(
+                "body, p, div, span, li, td, th, blockquote, dd, dt, section, article, figcaption, small " +
+                    "{ -webkit-text-stroke: ${if (it) "0.3px currentColor" else "0 currentColor"} !important; }",
+            )
+        }
+
+        // Force dark neutralizer (keep images/SVGs un-inverted)
+        if (t.forceDark == true) {
+            appendLine(
+                "*:not(html):not(body):not(img):not(svg):not(video):not(picture):not(source) " +
+                    "{ background-color: transparent !important; }",
+            )
+            t.effectiveFontColor?.let { fg ->
+                appendLine("h1, h2, h3, h4, h5, h6, p, div, span, li { color: $fg !important; }")
+            }
+            // Harmonious readable link color on dark canvas
+            appendLine("a, a:link, a:visited { color: #ffab66 !important; }")
+        }
+
+        // Hide illustrations toggle
+        if (!novelPrefs.showImages.get()) {
+            appendLine("img, svg:has(> image), video { display: none !important; }")
+        }
+
+        // Reader's custom CSS (last so it always wins)
+        if (novelPrefs.customCssEnabled.get()) {
+            val custom = novelPrefs.customCss.get()
+            if (custom.isNotBlank()) appendLine(custom)
+        }
+    }
+
+    private fun syncAutoScroll(nav: EpubNavigatorFragment) {
+        val enabled = novelPrefs.autoScrollEnabled.get() &&
+            novelPrefs.pageMode == NovelPageLayout.PageMode.CONTINUOUS
+        val pxPerSecond = novelPrefs.autoScrollSpeedDp.get() * activity.resources.displayMetrics.density
+        activity.lifecycleScope.launch {
+            if (enabled) {
+                runCatching { nav.evaluateJavascript(NovelAutoScroll.startScript(pxPerSecond)) }
+            } else {
+                runCatching { nav.evaluateJavascript(NovelAutoScroll.STOP_SCRIPT) }
+            }
+        }
+    }
+
+    private fun speakCurrentDocument(nav: EpubNavigatorFragment) {
+        activity.lifecycleScope.launch {
+            val raw = runCatching {
+                nav.evaluateJavascript("(document.body && document.body.innerText) || ''")
+            }.getOrNull()
+            val text = NovelScrollBridge.string(raw) ?: return@launch
+            if (text.isBlank()) {
+                if (hasNextSection) {
+                    speakAfterTurn = true
+                    nextSection()
+                }
+                return@launch
+            }
+            tts.start(text, novelPrefs.ttsRate.get())
         }
     }
 
@@ -351,6 +597,7 @@ internal class ReadiumEpubViewer(
                 raw.equals("sans-serif", ignoreCase = true) -> FontFamily.SANS_SERIF
                 raw.equals("monospace", ignoreCase = true) -> FontFamily.MONOSPACE
                 raw.equals("cursive", ignoreCase = true) -> FontFamily.CURSIVE
+                raw.startsWith(NovelBuiltinFonts.PREFIX) -> FontFamily(raw.removePrefix(NovelBuiltinFonts.PREFIX))
                 else -> FontFamily(raw.substringAfter('/'))
             }
         }
@@ -398,7 +645,6 @@ internal class ReadiumEpubViewer(
         }
         val navigatorPolicy: ViewerNavigation = when (navMode) {
             0 -> {
-                // Default tap zone: center toggles menu, top/left back, bottom/right forward
                 val relX = point.x / w
                 val relY = point.y / h
                 if (relX in 0.3f..0.7f && relY in 0.3f..0.7f) {
@@ -477,6 +723,31 @@ internal class ReadiumEpubViewer(
         }
     }
 
+    override fun jumpToFraction(documentIndex: Int, fraction: Float) {
+        val pub = publication ?: return
+        val nav = navigator ?: return
+        val targetUrl = chapters?.currChapter?.pages?.getOrNull(documentIndex)?.textPage?.url
+        val link: Link = if (targetUrl != null) {
+            val normalized = targetUrl.removePrefix("/")
+            pub.readingOrder.firstOrNull {
+                val href = it.href.toString().removePrefix("/")
+                href == normalized || href.endsWith(normalized) || normalized.endsWith(href)
+            }
+        } else {
+            null
+        } ?: pub.readingOrder.getOrNull(documentIndex) ?: return
+
+        val baseLocator = pub.locatorFromLink(link) ?: return
+        val target = baseLocator.copy(
+            locations = baseLocator.locations.copy(
+                progression = fraction.toDouble().coerceIn(0.0, 1.0),
+            ),
+        )
+        activity.lifecycleScope.launch {
+            nav.go(target, animated = false)
+        }
+    }
+
     override fun seekFraction(fraction: Float) {
         scrollFraction = fraction.coerceIn(0f, 1f)
     }
@@ -516,6 +787,10 @@ internal class ReadiumEpubViewer(
         openJob?.cancel()
         locatorJob?.cancel()
         prefsJob?.cancel()
+        extraPrefsJob?.cancel()
+        autoScrollJob?.cancel()
+        ttsJob?.cancel()
+        runCatching { tts.shutdown() }
         runCatching {
             val fm = activity.supportFragmentManager
             fm.findFragmentByTag(fragmentTag)?.let { frag ->

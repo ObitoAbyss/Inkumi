@@ -680,7 +680,7 @@ class ReaderActivity : BaseActivity() {
                     val searchSource = loader?.searchSource
                     val sourceChapter = loader?.sChapter
                     val pages = state.currentChapter?.pages
-                    val viewer = novelViewer
+                    val viewer = state.viewer as? BookViewer
                     val unavailable = searchSource == null || sourceChapter == null || viewer == null || pages == null
                     LaunchedEffect(unavailable) { if (unavailable) onDismissRequest() }
                     if (!unavailable) {
