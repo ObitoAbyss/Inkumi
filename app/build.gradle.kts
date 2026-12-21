@@ -385,13 +385,17 @@ dependencies {
     // "No implementation found for androidx.webgpu.GPU.createInstance". The official alpha06 from
     // google() is the coordinate Mihon ships and the one the library is built against.
     implementation(libs.imagedecoder)
+    // Readium Kotlin Toolkit for reliable, lag-free EPUB rendering
+    implementation(libs.readium.shared)
+    implementation(libs.readium.streamer)
+    implementation(libs.readium.navigator)
     implementation(libs.kim)
     // Mihon <--
 
     // UI libraries
     implementation(libs.material)
     implementation(libs.flexibleAdapter)
-    implementation(libs.photoview)
+    // PhotoView classes are already bundled inside readium-navigator-3.4.0.aar.
     implementation(libs.directionalviewpager) {
         exclude(group = "androidx.viewpager", module = "viewpager")
     }

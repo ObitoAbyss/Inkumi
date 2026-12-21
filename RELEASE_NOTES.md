@@ -17,6 +17,7 @@ files moved. See .github/scripts/release_notes.py.
 - Added an optional **Pull transition between chapters** toggle (Settings → Reader and the in-reader settings sheet, off by default) for continuous/webtoon reading mode
 
 ### Improve
+- Replaced the EPUB rendering engine for local and downloaded `.epub` books with **Readium Kotlin Toolkit (`3.4.0`)** while keeping Inkumi's own reader theme, typography controls, tap zones, TOC sheet, seekbar, and position saving — eliminating DOM-splicing lag, CSS leaks, and layout jumps (online HTML-only web novels continue using the existing viewer)
 - Added smooth open/close slide-and-fade transitions when entering and leaving **Custom Series Folders**
 - Added **Tap zone** layout and inversion options to the **EPUB / Novel reader** settings sheet (honored in both continuous and paged modes)
 - Removed old fork sponsor links and the **Support the Original Fork** button from **More**, while keeping the **Support Inkumi's Development** button UI ready for a future link

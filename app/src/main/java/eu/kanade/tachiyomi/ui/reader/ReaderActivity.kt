@@ -119,6 +119,7 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderSettingsViewModel
 import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderProgressIndicator
 import eu.kanade.tachiyomi.ui.reader.viewer.isTextChapter
+import eu.kanade.tachiyomi.ui.reader.viewer.novel.BookViewer
 import eu.kanade.tachiyomi.ui.reader.viewer.novel.NovelHighlights
 import eu.kanade.tachiyomi.ui.reader.viewer.novel.NovelSearchViewModel
 import eu.kanade.tachiyomi.ui.reader.viewer.novel.NovelStatusLine
@@ -616,7 +617,7 @@ class ReaderActivity : BaseActivity() {
                     // for, rather than a second button that only some chapters have.
                     if (showNovelContentsSheet(
                             chapter = state.currentChapter,
-                            viewer = novelViewer,
+                            viewer = state.viewer as? BookViewer,
                             onDismissRequest = onDismissRequest,
                             setMenuVisibility = ::setMenuVisibility,
                         )
@@ -665,7 +666,7 @@ class ReaderActivity : BaseActivity() {
                 is ReaderViewModel.Dialog.NovelContents -> {
                     showNovelContentsSheet(
                         chapter = state.currentChapter,
-                        viewer = novelViewer,
+                        viewer = state.viewer as? BookViewer,
                         onDismissRequest = onDismissRequest,
                         setMenuVisibility = ::setMenuVisibility,
                         // Nothing else can answer this dialog, so a chapter that cannot is closed
@@ -998,7 +999,7 @@ class ReaderActivity : BaseActivity() {
     @Composable
     private fun showNovelContentsSheet(
         chapter: ReaderChapter?,
-        viewer: NovelWebViewer?,
+        viewer: BookViewer?,
         onDismissRequest: () -> Unit,
         setMenuVisibility: (Boolean) -> Unit,
         dismissWhenUnavailable: Boolean = false,
@@ -1157,7 +1158,7 @@ class ReaderActivity : BaseActivity() {
         // missing (a rebuild mid-transition) falls back to the manga behaviour rather than to a
         // half-wired book one. The loader signal itself is decided above, where the navigator
         // layout has to branch on it.
-        val bookViewer = state.viewer as? NovelWebViewer
+        val bookViewer = state.viewer as? BookViewer
         val novelPrefs = remember { globalAppGraph.novelTypographyPreferences }
         val showBookProgress by novelPrefs.showBookProgress.collectAsState()
         val bookProgressPercent = bookViewer?.bookProgressPercent.takeIf { isTextChapter && showBookProgress }
@@ -1741,7 +1742,7 @@ class ReaderActivity : BaseActivity() {
         // the viewer survives chapter changes. Switching to another book (a chapter per file)
         // read the new pages through the old EPUB's loader and left the previous chapter's text
         // on screen (issue #173), so the viewer is rebuilt when the loader changes.
-        val novelViewer = viewModel.state.value.viewer as? NovelWebViewer
+        val novelViewer = viewModel.state.value.viewer as? BookViewer
         if (novelViewer != null && novelViewer.chapterLoader !== viewerChapters.currChapter.pageLoader) {
             updateViewer(force = true)
         }

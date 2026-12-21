@@ -127,7 +127,7 @@ internal class NovelWebViewer(
     private val loader: TextPageLoader?,
     private val readerPrefs: ReaderPreferences,
     private val novelPrefs: NovelTypographyPreferences,
-) : Viewer {
+) : BookViewer {
 
     override val isVertical: Boolean get() = true
 
@@ -135,7 +135,7 @@ internal class NovelWebViewer(
      * The loader this viewer was built for. It is bound to one chapter's archive, so the reader
      * rebuilds the viewer when a switch lands on another chapter's loader.
      */
-    val chapterLoader: TextPageLoader? get() = loader
+    override val chapterLoader: TextPageLoader? get() = loader
 
     override val currentReaderPage: ReaderPage? get() = currentPage
 
@@ -245,7 +245,7 @@ internal class NovelWebViewer(
      * live page rather than off the stored position, so it follows the reader as they move rather than
      * reporting where they last stopped.
      */
-    val currentDocument: String? get() = currentPage?.textPage?.url
+    override val currentDocument: String? get() = currentPage?.textPage?.url
 
     /**
      * KMK --> The name of the section on screen, for the status line's CHAPTER field.
@@ -258,7 +258,7 @@ internal class NovelWebViewer(
      * in step with [currentPage] at both places that write it.
      * KMK <--
      */
-    var currentSectionName: String? by mutableStateOf(null)
+    override var currentSectionName: String? by mutableStateOf(null)
         private set
 
     /** ToC labels, loaded once per chapter; null while loading or unavailable. */
@@ -346,7 +346,7 @@ internal class NovelWebViewer(
      * Where the reader is inside the section under the viewport, 0..1 — the value the bottom
      * navigator's slider shows. Kept as compose state so the bar follows the reader live.
      */
-    var scrollFraction by mutableStateOf(0f)
+    override var scrollFraction by mutableStateOf(0f)
         private set
 
     /** Last page geometry answered by the continuous probe; null before its first measurement. */
@@ -363,7 +363,7 @@ internal class NovelWebViewer(
      * page from the same fraction the navigator uses; continuous mode uses the probe's separate
      * page fraction, which reaches the last virtual page at the section's bottom.
      */
-    val chapterPage: NovelChapterPage?
+    override val chapterPage: NovelChapterPage?
         get() = NovelPageGeometry.pageCountOf(
             isPagedMode = isPagedMode,
             pagedScreens = pagedPageCount,
@@ -377,7 +377,7 @@ internal class NovelWebViewer(
      * Unlike [scrollFraction], this covers every spine document in the open entry. The weighting mode
      * is fixed when the chapter opens so incremental reads cannot change the bar's denominator.
      */
-    var bookProgressPercent by mutableStateOf<Int?>(null)
+    override var bookProgressPercent by mutableStateOf<Int?>(null)
         private set
 
     private var useCharacterWeightedProgress = false
@@ -710,7 +710,7 @@ internal class NovelWebViewer(
      * `black` background and the publisher's own `black` text standing on it, which is exactly the
      * unreadable combination the merge exists to prevent.
      */
-    var typography by mutableStateOf(withReaderThemeBackground(currentTypography()))
+    override var typography by mutableStateOf(withReaderThemeBackground(currentTypography()))
 
     // ---------------------------------------------------------------- page mode
 
@@ -1644,7 +1644,7 @@ internal class NovelWebViewer(
      * The scroll happens in `onPageFinished`, after the document has laid out: asking for a position
      * before then measures an empty page and lands at the top.
      */
-    fun jumpTo(document: String, fragment: String?) {
+    override fun jumpTo(document: String, fragment: String?) {
         val page = chapters?.currChapter?.pages?.firstOrNull { it.textPage?.url == document } ?: return
 
         // The intent travels *with* the request (see [showDocument]). For an unread document the
@@ -1988,17 +1988,17 @@ internal class NovelWebViewer(
      * Deliberately the same code as the tap, so the button and the gesture cannot disagree about
      * what "next" means.
      */
-    fun nextSection() = advanceDocument()
+    override fun nextSection() = advanceDocument()
 
     /** [nextSection], backwards: the previous section, or the previous volume at the book's start. */
-    fun previousSection() = retreatDocument()
+    override fun previousSection() = retreatDocument()
 
     /** Whether there is a next section or volume for [nextSection] to go to. */
-    val hasNextSection: Boolean
+    override val hasNextSection: Boolean
         get() = neighbour(1) != null || chapters?.nextChapter != null
 
     /** Whether there is a previous section or volume for [previousSection] to go to. */
-    val hasPreviousSection: Boolean
+    override val hasPreviousSection: Boolean
         get() = neighbour(-1) != null || chapters?.prevChapter != null
 
     // ---------------------------------------------------------------- continuous reading
@@ -2241,7 +2241,7 @@ internal class NovelWebViewer(
      * probe cannot watch a paged document (nothing scrolls), so the muted write-back matters only
      * in continuous mode, where the scroll listener would otherwise drag the thumb back.
      */
-    fun seekFraction(fraction: Float) {
+    override fun seekFraction(fraction: Float) {
         val target = fraction.coerceIn(0f, 1f)
         scrollFraction = target
         currentPage?.let { updateBookProgress(it, target) }
@@ -2254,7 +2254,7 @@ internal class NovelWebViewer(
     }
 
     /** The drag ended: the document's scroll takes the thumb back over. */
-    fun seekFractionEnd() {
+    override fun seekFractionEnd() {
         fractionDragActive = false
         // KMK --> A paged document has no scroll for a probe to report, so the thumb's truth is
         // read back directly: the seek snapped to the nearest page, and the slider should say
@@ -3034,6 +3034,21 @@ object NovelViewerProvider : ViewerProvider {
         logcat {
             "NovelViewerProvider: CLAIMED chapter=${chapters.currChapter.chapter.url} " +
                 "resources=${loader.resourceSource?.let { it::class.simpleName } ?: "none"}"
+        }
+
+        // Prefer Readium for real `.epub` archives (local or downloaded) for smooth rendering,
+        // fast random-access zip streaming, and zero DOM-splicing glitches. Online web novels
+        // (HTML-only TextSource) continue using NovelWebViewer.
+        val epubUri = loader.epubUri
+        if (epubUri != null) {
+            logcat { "NovelViewerProvider: using ReadiumEpubViewer for $epubUri" }
+            return ReadiumEpubViewer(
+                activity = activity,
+                epubUri = epubUri,
+                chapterLoader = loader,
+                readerPrefs = globalAppGraph.readerPreferences,
+                novelPrefs = globalAppGraph.novelTypographyPreferences,
+            )
         }
 
         // Images, stylesheets and fonts are served by the loader that read the chapter, so the archive

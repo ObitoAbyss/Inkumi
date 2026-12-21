@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.reader.loader
 
+import android.net.Uri
 import eu.kanade.domain.chapter.model.toSChapter
 import eu.kanade.tachiyomi.data.database.models.Chapter
 import eu.kanade.tachiyomi.data.database.models.toDomainChapter
@@ -47,6 +48,8 @@ import tachiyomi.core.common.util.lang.withIOContext
 internal class TextPageLoader(
     private val source: TextSource,
     private val chapter: Chapter,
+    /** Real `.epub` archive [Uri] when backed by a local/downloaded file (used by Readium). */
+    val epubUri: Uri? = null,
 ) : PageLoader() {
 
     /** True when the source can serve a chapter one document at a time. See [TextIncrementalSource]. */
