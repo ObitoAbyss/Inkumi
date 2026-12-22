@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.reader.viewer.novel
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -8,16 +9,30 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.GestureDetector
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentContainerView
 import androidx.lifecycle.lifecycleScope
 import eu.kanade.tachiyomi.ui.reader.ReaderActivity
@@ -28,7 +43,6 @@ import eu.kanade.tachiyomi.ui.reader.setting.NovelTypographyPreferences
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.shouldPersistReadingPosition
 import eu.kanade.tachiyomi.ui.reader.viewer.ViewerNavigation
-import eu.kanade.tachiyomi.ui.reader.viewer.navigation.DisabledNavigation
 import eu.kanade.tachiyomi.ui.reader.viewer.navigation.EdgeNavigation
 import eu.kanade.tachiyomi.ui.reader.viewer.navigation.KindlishNavigation
 import eu.kanade.tachiyomi.ui.reader.viewer.navigation.LNavigation
@@ -37,10 +51,12 @@ import eu.kanade.tachiyomi.util.system.readerBackgroundColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
@@ -66,6 +82,9 @@ import org.readium.r2.shared.util.http.DefaultHttpClient
 import org.readium.r2.streamer.PublicationOpener
 import org.readium.r2.streamer.parser.DefaultPublicationParser
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.presentation.core.components.PullArrowPill
+import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import org.readium.r2.navigator.preferences.Color as ReadiumColor
 
@@ -88,6 +107,62 @@ internal class ReadiumEpubViewer(
     private val containerId = View.generateViewId()
     private val fragmentTag = "${FRAGMENT_TAG_PREFIX}$containerId"
 
+    private val touchSlop = ViewConfiguration.get(activity).scaledTouchSlop
+    private val pullThresholdPx = 104f * activity.resources.displayMetrics.density
+    private val pullMaxPx = pullThresholdPx * 1.35f
+    private val pullMaxRevealShiftPx = 84f * activity.resources.displayMetrics.density
+    private var pullStartY = 0f
+    private var pullActive = false
+    private var pullReachedThreshold = false
+    private var pullOffsetPx by mutableFloatStateOf(0f)
+    private var pullAnimator: ValueAnimator? = null
+
+    private fun updatePullVisuals(offsetPx: Float) {
+        pullOffsetPx = offsetPx
+        val progress = (abs(offsetPx) / pullThresholdPx).coerceIn(0f, 1f)
+        val eased = progress.pow(0.82f)
+        val isTop = offsetPx > 2f
+        val isBottom = offsetPx < -2f
+        if (isTop || isBottom) {
+            val sign = if (isTop) 1f else -1f
+            fragmentContainer.pivotX = fragmentContainer.width / 2f
+            fragmentContainer.pivotY = if (isTop) 0f else fragmentContainer.height.toFloat()
+            fragmentContainer.translationY = sign * eased * pullMaxRevealShiftPx
+            fragmentContainer.scaleY = 1f + eased * 0.03f
+        } else {
+            fragmentContainer.translationY = 0f
+            fragmentContainer.scaleY = 1f
+        }
+        val nowReached = progress >= 1f
+        if (nowReached && !pullReachedThreshold) {
+            rootContainer.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
+        pullReachedThreshold = nowReached
+    }
+
+    private fun releasePull() {
+        val pulled = pullOffsetPx
+        pullActive = false
+        if (pulled >= pullThresholdPx && hasPreviousSection) {
+            previousSection()
+        } else if (pulled <= -pullThresholdPx && hasNextSection) {
+            nextSection()
+        }
+        pullAnimator?.cancel()
+        if (abs(pulled) < 1f) {
+            updatePullVisuals(0f)
+            return
+        }
+        pullAnimator = ValueAnimator.ofFloat(pulled, 0f).apply {
+            duration = 220L
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { anim ->
+                updatePullVisuals(anim.animatedValue as Float)
+            }
+            start()
+        }
+    }
+
     private val tapDetector = GestureDetector(
         activity,
         object : GestureDetector.SimpleOnGestureListener() {
@@ -101,7 +176,88 @@ internal class ReadiumEpubViewer(
     private val rootContainer = object : FrameLayout(activity) {
         override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
             tapDetector.onTouchEvent(ev)
+            if (isVertical && publication != null) {
+                when (ev.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        pullAnimator?.cancel()
+                        pullStartY = ev.y
+                        pullActive = false
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dy = ev.y - pullStartY
+                        val atTop = scrollFraction <= 0.015f
+                        val atBottom = scrollFraction >= 0.985f
+                        val canPullPrev = atTop && dy > touchSlop && hasPreviousSection
+                        val canPullNext = atBottom && dy < -touchSlop && hasNextSection
+                        if (pullActive || canPullPrev || canPullNext) {
+                            if (!pullActive) {
+                                pullActive = true
+                                pullStartY = ev.y
+                            }
+                            val adjustedDy = (ev.y - pullStartY) * 0.55f
+                            val clamped = when {
+                                canPullPrev || adjustedDy > 0f -> adjustedDy.coerceIn(0f, pullMaxPx)
+                                canPullNext || adjustedDy < 0f -> adjustedDy.coerceIn(-pullMaxPx, 0f)
+                                else -> 0f
+                            }
+                            updatePullVisuals(clamped)
+                        }
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        if (pullActive || abs(pullOffsetPx) > 1f) {
+                            releasePull()
+                        }
+                    }
+                }
+            }
             return super.dispatchTouchEvent(ev)
+        }
+    }
+    // Layer 1 (BACK): Pull pill sits strictly underneath/behind fragmentContainer.
+    private val pullPillOverlay = ComposeView(activity).apply {
+        layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+        setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+        setContent {
+            MaterialTheme {
+                val offset = pullOffsetPx
+                val rawProgress = (abs(offset) / pullThresholdPx).coerceIn(0f, 1f)
+                val revealProgress = ((rawProgress - 0.32f) / 0.68f).coerceIn(0f, 1f)
+                val isTop = offset > 2f
+                val isBottom = offset < -2f
+                if ((isTop || isBottom) && revealProgress > 0f) {
+                    val pub = publication
+                    val idx = pub?.let { currentReadingOrderIndex(it) } ?: -1
+                    val targetTitle = if (isTop) {
+                        pub?.readingOrder?.getOrNull(idx - 1)?.title?.takeIf { it.isNotBlank() }
+                            ?: "Previous chapter"
+                    } else {
+                        pub?.readingOrder?.getOrNull(idx + 1)?.title?.takeIf { it.isNotBlank() }
+                            ?: "Next chapter"
+                    }
+                    val ready = rawProgress >= 0.98f
+                    val label = if (ready) "Release: $targetTitle" else "Pull: $targetTitle"
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        PullArrowPill(
+                            label = label,
+                            isTop = isTop,
+                            progress = revealProgress,
+                            ready = ready,
+                            modifier = Modifier
+                                .align(if (isTop) Alignment.TopCenter else Alignment.BottomCenter)
+                                .padding(
+                                    top = if (isTop) 20.dp else 0.dp,
+                                    bottom = if (!isTop) 20.dp else 0.dp,
+                                )
+                                .graphicsLayer {
+                                    alpha = revealProgress
+                                    val pillScale = 0.52f + revealProgress * 0.48f
+                                    scaleX = pillScale
+                                    scaleY = pillScale
+                                },
+                        )
+                    }
+                }
+            }
         }
     }
     private val fragmentContainer = FragmentContainerView(activity).apply {
@@ -127,6 +283,7 @@ internal class ReadiumEpubViewer(
     }
 
     init {
+        rootContainer.addView(pullPillOverlay)
         rootContainer.addView(fragmentContainer)
         rootContainer.addView(loadingSpinner)
         rootContainer.addView(errorLabel)
@@ -141,12 +298,15 @@ internal class ReadiumEpubViewer(
     private var locatorJob: Job? = null
     private var prefsJob: Job? = null
     private var extraPrefsJob: Job? = null
+    private var autoScrollJob: Job? = null
+    private var autoScrollTickJob: Job? = null
     private var ttsJob: Job? = null
     private var currentLocator: Locator? = null
     private var lastInjectedDocument: String? = null
     private var lastCustomJsDocument: String? = null
     private var speakAfterTurn = false
     private var isDestroyed = false
+    private val userFontCssCache = mutableMapOf<String, String>()
 
     private val tts: NovelTts by lazy {
         NovelTts(
@@ -426,6 +586,17 @@ internal class ReadiumEpubViewer(
                 }
         }
 
+        autoScrollJob?.cancel()
+        autoScrollJob = activity.lifecycleScope.launch {
+            merge(
+                novelPrefs.autoScrollEnabled.changes(),
+                novelPrefs.autoScrollSpeedDp.changes(),
+                novelPrefs.pageModePref.changes(),
+            ).collectLatest {
+                restartAutoScrollTicker(nav)
+            }
+        }
+
         ttsJob?.cancel()
         ttsJob = activity.lifecycleScope.launch {
             merge(
@@ -479,7 +650,50 @@ internal class ReadiumEpubViewer(
         }
     }
 
+    private fun restartAutoScrollTicker(nav: EpubNavigatorFragment) {
+        autoScrollTickJob?.cancel()
+        val enabled = novelPrefs.autoScrollEnabled.get() &&
+            novelPrefs.pageMode == NovelPageLayout.PageMode.CONTINUOUS
+        if (!enabled) return
+        val pxPerSec = novelPrefs.autoScrollSpeedDp.get() * activity.resources.displayMetrics.density
+        val stepPx = (pxPerSec / 30f).coerceAtLeast(0.5f)
+        autoScrollTickJob = activity.lifecycleScope.launch {
+            while (isActive && !isDestroyed) {
+                delay(33L)
+                runCatching { nav.evaluateJavascript("window.scrollBy(0, $stepPx);") }
+            }
+        }
+    }
+
     private fun buildExtraCss(): String = buildString {
+        val t = effectiveTypography().sanitized()
+
+        // User-imported font (@font-face only when a user font is explicitly selected).
+        if (t.fontFamily.startsWith(NovelFonts.PREFIX)) {
+            val css = userFontCssCache.getOrPut(t.fontFamily) {
+                NovelFonts.load(activity, t.fontFamily)?.let { NovelFonts.faceCss(t.fontFamily, it) }.orEmpty()
+            }
+            if (css.isNotBlank()) {
+                appendLine(css)
+                val quoted = "\"${t.fontFamily.replace("\"", "")}\""
+                appendLine("body, p, li, blockquote { font-family: $quoted !important; }")
+            }
+        }
+
+        // Scoped opt-in overrides (only injected when explicitly turned ON).
+        if (t.boldText == true) {
+            appendLine("body, p, li, blockquote { font-weight: 700 !important; }")
+        }
+        if (t.italicText == true) {
+            appendLine("body, p, li, blockquote { font-style: italic !important; }")
+        }
+        if (t.textShadow == true) {
+            appendLine("body, p, li, blockquote { text-shadow: 0.04em 0.04em 0.07em !important; }")
+        }
+        if (t.textOutline == true) {
+            appendLine("body, p, li, blockquote { -webkit-text-stroke: 0.3px currentColor !important; }")
+        }
+
         // Hide illustrations toggle
         if (!novelPrefs.showImages.get()) {
             appendLine("img, svg:has(> image), video { display: none !important; }")
@@ -768,10 +982,13 @@ internal class ReadiumEpubViewer(
 
     override fun destroy() {
         isDestroyed = true
+        pullAnimator?.cancel()
         openJob?.cancel()
         locatorJob?.cancel()
         prefsJob?.cancel()
         extraPrefsJob?.cancel()
+        autoScrollJob?.cancel()
+        autoScrollTickJob?.cancel()
         ttsJob?.cancel()
         runCatching { tts.shutdown() }
         runCatching {
