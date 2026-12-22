@@ -106,6 +106,14 @@ data object BatchAddRoute : NavKey
 data class PagePreviewRoute(val mangaId: Long) : NavKey
 // SY <--
 
+// KMK --> Kotatsu-style zero-side-effect chapter preview
+@Serializable
+data class ChapterPreviewRoute(
+    val mangaId: Long,
+    val chapterId: Long,
+) : NavKey
+// KMK <--
+
 // Library tab
 @Serializable
 data class GlobalSearchRoute(

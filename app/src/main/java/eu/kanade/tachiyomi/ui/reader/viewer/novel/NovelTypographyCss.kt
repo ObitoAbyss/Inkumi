@@ -240,7 +240,10 @@ object NovelTypographyCss {
             // a book without reader margins can still carry a full-bleed `<img>` wider than the
             // column, and the alternative to this rule is horizontal scroll mid-sentence — the one
             // direction of reading a book must never open.
-            appendLine("img, svg, video { max-width: 100% !important; height: auto !important; }")
+            appendLine(".kmk-seg { display: block !important; width: 100% !important; max-width: 100% !important; clear: both !important; box-sizing: border-box !important; }")
+            appendLine("img, svg, video { max-width: 100% !important; height: auto !important; box-sizing: border-box !important; }")
+            appendLine("svg:has(> image) { display: block !important; width: 100% !important; margin: 0 auto !important; }")
+            appendLine("img { contain: layout style; }")
 
             // The synthesized cover page (EpubTextSource prepends one when the book declares a
             // cover its spine never shows). The reader's own rules above would otherwise restyle
@@ -249,8 +252,10 @@ object NovelTypographyCss {
             // after every other rule for the same reason the whole stylesheet is last: `!important`
             // against `!important` is decided by source order. Inert in every document that is not
             // the cover.
-            appendLine("body.kmk-cover { display: flex !important; align-items: center !important; justify-content: center !important; margin: 0 !important; height: 100vh !important; overflow: hidden !important; }")
-            appendLine("img#kmk-cover-img { max-width: 100% !important; max-height: 100% !important; width: auto !important; height: auto !important; object-fit: contain !important; }")
+            appendLine("body.kmk-cover:not(:has(> .kmk-seg)) { display: flex !important; align-items: center !important; justify-content: center !important; margin: 0 !important; height: 100vh !important; overflow: hidden !important; }")
+            appendLine("body.kmk-cover:has(> .kmk-seg) { display: block !important; height: auto !important; min-height: 0 !important; overflow: visible !important; }")
+            appendLine("body.kmk-cover > .kmk-seg { text-align: center !important; }")
+            appendLine("img#kmk-cover-img { display: block !important; margin: 0 auto !important; max-width: 100% !important; max-height: 100vh !important; width: auto !important; height: auto !important; object-fit: contain !important; }")
             appendLine("/* end komikku typography */")
         }
     }

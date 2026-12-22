@@ -114,7 +114,7 @@ fun ReaderSettingsDialog(
                     SettingsTab.ReadingMode -> ReadingModePage(screenModel)
                     SettingsTab.General -> GeneralPage(screenModel)
                     // KMK -->
-                    SettingsTab.Book -> NovelTypographyPage()
+                    SettingsTab.Book -> NovelTypographyPage(readerPrefs = screenModel.preferences)
                     // KMK <--
                     SettingsTab.ColorFilter -> ColorFilterPage(screenModel)
                     null -> Unit

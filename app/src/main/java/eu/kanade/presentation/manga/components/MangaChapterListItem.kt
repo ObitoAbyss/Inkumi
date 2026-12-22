@@ -18,8 +18,10 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Done
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FileDownloadOff
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.RemoveDone
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
@@ -74,6 +76,9 @@ fun MangaChapterListItem(
     onDownloadClick: ((ChapterDownloadAction) -> Unit)?,
     onChapterSwipe: (LibraryPreferences.ChapterSwipeAction) -> Unit,
     modifier: Modifier = Modifier,
+    // KMK -->
+    onPreviewClick: (() -> Unit)? = null,
+    // KMK <--
 ) {
     // KMK -->
     val swipeBackground = MaterialTheme.colorScheme.primaryContainer
@@ -215,6 +220,20 @@ fun MangaChapterListItem(
                             )
                         }
                     }
+                }
+            }
+
+            if (onPreviewClick != null) {
+                IconButton(
+                    onClick = onPreviewClick,
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.GridView,
+                        contentDescription = stringResource(tachiyomi.i18n.kmk.KMR.strings.action_preview_chapter),
+                        tint = LocalContentColor.current.copy(alpha = SECONDARY_ALPHA),
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
 

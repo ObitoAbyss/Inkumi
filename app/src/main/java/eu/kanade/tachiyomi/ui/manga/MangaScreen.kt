@@ -80,6 +80,7 @@ import kotlinx.coroutines.launch
 import logcat.LogPriority
 import mihon.app.di.globalAppGraph
 import mihon.core.navigation.CategoryRoute
+import mihon.core.navigation.ChapterPreviewRoute
 import mihon.core.navigation.GlobalSearchRoute
 import mihon.core.navigation.MangaNotesRoute
 import mihon.core.navigation.MangaRoute
@@ -506,6 +507,21 @@ private fun MangaDetailContent(
             successState.manga.favorite && successState.manga.isLocal()
         },
         hazeState = hazeState,
+        onPreviewChapterClicked = if (
+            !successState.manga.isLightNovel &&
+            successState.source !is eu.kanade.tachiyomi.source.text.TextSource
+        ) {
+            { chapter ->
+                backStack.add(
+                    ChapterPreviewRoute(
+                        mangaId = successState.manga.id,
+                        chapterId = chapter.id,
+                    ),
+                )
+            }
+        } else {
+            null
+        },
         // KMK <--
     )
 

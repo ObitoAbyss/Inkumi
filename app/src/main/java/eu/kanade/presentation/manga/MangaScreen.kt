@@ -221,6 +221,7 @@ fun MangaScreen(
     // library; there is nothing to decide for a comic from an extension.
     onToggleEntryTypeClick: (() -> Unit)?,
     hazeState: HazeState,
+    onPreviewChapterClicked: ((Chapter) -> Unit)? = null,
     // KMK <--
 ) {
     val context = LocalContext.current
@@ -301,6 +302,7 @@ fun MangaScreen(
             onStopRereadingClick = onStopRereadingClick,
             onToggleEntryTypeClick = onToggleEntryTypeClick,
             hazeState = hazeState,
+            onPreviewChapterClicked = onPreviewChapterClicked,
             onBlacklistClicked = onBlacklistClicked,
             onBookmarkColorClicked = { pendingBookmarkColorTargets = it },
             // KMK <--
@@ -374,6 +376,7 @@ fun MangaScreen(
             onBlacklistClicked = onBlacklistClicked,
             onBookmarkColorClicked = { pendingBookmarkColorTargets = it },
             onToggleEntryTypeClick = onToggleEntryTypeClick,
+            onPreviewChapterClicked = onPreviewChapterClicked,
             // KMK <--
         )
     }
@@ -479,6 +482,7 @@ private fun MangaScreenSmallImpl(
     // library; there is nothing to decide for a comic from an extension.
     onToggleEntryTypeClick: (() -> Unit)?,
     hazeState: HazeState,
+    onPreviewChapterClicked: ((Chapter) -> Unit)? = null,
     // KMK <--
 ) {
     val chapterListState = rememberLazyListState()
@@ -958,6 +962,7 @@ private fun MangaScreenSmallImpl(
                         onDownloadChapter = onDownloadChapter,
                         onChapterSelected = onChapterSelected,
                         onChapterSwipe = onChapterSwipe,
+                        onPreviewChapterClicked = onPreviewChapterClicked,
                     )
                 }
             }
@@ -1052,6 +1057,7 @@ private fun MangaScreenLargeImpl(
     // library; there is nothing to decide for a comic from an extension.
     onToggleEntryTypeClick: (() -> Unit)?,
     hazeState: HazeState,
+    onPreviewChapterClicked: ((Chapter) -> Unit)? = null,
     // KMK <--
 ) {
     val layoutDirection = LocalLayoutDirection.current
@@ -1501,6 +1507,7 @@ private fun MangaScreenLargeImpl(
                                 onDownloadChapter = onDownloadChapter,
                                 onChapterSelected = onChapterSelected,
                                 onChapterSwipe = onChapterSwipe,
+                                onPreviewChapterClicked = onPreviewChapterClicked,
                             )
                         }
                     }

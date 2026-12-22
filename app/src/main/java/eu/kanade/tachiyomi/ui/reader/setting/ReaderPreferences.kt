@@ -125,6 +125,10 @@ class ReaderPreferences(
 
     fun webtoonDisableZoomOut() = preferenceStore.getBoolean("webtoon_disable_zoom_out", false)
 
+    // KMK --> Optional pull-up / pull-down arrow transition between chapters in continuous/webtoon mode.
+    fun pullToSwitchChapter() = preferenceStore.getBoolean("pref_pull_to_switch_chapter", false)
+    // KMK <--
+
     // KMK -->
     fun pagedDisableZoomIn() = preferenceStore.getBoolean("paged_disable_zoom_in", false)
     // KMK <--

@@ -406,6 +406,7 @@
                      legacy scheme above stays so a secrets file registered against it keeps
                      working. -->
                 <data android:scheme="${applicationId}" />
+                <data android:scheme="${googleDriveRedirectScheme}" />
             </intent-filter>
         </activity>
 

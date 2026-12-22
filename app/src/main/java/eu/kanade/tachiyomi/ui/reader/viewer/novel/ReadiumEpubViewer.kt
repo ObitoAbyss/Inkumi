@@ -1,0 +1,895 @@
+package eu.kanade.tachiyomi.ui.reader.viewer.novel
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.PointF
+import android.net.Uri
+import android.os.Bundle
+import android.view.GestureDetector
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.widget.FrameLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.fragment.app.FragmentContainerView
+import androidx.lifecycle.lifecycleScope
+import eu.kanade.tachiyomi.ui.reader.ReaderActivity
+import eu.kanade.tachiyomi.ui.reader.loader.TextPageLoader
+import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
+import eu.kanade.tachiyomi.ui.reader.model.ViewerChapters
+import eu.kanade.tachiyomi.ui.reader.setting.NovelTypographyPreferences
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
+import eu.kanade.tachiyomi.ui.reader.shouldPersistReadingPosition
+import eu.kanade.tachiyomi.ui.reader.viewer.ViewerNavigation
+import eu.kanade.tachiyomi.ui.reader.viewer.navigation.DisabledNavigation
+import eu.kanade.tachiyomi.ui.reader.viewer.navigation.EdgeNavigation
+import eu.kanade.tachiyomi.ui.reader.viewer.navigation.KindlishNavigation
+import eu.kanade.tachiyomi.ui.reader.viewer.navigation.LNavigation
+import eu.kanade.tachiyomi.ui.reader.viewer.navigation.RightAndLeftNavigation
+import eu.kanade.tachiyomi.util.system.readerBackgroundColor
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import logcat.LogPriority
+import org.readium.r2.navigator.epub.EpubNavigatorFactory
+import org.readium.r2.navigator.epub.EpubNavigatorFragment
+import org.readium.r2.navigator.epub.EpubPreferences
+import org.readium.r2.navigator.epub.css.FontStyle
+import org.readium.r2.navigator.input.InputListener
+import org.readium.r2.navigator.input.TapEvent
+import org.readium.r2.navigator.preferences.ColumnCount
+import org.readium.r2.navigator.preferences.FontFamily
+import org.readium.r2.navigator.preferences.TextAlign
+import org.readium.r2.navigator.preferences.Theme
+import org.readium.r2.shared.ExperimentalReadiumApi
+import org.readium.r2.shared.publication.Link
+import org.readium.r2.shared.publication.Locator
+import org.readium.r2.shared.publication.Publication
+import org.readium.r2.shared.publication.services.positionsByReadingOrder
+import org.readium.r2.shared.util.AbsoluteUrl
+import org.readium.r2.shared.util.asset.AssetRetriever
+import org.readium.r2.shared.util.getOrElse
+import org.readium.r2.shared.util.http.DefaultHttpClient
+import org.readium.r2.streamer.PublicationOpener
+import org.readium.r2.streamer.parser.DefaultPublicationParser
+import tachiyomi.core.common.util.system.logcat
+import kotlin.math.roundToInt
+import org.readium.r2.navigator.preferences.Color as ReadiumColor
+
+/**
+ * EPUB viewer backed by the Readium Kotlin Toolkit (`EpubNavigatorFragment`).
+ *
+ * Keeps Inkumi's own chrome, theme, typography settings, built-in fonts, hide-images toggle,
+ * custom CSS/JS, TTS, tap zones, TOC sheet, in-book search, seekbar, and progress overlay —
+ * while delegating archive streaming, layout, pagination, and continuous scrolling to Readium.
+ */
+@OptIn(ExperimentalReadiumApi::class, FlowPreview::class)
+internal class ReadiumEpubViewer(
+    private val activity: ReaderActivity,
+    private val epubUri: Uri,
+    override val chapterLoader: TextPageLoader?,
+    private val readerPrefs: ReaderPreferences,
+    private val novelPrefs: NovelTypographyPreferences,
+) : BookViewer {
+
+    private val containerId = View.generateViewId()
+    private val fragmentTag = "${FRAGMENT_TAG_PREFIX}$containerId"
+
+    private val tapDetector = GestureDetector(
+        activity,
+        object : GestureDetector.SimpleOnGestureListener() {
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                handleTap(PointF(e.x, e.y))
+                return false
+            }
+        },
+    )
+
+    private val rootContainer = object : FrameLayout(activity) {
+        override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+            tapDetector.onTouchEvent(ev)
+            return super.dispatchTouchEvent(ev)
+        }
+    }
+    private val fragmentContainer = FragmentContainerView(activity).apply {
+        id = containerId
+        layoutParams = FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+    }
+    private val loadingSpinner = ProgressBar(activity).apply {
+        layoutParams = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.CENTER,
+        )
+    }
+    private val errorLabel = TextView(activity).apply {
+        visibility = View.GONE
+        gravity = Gravity.CENTER
+        setPadding(48, 48, 48, 48)
+        setTextColor(Color.WHITE)
+        layoutParams = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT,
+        )
+    }
+
+    init {
+        rootContainer.addView(fragmentContainer)
+        rootContainer.addView(loadingSpinner)
+        rootContainer.addView(errorLabel)
+        updateRootBackground()
+    }
+
+    private var chapters: ViewerChapters? = null
+    private var publication: Publication? = null
+    private var positionsByReadingOrder: List<List<Locator>> = emptyList()
+    private var navigator: EpubNavigatorFragment? = null
+    private var openJob: Job? = null
+    private var locatorJob: Job? = null
+    private var prefsJob: Job? = null
+    private var extraPrefsJob: Job? = null
+    private var ttsJob: Job? = null
+    private var currentLocator: Locator? = null
+    private var lastInjectedDocument: String? = null
+    private var lastCustomJsDocument: String? = null
+    private var speakAfterTurn = false
+    private var isDestroyed = false
+
+    private val tts: NovelTts by lazy {
+        NovelTts(
+            context = activity,
+            main = { r -> rootContainer.post(r) },
+            onDocumentEnd = {
+                if (isDestroyed || !novelPrefs.ttsEnabled.get()) return@NovelTts
+                if (hasNextSection) {
+                    speakAfterTurn = true
+                    nextSection()
+                } else {
+                    novelPrefs.ttsEnabled.set(false)
+                }
+            },
+        )
+    }
+
+    private val httpClient by lazy { DefaultHttpClient() }
+    private val assetRetriever by lazy { AssetRetriever(activity.contentResolver, httpClient) }
+    private val publicationOpener by lazy {
+        PublicationOpener(
+            publicationParser = DefaultPublicationParser(
+                context = activity.applicationContext,
+                httpClient = httpClient,
+                assetRetriever = assetRetriever,
+                pdfFactory = null,
+            ),
+        )
+    }
+
+    override val isVertical: Boolean
+        get() = novelPrefs.pageMode == NovelPageLayout.PageMode.CONTINUOUS
+
+    override val currentReaderPage: ReaderPage?
+        get() {
+            val pages = chapters?.currChapter?.pages ?: return null
+            val href = currentDocument ?: return pages.firstOrNull()
+            val normalizedHref = normalizeHref(href)
+            return pages.firstOrNull { page ->
+                val url = page.textPage?.url ?: return@firstOrNull false
+                val normalizedUrl = normalizeHref(url)
+                normalizedUrl == normalizedHref ||
+                    normalizedHref.endsWith("/$normalizedUrl") ||
+                    normalizedUrl.endsWith("/$normalizedHref") ||
+                    normalizedHref.endsWith(normalizedUrl) ||
+                    normalizedUrl.endsWith(normalizedHref)
+            } ?: pages.firstOrNull()
+        }
+
+    override var currentDocument: String? = null
+        private set
+
+    override var currentSectionName: String? by mutableStateOf(null)
+        private set
+
+    override var bookProgressPercent by mutableStateOf<Int?>(null)
+        private set
+
+    override var scrollFraction by mutableStateOf(0f)
+        private set
+
+    override var chapterPage by mutableStateOf<NovelChapterPage?>(null)
+        private set
+
+    override var typography by mutableStateOf(effectiveTypography())
+        private set
+
+    override val hasNextSection: Boolean
+        get() {
+            val pub = publication ?: return false
+            val idx = currentReadingOrderIndex(pub)
+            return idx >= 0 && idx < pub.readingOrder.lastIndex
+        }
+
+    override val hasPreviousSection: Boolean
+        get() {
+            val pub = publication ?: return false
+            val idx = currentReadingOrderIndex(pub)
+            return idx > 0
+        }
+
+    override fun getView(): View = rootContainer
+
+    override fun setChapters(chapters: ViewerChapters) {
+        val chapterChanged = this.chapters?.currChapter?.chapter?.url != chapters.currChapter.chapter.url
+        this.chapters = chapters
+        if (publication == null && openJob?.isActive != true) {
+            openPublication(chapters)
+        } else if (chapterChanged && publication != null) {
+            restoreSavedLocator(chapters)
+        }
+    }
+
+    private fun openPublication(chapters: ViewerChapters) {
+        loadingSpinner.visibility = View.VISIBLE
+        errorLabel.visibility = View.GONE
+
+        openJob = activity.lifecycleScope.launch {
+            val urlString = epubUri.toString()
+            val absUrl = AbsoluteUrl(urlString)
+            if (absUrl == null) {
+                showError("Invalid EPUB URI: $urlString")
+                return@launch
+            }
+
+            val opened = withContext(Dispatchers.IO) {
+                val asset = assetRetriever.retrieve(absUrl).getOrElse { error ->
+                    logcat(LogPriority.ERROR) { "Readium: retrieve failed for $urlString: ${error.message}" }
+                    return@withContext null to error.message
+                }
+                val pub = publicationOpener.open(asset, allowUserInteraction = false).getOrElse { error ->
+                    logcat(LogPriority.ERROR) { "Readium: open failed for $urlString: ${error.message}" }
+                    runCatching { asset.close() }
+                    return@withContext null to error.message
+                }
+                pub to null
+            }
+
+            if (isDestroyed) {
+                opened.first?.close()
+                return@launch
+            }
+
+            val pub = opened.first
+            if (pub == null) {
+                showError(opened.second ?: "Failed to open EPUB")
+                return@launch
+            }
+
+            val positions = withContext(Dispatchers.IO) {
+                runCatching { pub.positionsByReadingOrder() }
+                    .getOrDefault(emptyList())
+            }
+            if (isDestroyed) {
+                pub.close()
+                return@launch
+            }
+
+            publication = pub
+            positionsByReadingOrder = positions
+            attachNavigator(pub, chapters)
+        }
+    }
+
+    private fun attachNavigator(pub: Publication, chapters: ViewerChapters) {
+        val initialLocator = loadSavedLocator(chapters.currChapter.chapter.url)
+        val fragmentConfig = EpubNavigatorFragment.Configuration().apply {
+            servedAssets += "novel-fonts/.*"
+            NovelBuiltinFonts.all.forEach { family ->
+                addFontFamilyDeclaration(FontFamily(family.name)) {
+                    addFontFace {
+                        addSource(family.asset, preload = false)
+                        setFontStyle(FontStyle.NORMAL)
+                    }
+                }
+            }
+        }
+        val factory = EpubNavigatorFactory(pub)
+        val initialPrefs = buildReadiumPreferences()
+
+        val fm = activity.supportFragmentManager
+        removeStaleNavigatorFragments(fm)
+
+        fm.fragmentFactory = factory.createFragmentFactory(
+            initialLocator = initialLocator,
+            initialPreferences = initialPrefs,
+            listener = object : EpubNavigatorFragment.Listener {
+                override fun onExternalLinkActivated(url: AbsoluteUrl) {
+                    runCatching {
+                        activity.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(url.toString())),
+                        )
+                    }
+                }
+            },
+            configuration = fragmentConfig,
+        )
+
+        fm.beginTransaction()
+            .replace(containerId, EpubNavigatorFragment::class.java, Bundle(), fragmentTag)
+            .commitNowAllowingStateLoss()
+
+        val nav = fm.findFragmentByTag(fragmentTag) as? EpubNavigatorFragment
+        navigator = nav
+        loadingSpinner.visibility = View.GONE
+
+        if (nav == null) {
+            showError("Could not initialize EPUB navigator")
+            return
+        }
+
+        nav.addInputListener(
+            object : InputListener {
+                override fun onTap(event: TapEvent): Boolean {
+                    handleTap(event.point)
+                    // Return false so Readium does not swallow internal links or footnotes.
+                    return false
+                }
+            },
+        )
+
+        observeLocator(nav, chapters)
+        observePreferences(nav)
+        observeExtraFeatures(nav, chapters)
+    }
+
+    private fun observeLocator(nav: EpubNavigatorFragment, chapters: ViewerChapters) {
+        locatorJob?.cancel()
+        locatorJob = activity.lifecycleScope.launch {
+            nav.currentLocator.collectLatest { locator ->
+                currentLocator = locator
+                val href = locator.href.toString()
+                val docChanged = href != currentDocument
+                currentDocument = href
+                currentSectionName = locator.title?.takeIf { it.isNotBlank() }
+                    ?: publication?.readingOrder?.firstOrNull {
+                        normalizeHref(it.href.toString()) == normalizeHref(href)
+                    }?.title?.takeIf { it.isNotBlank() }
+                    ?: href.substringAfterLast('/')
+                val docProg = locator.locations.progression
+                if (docProg != null) {
+                    scrollFraction = docProg.toFloat().coerceIn(0f, 1f)
+                }
+                val totalProg = locator.locations.totalProgression
+                if (totalProg != null) {
+                    bookProgressPercent = (totalProg * 100.0).roundToInt().coerceIn(0, 100)
+                }
+                updateChapterPage(locator)
+                if (shouldPersistReadingPosition(activity.viewModel.incognitoMode)) {
+                    saveLocator(chapters.currChapter.chapter.url, locator)
+                }
+                currentReaderPage?.let { activity.onPageSelected(it) }
+
+                if (docChanged || lastInjectedDocument != href) {
+                    lastInjectedDocument = href
+                    applyExtraCssAndFeatures(nav, href)
+                    if (speakAfterTurn && novelPrefs.ttsEnabled.get()) {
+                        speakAfterTurn = false
+                        speakCurrentDocument(nav)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun observePreferences(nav: EpubNavigatorFragment) {
+        prefsJob?.cancel()
+        prefsJob = activity.lifecycleScope.launch {
+            merge(
+                novelPrefs.changes().drop(1),
+                novelPrefs.pageModePref.changes().drop(1),
+                novelPrefs.ignorePublisherCss.changes().drop(1),
+                readerPrefs.readerTheme().changes().drop(1),
+            )
+                .debounce(100)
+                .collectLatest {
+                    typography = effectiveTypography()
+                    updateRootBackground()
+                    nav.submitPreferences(buildReadiumPreferences())
+                }
+        }
+    }
+
+    private fun observeExtraFeatures(nav: EpubNavigatorFragment, chapters: ViewerChapters) {
+        extraPrefsJob?.cancel()
+        extraPrefsJob = activity.lifecycleScope.launch {
+            merge(
+                novelPrefs.showImages.changes().drop(1),
+                novelPrefs.customCssEnabled.changes().drop(1),
+                novelPrefs.customCss.changes().drop(1),
+            )
+                .debounce(100)
+                .collectLatest {
+                    currentDocument?.let { href ->
+                        applyExtraCssAndFeatures(nav, href)
+                    }
+                }
+        }
+
+        ttsJob?.cancel()
+        ttsJob = activity.lifecycleScope.launch {
+            merge(
+                novelPrefs.ttsEnabled.changes(),
+                novelPrefs.ttsRate.changes(),
+            ).collectLatest {
+                if (novelPrefs.ttsEnabled.get()) {
+                    speakCurrentDocument(nav)
+                } else {
+                    speakAfterTurn = false
+                    tts.stop()
+                }
+            }
+        }
+    }
+
+    /**
+     * Injects only minimal, non-layout-breaking CSS (hide images toggle and user custom CSS)
+     * plus user custom JS (once per document). Core typography, theme, font family, and colors
+     * are handled natively by Readium's `EpubPreferences` in [buildReadiumPreferences].
+     */
+    private fun applyExtraCssAndFeatures(
+        nav: EpubNavigatorFragment,
+        href: String,
+    ) {
+        val extraCss = buildExtraCss()
+        val script = buildString {
+            appendLine("(function(){")
+            appendLine("  var old = document.getElementById('kmk-readium-extra');")
+            appendLine("  if (old && old.parentNode) old.parentNode.removeChild(old);")
+            if (extraCss.isNotBlank()) {
+                appendLine("  var s = document.createElement('style');")
+                appendLine("  s.id = 'kmk-readium-extra';")
+                appendLine("  s.textContent = ${NovelScrollBridge.quoteForJs(extraCss)};")
+                appendLine("  if (document.head) document.head.appendChild(s);")
+            }
+            appendLine("})();")
+        }
+
+        activity.lifecycleScope.launch {
+            runCatching { nav.evaluateJavascript(script) }
+
+            // User custom JS (runs once per document load)
+            if (novelPrefs.customJsEnabled.get() && lastCustomJsDocument != href) {
+                val js = novelPrefs.customJs.get()
+                if (js.isNotBlank()) {
+                    lastCustomJsDocument = href
+                    runCatching { nav.evaluateJavascript(js) }
+                }
+            }
+        }
+    }
+
+    private fun buildExtraCss(): String = buildString {
+        // Hide illustrations toggle
+        if (!novelPrefs.showImages.get()) {
+            appendLine("img, svg:has(> image), video { display: none !important; }")
+        }
+
+        // Reader's custom CSS
+        if (novelPrefs.customCssEnabled.get()) {
+            val custom = novelPrefs.customCss.get()
+            if (custom.isNotBlank()) appendLine(custom)
+        }
+    }
+
+    private fun speakCurrentDocument(nav: EpubNavigatorFragment) {
+        activity.lifecycleScope.launch {
+            val raw = runCatching {
+                nav.evaluateJavascript("(document.body && document.body.innerText) || ''")
+            }.getOrNull()
+            val text = NovelScrollBridge.string(raw) ?: return@launch
+            if (text.isBlank()) {
+                if (hasNextSection) {
+                    speakAfterTurn = true
+                    nextSection()
+                }
+                return@launch
+            }
+            tts.start(text, novelPrefs.ttsRate.get())
+        }
+    }
+
+    private fun effectiveTypography(): NovelTypography {
+        val raw = runCatching { novelPrefs.typography() }.getOrDefault(NovelTypography.DEFAULT)
+        if (raw.backgroundColor != null) return raw
+        val fromTheme = NovelReaderTheme.backgroundHex(
+            activity.readerBackgroundColor(readerPrefs.readerTheme().get()),
+        ) ?: return raw
+        return raw.copy(backgroundColor = fromTheme)
+    }
+
+    private fun updateRootBackground() {
+        val bgHex = effectiveTypography().effectiveBackgroundColor
+        val colorInt = bgHex?.let { runCatching { Color.parseColor(it) }.getOrNull() }
+            ?: activity.readerBackgroundColor(readerPrefs.readerTheme().get())
+        rootContainer.setBackgroundColor(colorInt)
+        errorLabel.setTextColor(
+            if (isDarkColor(colorInt)) Color.WHITE else Color.BLACK,
+        )
+    }
+
+    private fun buildReadiumPreferences(): EpubPreferences {
+        val t = effectiveTypography().sanitized()
+        val mode = novelPrefs.pageMode
+        val bgInt = t.effectiveBackgroundColor?.let { runCatching { Color.parseColor(it) }.getOrNull() }
+        val fgInt = t.effectiveFontColor?.let { runCatching { Color.parseColor(it) }.getOrNull() }
+        val isDark = t.forceDark == true || (bgInt != null && isDarkColor(bgInt))
+
+        val family = t.fontFamily.trim().takeIf { it.isNotBlank() }?.let { raw ->
+            when {
+                raw.equals("serif", ignoreCase = true) -> FontFamily.SERIF
+                raw.equals("sans-serif", ignoreCase = true) -> FontFamily.SANS_SERIF
+                raw.equals("monospace", ignoreCase = true) -> FontFamily.MONOSPACE
+                raw.equals("cursive", ignoreCase = true) -> FontFamily.CURSIVE
+                raw.startsWith(NovelBuiltinFonts.PREFIX) -> FontFamily(raw.removePrefix(NovelBuiltinFonts.PREFIX))
+                else -> FontFamily(raw.substringAfter('/'))
+            }
+        }
+
+        val scale = (t.effectiveFontSizePt / 14f).toDouble().coerceIn(0.5, 4.0)
+        val marginScale = ((t.marginLeft + t.marginRight) * 5.0).coerceIn(0.5, 4.0)
+
+        return EpubPreferences(
+            backgroundColor = bgInt?.let { ReadiumColor(it) },
+            textColor = fgInt?.let { ReadiumColor(it) },
+            theme = when {
+                isDark -> Theme.DARK
+                t.backgroundColor?.equals("#f4ecd8", ignoreCase = true) == true -> Theme.SEPIA
+                else -> Theme.LIGHT
+            },
+            scroll = (mode == NovelPageLayout.PageMode.CONTINUOUS),
+            columnCount = if (mode == NovelPageLayout.PageMode.DOUBLE) ColumnCount.TWO else ColumnCount.AUTO,
+            fontFamily = family,
+            fontSize = scale,
+            lineHeight = t.lineSpacing.toDouble().coerceIn(1.0, 2.5),
+            paragraphSpacing = t.paragraphSpacing.toDouble().coerceIn(0.0, 2.0),
+            letterSpacing = t.fontSpacing.toDouble().coerceIn(0.0, 0.5),
+            wordSpacing = t.wordSpacing.toDouble().coerceIn(0.0, 1.0),
+            pageMargins = marginScale,
+            textAlign = t.justified?.let { if (it) TextAlign.JUSTIFY else TextAlign.LEFT },
+            hyphens = t.hyphenation,
+            verticalText = t.verticalWriting,
+            publisherStyles = !novelPrefs.ignorePublisherCss.get(),
+        )
+    }
+
+    private var lastMenuToggleAtMs: Long = 0L
+
+    private fun toggleMenuSafe() {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastMenuToggleAtMs < 350L) return
+        lastMenuToggleAtMs = now
+        activity.runOnUiThread { activity.toggleMenu() }
+    }
+
+    private fun handleTap(point: PointF) {
+        val w = rootContainer.width.takeIf { it > 0 }
+            ?: activity.resources.displayMetrics.widthPixels.takeIf { it > 0 }
+            ?: return
+        val h = rootContainer.height.takeIf { it > 0 }
+            ?: activity.resources.displayMetrics.heightPixels.takeIf { it > 0 }
+            ?: return
+        val relX = (point.x / w).coerceIn(0f, 1f)
+        val relY = (point.y / h).coerceIn(0f, 1f)
+        val isContinuous = novelPrefs.pageMode == NovelPageLayout.PageMode.CONTINUOUS
+        val navMode = if (isContinuous) {
+            readerPrefs.navigationModeWebtoon().get()
+        } else {
+            readerPrefs.navigationModePager().get()
+        }
+        val invertMode = if (isContinuous) {
+            readerPrefs.webtoonNavInverted().get()
+        } else {
+            readerPrefs.pagerNavInverted().get()
+        }
+        logcat(LogPriority.DEBUG) {
+            "Readium: onTap point=(${point.x},${point.y}) size=($w,$h) rel=($relX,$relY) navMode=$navMode"
+        }
+        val navigatorPolicy: ViewerNavigation = when (navMode) {
+            0 -> {
+                if (relX in 0.25f..0.75f && relY in 0.25f..0.75f) {
+                    toggleMenuSafe()
+                } else if (relY < 0.25f || relX < 0.25f) {
+                    moveBackward()
+                } else {
+                    moveForward()
+                }
+                return
+            }
+            1 -> LNavigation()
+            2 -> KindlishNavigation()
+            3 -> EdgeNavigation()
+            4 -> RightAndLeftNavigation()
+            5 -> {
+                if (relX in 0.25f..0.75f && relY in 0.25f..0.75f) {
+                    toggleMenuSafe()
+                }
+                return
+            }
+            else -> LNavigation()
+        }
+        navigatorPolicy.invertMode = invertMode
+        val pos = PointF(relX, relY)
+        when (navigatorPolicy.getAction(pos)) {
+            ViewerNavigation.NavigationRegion.MENU -> toggleMenuSafe()
+            ViewerNavigation.NavigationRegion.NEXT,
+            ViewerNavigation.NavigationRegion.RIGHT,
+            -> moveForward()
+            ViewerNavigation.NavigationRegion.PREV,
+            ViewerNavigation.NavigationRegion.LEFT,
+            -> moveBackward()
+        }
+    }
+
+    override fun moveToPage(page: ReaderPage) {
+        val targetUrl = page.textPage?.url ?: return
+        jumpTo(targetUrl, null)
+    }
+
+    override fun moveForward() {
+        val nav = navigator ?: return
+        activity.lifecycleScope.launch {
+            nav.goForward(animated = false)
+        }
+    }
+
+    override fun moveBackward() {
+        val nav = navigator ?: return
+        activity.lifecycleScope.launch {
+            nav.goBackward(animated = false)
+        }
+    }
+
+    override fun nextSection() {
+        val pub = publication ?: return
+        val nav = navigator ?: return
+        val nextIdx = currentReadingOrderIndex(pub) + 1
+        val link = pub.readingOrder.getOrNull(nextIdx) ?: return
+        val locator = pub.locatorFromLink(link) ?: return
+        activity.lifecycleScope.launch {
+            nav.go(locator, animated = false)
+        }
+    }
+
+    override fun previousSection() {
+        val pub = publication ?: return
+        val nav = navigator ?: return
+        val prevIdx = currentReadingOrderIndex(pub) - 1
+        if (prevIdx < 0) return
+        val link = pub.readingOrder.getOrNull(prevIdx) ?: return
+        val locator = pub.locatorFromLink(link) ?: return
+        activity.lifecycleScope.launch {
+            nav.go(locator, animated = false)
+        }
+    }
+
+    override fun jumpTo(document: String, fragment: String?) {
+        val pub = publication ?: return
+        val nav = navigator ?: return
+        val normalized = normalizeHref(document)
+        val link: Link = pub.readingOrder.firstOrNull {
+            val href = normalizeHref(it.href.toString())
+            href == normalized || href.endsWith(normalized) || normalized.endsWith(href)
+        } ?: return
+
+        val baseLocator = pub.locatorFromLink(link) ?: return
+        val locator = if (!fragment.isNullOrBlank()) {
+            baseLocator.copy(
+                locations = baseLocator.locations.copy(
+                    fragments = listOf(fragment),
+                ),
+            )
+        } else {
+            baseLocator
+        }
+        activity.lifecycleScope.launch {
+            nav.go(locator, animated = false)
+        }
+    }
+
+    override fun jumpToFraction(documentIndex: Int, fraction: Float) {
+        val pub = publication ?: return
+        val nav = navigator ?: return
+        val targetUrl = chapters?.currChapter?.pages?.getOrNull(documentIndex)?.textPage?.url
+        val link: Link = if (targetUrl != null) {
+            val normalized = normalizeHref(targetUrl)
+            pub.readingOrder.firstOrNull {
+                val href = normalizeHref(it.href.toString())
+                href == normalized || href.endsWith(normalized) || normalized.endsWith(href)
+            }
+        } else {
+            null
+        } ?: pub.readingOrder.getOrNull(documentIndex) ?: return
+
+        val baseLocator = pub.locatorFromLink(link) ?: return
+        val target = baseLocator.copy(
+            locations = baseLocator.locations.copy(
+                progression = fraction.toDouble().coerceIn(0.0, 1.0),
+            ),
+        )
+        activity.lifecycleScope.launch {
+            nav.go(target, animated = false)
+        }
+    }
+
+    override fun seekFraction(fraction: Float) {
+        scrollFraction = fraction.coerceIn(0f, 1f)
+    }
+
+    override fun seekFractionEnd() {
+        val current = currentLocator ?: return
+        val nav = navigator ?: return
+        val target = current.copy(
+            locations = current.locations.copy(
+                progression = scrollFraction.toDouble().coerceIn(0.0, 1.0),
+            ),
+        )
+        activity.lifecycleScope.launch {
+            nav.go(target, animated = false)
+        }
+    }
+
+    override fun handleKeyEvent(event: KeyEvent): Boolean {
+        if (event.action != KeyEvent.ACTION_DOWN) return false
+        return when (event.keyCode) {
+            KeyEvent.KEYCODE_VOLUME_DOWN -> {
+                moveForward()
+                true
+            }
+            KeyEvent.KEYCODE_VOLUME_UP -> {
+                moveBackward()
+                true
+            }
+            else -> false
+        }
+    }
+
+    override fun handleGenericMotionEvent(event: MotionEvent): Boolean = false
+
+    override fun destroy() {
+        isDestroyed = true
+        openJob?.cancel()
+        locatorJob?.cancel()
+        prefsJob?.cancel()
+        extraPrefsJob?.cancel()
+        ttsJob?.cancel()
+        runCatching { tts.shutdown() }
+        runCatching {
+            val fm = activity.supportFragmentManager
+            val frag = fm.findFragmentByTag(fragmentTag)
+            if (frag != null) {
+                val tx = fm.beginTransaction().remove(frag)
+                if (!fm.isStateSaved) {
+                    tx.commitNowAllowingStateLoss()
+                } else {
+                    tx.commitAllowingStateLoss()
+                }
+            }
+        }
+        navigator = null
+        positionsByReadingOrder = emptyList()
+        runCatching { publication?.close() }
+        publication = null
+    }
+
+    private fun removeStaleNavigatorFragments(fm: androidx.fragment.app.FragmentManager) {
+        val stale = fm.fragments.filter { it.tag?.startsWith(FRAGMENT_TAG_PREFIX) == true }
+        if (stale.isEmpty()) return
+        runCatching {
+            val tx = fm.beginTransaction()
+            stale.forEach { tx.remove(it) }
+            if (!fm.isStateSaved) {
+                tx.commitNowAllowingStateLoss()
+            } else {
+                tx.commitAllowingStateLoss()
+            }
+        }
+    }
+
+    private fun updateChapterPage(locator: Locator) {
+        val pub = publication ?: run {
+            chapterPage = null
+            return
+        }
+        val sectionIdx = currentReadingOrderIndex(pub)
+        val sectionPositions = positionsByReadingOrder.getOrNull(sectionIdx)
+        if (!sectionPositions.isNullOrEmpty()) {
+            val total = sectionPositions.size
+            val pos = locator.locations.position
+            val matchIdx = if (pos != null) {
+                sectionPositions.indexOfFirst { it.locations.position == pos }
+            } else {
+                -1
+            }
+            val current = when {
+                matchIdx >= 0 -> matchIdx + 1
+                locator.locations.progression != null -> {
+                    val prog = locator.locations.progression!!.coerceIn(0.0, 1.0)
+                    ((prog * (total - 1)).roundToInt() + 1).coerceIn(1, total)
+                }
+                else -> 1
+            }
+            chapterPage = NovelChapterPage(current, total)
+        } else {
+            chapterPage = null
+        }
+    }
+
+    private fun normalizeHref(raw: String): String {
+        val decoded = runCatching { Uri.decode(raw) }.getOrDefault(raw)
+        return decoded
+            .substringBefore('#')
+            .substringBefore('?')
+            .trimStart('/')
+    }
+
+    private fun currentReadingOrderIndex(pub: Publication): Int {
+        val href = currentLocator?.href?.toString() ?: return -1
+        val normalized = normalizeHref(href)
+        return pub.readingOrder.indexOfFirst {
+            normalizeHref(it.href.toString()) == normalized
+        }
+    }
+
+    private fun locatorPrefs() = activity.getSharedPreferences(LOCATOR_PREFS, Context.MODE_PRIVATE)
+
+    private fun saveLocator(chapterUrl: String, locator: Locator) {
+        runCatching {
+            locatorPrefs().edit().putString(chapterUrl, locator.toJSON().toString()).apply()
+        }
+    }
+
+    private fun loadSavedLocator(chapterUrl: String): Locator? {
+        return runCatching {
+            val raw = locatorPrefs().getString(chapterUrl, null) ?: return null
+            Locator.fromJSON(org.json.JSONObject(raw))
+        }.getOrNull()
+    }
+
+    private fun restoreSavedLocator(chapters: ViewerChapters) {
+        val nav = navigator ?: return
+        val saved = loadSavedLocator(chapters.currChapter.chapter.url) ?: return
+        activity.lifecycleScope.launch {
+            nav.go(saved, animated = false)
+        }
+    }
+
+    private fun showError(message: String) {
+        loadingSpinner.visibility = View.GONE
+        errorLabel.text = message
+        errorLabel.visibility = View.VISIBLE
+    }
+
+    private fun isDarkColor(color: Int): Boolean {
+        val r = Color.red(color)
+        val g = Color.green(color)
+        val b = Color.blue(color)
+        val luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
+        return luminance < 0.5
+    }
+
+    companion object {
+        private const val LOCATOR_PREFS = "readium_epub_locators"
+        private const val FRAGMENT_TAG_PREFIX = "readium_epub_navigator_"
+    }
+}

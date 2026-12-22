@@ -152,6 +152,7 @@ private object DownloadedBookPageLoaderProvider : PageLoaderProvider {
         return TextPageLoader(
             source = DownloadedEpubTextSource(request.context, book, request.source),
             chapter = chapter,
+            epubUri = book.uri,
         ).apply { isLocal = true }
     }
 }
@@ -200,7 +201,12 @@ private object TextEntryPageLoaderProvider : PageLoaderProvider {
         val bookSource = request.source as? TextSource ?: return null
         if (!request.manga.isBookEntry(request.source, request.chapter.chapter, provider)) return null
         logcat { "TextEntryPageLoaderProvider: claiming ${request.chapter.chapter.url} as a book" }
-        return TextPageLoader(bookSource, request.chapter.chapter).apply {
+        val epubUri = (request.source as? LocalSource)?.let { local ->
+            runCatching {
+                (local.getFormat(request.chapter.chapter) as? Format.Epub)?.file?.uri
+            }.getOrNull()
+        }
+        return TextPageLoader(bookSource, request.chapter.chapter, epubUri = epubUri).apply {
             isLocal = bookSource !is HttpSource
         }
     }
