@@ -160,13 +160,11 @@ android {
 
     packaging {
         dex {
-            useLegacyPackaging = false
+            useLegacyPackaging = true
         }
         jniLibs {
-            // New ApkCreator (incremental) is significantly faster and does not hang.
-            // DuplicateFileException is already handled via excludes/pickFirsts; legacy
-            // packaging is not needed and disables incremental, causing the 42m hang.
-            useLegacyPackaging = false
+            // Compress native libs inside the APK (~20-25 MB smaller download size).
+            useLegacyPackaging = true
             keepDebugSymbols += listOf(
                 "libandroidx.graphics.path",
                 "libarchive-jni",

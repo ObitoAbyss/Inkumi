@@ -513,7 +513,7 @@ fun ChapterPreviewScreen(
                                         loader = loaded.loader,
                                         bitmapCache = bitmapCache,
                                         isSingleColumn = isSingleColumn,
-                                        showPageBadge = !isSeamlessWebtoon,
+                                        showPageBadge = true,
                                         maxDecodeWidthPx = decodeMaxWidthPx,
                                         aspectRatio = knownRatio ?: 0.7f,
                                         onAspectRatioKnown = { ratio ->
@@ -719,9 +719,7 @@ private fun PreviewPageTile(
             .aspectRatio(
                 aspectRatio.coerceIn(if (isSingleColumn) 0.08f else 0.35f, 3f),
             )
-            .background(
-                if (isSingleColumn) Color.Black else MaterialTheme.colorScheme.surfaceContainerLow,
-            )
+            .background(Color.Transparent)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
