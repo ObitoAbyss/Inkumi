@@ -25,4 +25,19 @@ internal interface BookViewer : Viewer {
     fun jumpToFraction(documentIndex: Int, fraction: Float)
     fun seekFraction(fraction: Float)
     fun seekFractionEnd()
+
+    /** Reads raw bytes for an image URL inside the open book (used by Readium's image viewer). */
+    suspend fun readImageBytes(imageUrl: String): ByteArray? = null
+
+    /** Applies saved highlights / footnote bridge hooks when supported by the viewer. */
+    fun addHighlight(
+        selection: NovelHighlights.Selection,
+        color: Int,
+        page: eu.kanade.tachiyomi.ui.reader.model.ReaderPage,
+    ) {}
+
+    fun removeHighlight(
+        id: String,
+        page: eu.kanade.tachiyomi.ui.reader.model.ReaderPage,
+    ) {}
 }

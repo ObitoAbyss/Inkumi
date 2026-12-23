@@ -1074,7 +1074,7 @@ internal class NovelWebViewer(
      * again. Adding re-runs the page-side apply with the whole list rather than wrapping
      * incrementally, because the apply is idempotent against marks it made itself.
      */
-    fun addHighlight(selection: NovelHighlights.Selection, color: Int, page: ReaderPage) {
+    override fun addHighlight(selection: NovelHighlights.Selection, color: Int, page: ReaderPage) {
         val chapterUrl = page.chapter.chapter.url
         val highlight = NovelHighlights.Highlight(
             id = java.util.UUID.randomUUID().toString(),
@@ -1090,7 +1090,7 @@ internal class NovelWebViewer(
     }
 
     /** Unwraps [id] in the live document and drops it from the open chapter's store. */
-    fun removeHighlight(id: String, page: ReaderPage) {
+    override fun removeHighlight(id: String, page: ReaderPage) {
         val chapterUrl = page.chapter.chapter.url
         novelPrefs.setHighlights(chapterUrl, novelPrefs.highlights(chapterUrl).filterNot { it.id == id })
         evaluateJs(NovelHighlights.removeScript(id))

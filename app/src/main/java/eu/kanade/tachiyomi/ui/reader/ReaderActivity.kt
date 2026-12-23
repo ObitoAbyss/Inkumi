@@ -441,6 +441,16 @@ class ReaderActivity : BaseActivity() {
                     is ReaderViewModel.Event.CopyImage -> {
                         onCopyImageResult(event.uri)
                     }
+                    is ReaderViewModel.Event.ShareBookImage -> {
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "image/*"
+                            putExtra(Intent.EXTRA_STREAM, event.uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        runCatching {
+                            startActivity(Intent.createChooser(shareIntent, getString(MR.strings.action_share.resourceId)))
+                        }
+                    }
                     is ReaderViewModel.Event.SetCoverResult -> {
                         onSetAsCoverResult(event.result)
                     }
@@ -717,6 +727,14 @@ class ReaderActivity : BaseActivity() {
                             onDismissRequest = onDismissRequest,
                             onSetAsCover = { viewModel.setBookImageAsCover(dialog.imageUrl) },
                             getImageBytes = viewModel::getBookImageBytes,
+                            onSave = {
+                                if (externalStoragePermissionNotGranted) {
+                                    permissionRequester.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                                } else {
+                                    viewModel.saveBookImage(dialog.imageUrl)
+                                }
+                            },
+                            onShare = { viewModel.shareBookImage(dialog.imageUrl) },
                         )
                     }
                 }
@@ -748,11 +766,11 @@ class ReaderActivity : BaseActivity() {
                         NovelHighlightSheet(
                             selection = dialog.selection,
                             onHighlight = { color ->
-                                novelViewer?.addHighlight(dialog.selection, color, dialog.page)
+                                (state.viewer as? BookViewer)?.addHighlight(dialog.selection, color, dialog.page)
                             },
                             onRemove = {
                                 dialog.selection.existingId?.let { id ->
-                                    novelViewer?.removeHighlight(id, dialog.page)
+                                    (state.viewer as? BookViewer)?.removeHighlight(id, dialog.page)
                                 }
                             },
                             onCopy = {

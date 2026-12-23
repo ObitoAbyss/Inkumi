@@ -14,6 +14,7 @@ import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.ui.reader.loader.TextPageLoader
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
+import eu.kanade.tachiyomi.ui.reader.viewer.novel.BookViewer
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.PagerViewer
 import eu.kanade.tachiyomi.ui.reader.viewer.pager.R2LPagerViewer
 import eu.kanade.tachiyomi.util.editCover
@@ -354,6 +355,76 @@ internal class ReaderImageActions(
         }
     }
 
+    fun saveBookImage(imageUrl: String) {
+        val currentManga = provideManga() ?: return
+        val chapter = provideState().currentChapter?.chapter ?: return
+        scope.launchNonCancellable {
+            try {
+                val bytes = getBookImageBytes(imageUrl) ?: throw Exception("Could not read image")
+                val baseName = imageUrl.substringBefore('?').substringBefore('#').substringAfterLast('/')
+                    .substringBeforeLast('.')
+                    .ifBlank { "illustration" }
+                val filename = DiskUtil.buildValidFilename(
+                    "${currentManga.title} - ${chapter.name} - $baseName",
+                    MAX_FILE_NAME_BYTES,
+                )
+                val uri = imageSaver.save(
+                    image = Image.Page(
+                        inputStream = { ByteArrayInputStream(bytes) },
+                        name = filename,
+                        location = Location.Pictures.create(DiskUtil.buildValidFilename(currentManga.title)),
+                    ),
+                )
+                sendEvent(ReaderViewModel.Event.SavedImage(ReaderSaveImageResult.Success(uri)))
+            } catch (e: Throwable) {
+                logcat(LogPriority.ERROR, e)
+                sendEvent(ReaderViewModel.Event.SavedImage(ReaderSaveImageResult.Error(e)))
+            }
+        }
+    }
+
+    fun shareBookImage(imageUrl: String) {
+        val currentManga = provideManga() ?: return
+        val chapter = provideState().currentChapter?.chapter ?: return
+        val destDir = context.cacheImageDir
+        scope.launchNonCancellable {
+            try {
+                val bytes = getBookImageBytes(imageUrl) ?: return@launchNonCancellable
+                val baseName = imageUrl.substringBefore('?').substringBefore('#').substringAfterLast('/')
+                    .substringBeforeLast('.')
+                    .ifBlank { "illustration" }
+                val filename = DiskUtil.buildValidFilename(
+                    "${currentManga.title} - ${chapter.name} - $baseName",
+                    MAX_FILE_NAME_BYTES,
+                )
+                destDir.deleteRecursively()
+                val uri = imageSaver.save(
+                    image = Image.Page(
+                        inputStream = { ByteArrayInputStream(bytes) },
+                        name = filename,
+                        location = Location.Cache,
+                    ),
+                )
+                sendEvent(ReaderViewModel.Event.ShareBookImage(uri))
+            } catch (e: Throwable) {
+                logcat(LogPriority.ERROR, e)
+            }
+        }
+    }
+
+    suspend fun getBookImageBytes(imageUrl: String): ByteArray? = withIOContext {
+        runCatching {
+            bookImageStream(imageUrl)?.use { stream -> stream.readBytes() }
+                ?: (provideState().viewer as? BookViewer)?.readImageBytes(imageUrl)
+        }.getOrNull()
+    }
+
+    private suspend fun resolveBookImageStream(imageUrl: String): InputStream? {
+        bookImageStream(imageUrl)?.let { return it }
+        val bytes = (provideState().viewer as? BookViewer)?.readImageBytes(imageUrl) ?: return null
+        return ByteArrayInputStream(bytes)
+    }
+
 /**
      * Sets the image [imageUrl] names — an illustration of the open book, long-pressed in the
      * viewer — as cover, and notifies the UI of the result.
@@ -371,7 +442,7 @@ internal class ReaderImageActions(
                 if (!currentManga.isLocal() && !currentManga.favorite) {
                     ReaderSetAsCoverResult.AddToLibraryFirst
                 } else {
-                    val stream = withIOContext { bookImageStream(imageUrl) }
+                    val stream = withIOContext { resolveBookImageStream(imageUrl) }
                     if (stream == null) {
                         ReaderSetAsCoverResult.Error
                     } else {
@@ -398,19 +469,6 @@ internal class ReaderImageActions(
      * cancelled read simply fails to produce an image, which the viewer already renders as "could
      * not decode".
      */
-    suspend fun getBookImageBytes(imageUrl: String): ByteArray? = withIOContext {
-        runCatching { bookImageStream(imageUrl)?.use { stream -> stream.readBytes() } }.getOrNull()
-    }
-
-/**
-     * Opens an image inside the open book, or null when the URL is not one the chapter can answer.
-     *
-     * The hit test hands over exactly two spellings: a `book.internal` reference, which the
-     * chapter's [eu.kanade.tachiyomi.source.text.TextResourceSource] streams out of the archive,
-     * and a `data:` URI the document inliner embedded in the markup, which decodes into the bytes
-     * the engine drew. Everything else — a plate the book links at from a real server — is not
-     * this book's art to copy, and comes back as null.
-     */
     private fun bookImageStream(imageUrl: String): InputStream? {
         val loader = provideState().currentChapter?.pageLoader as? TextPageLoader ?: return null
         return when {
@@ -420,7 +478,6 @@ internal class ReaderImageActions(
         }
     }
 
-/** Decodes a `data:` URI into the bytes it carries, or null when it is not one this reads. */
     private fun dataUriStream(dataUri: String): InputStream? {
         val payload = dataUri.substringAfter(',', "").trim()
         val header = dataUri.substringBefore(',').removePrefix("data:").lowercase()
@@ -429,7 +486,7 @@ internal class ReaderImageActions(
         if (bytes.isEmpty()) return null
         return ByteArrayInputStream(bytes)
     }
-// KMK <--
+    // KMK <--
 }
 
 enum class ReaderSetAsCoverResult {

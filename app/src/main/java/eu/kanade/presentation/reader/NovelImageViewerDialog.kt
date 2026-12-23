@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -71,6 +73,8 @@ fun NovelImageViewerDialog(
     onDismissRequest: () -> Unit,
     onSetAsCover: () -> Unit,
     getImageBytes: suspend (String) -> ByteArray?,
+    onSave: (() -> Unit)? = null,
+    onShare: (() -> Unit)? = null,
 ) {
     val view = LocalView.current
     val readerPreferences = view.context.appGraph.readerPreferences
@@ -152,6 +156,22 @@ fun NovelImageViewerDialog(
                             imageVector = Icons.Outlined.Image,
                             contentDescription = stringResource(MR.strings.confirm_set_image_as_cover),
                         )
+                    }
+                    if (onSave != null) {
+                        IconButton(onClick = onSave) {
+                            Icon(
+                                imageVector = Icons.Outlined.Save,
+                                contentDescription = stringResource(MR.strings.action_save),
+                            )
+                        }
+                    }
+                    if (onShare != null) {
+                        IconButton(onClick = onShare) {
+                            Icon(
+                                imageVector = Icons.Outlined.Share,
+                                contentDescription = stringResource(MR.strings.action_share),
+                            )
+                        }
                     }
                     IconButton(onClick = onDismissRequest) {
                         Icon(

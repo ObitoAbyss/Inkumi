@@ -1912,6 +1912,10 @@ class ReaderViewModel(
     // KMK -->
     fun setBookImageAsCover(imageUrl: String) = imageActions.setBookImageAsCover(imageUrl)
 
+    fun saveBookImage(imageUrl: String) = imageActions.saveBookImage(imageUrl)
+
+    fun shareBookImage(imageUrl: String) = imageActions.shareBookImage(imageUrl)
+
     suspend fun getBookImageBytes(imageUrl: String): ByteArray? = imageActions.getBookImageBytes(imageUrl)
     // KMK <--
 
@@ -2100,6 +2104,7 @@ class ReaderViewModel(
             // SY <--
         ) : Event
         data class CopyImage(val uri: Uri) : Event
+        data class ShareBookImage(val uri: Uri) : Event
     }
 
     private companion object {
