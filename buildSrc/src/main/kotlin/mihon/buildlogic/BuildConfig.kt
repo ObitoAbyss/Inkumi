@@ -44,12 +44,12 @@ val Project.Config: BuildConfig get() = object : BuildConfig {
     override val shikimoriClientId: String = stringProp("shikimoriClientId", "hst3O_VlZ0HrrXcnZAd6m-SCIc1_mv5cQV-3nQCdJ0E")
     override val shikimoriClientSecret: String = stringProp("shikimoriClientSecret", "n1Pn9AIKvUhDzjehfPt_5nk7xbr4wSnas6djggw_AjE")
     override val shikimoriRedirectUri: String = stringProp("shikimoriRedirectUri", "houri://shikimori-auth")
-    override val mangaBakaClientId: String = stringProp("mangaBakaClientId", "KGYevUxfQRNJcAuYZARthnRYIVIhNAGP")
-    override val mangaBakaRedirectUri: String = stringProp("mangaBakaRedirectUri", "houri://mangabaka-auth")
-    override val hikkaClientReference: String = stringProp("hikkaClientReference", "598ef1f5-b9d2-4e66-8b65-06949d5e14fc")
-    override val hikkaClientSecret: String = stringProp("hikkaClientSecret", "OKwzrNOZxq40psFgfcCUYddnvaeZWDnd34rt7fdcB5GmHoBBQuNTWX61sZs8KECEWVXtMUDtq8QC4t9WX4DwWWYLXEVlgnlUXGT1fWCb-18cZd2m8Co-8HN6JQcjoP-B")
-    override val comickClientId: String = stringProp("comickClientId", "TNHNwmJiTpJcEmDvvBhkqjtSXMEtEFjU")
-    override val comickRedirectUri: String = stringProp("comickRedirectUri", "app.houri:/comick-auth")
+    override val mangaBakaClientId: String = stringProp("mangaBakaClientId", "CuaYouAFTwwKTccLrtfZUGyohgzizZgV")
+    override val mangaBakaRedirectUri: String = stringProp("mangaBakaRedirectUri", "inkumi://mangabaka-auth")
+    override val hikkaClientReference: String = stringProp("hikkaClientReference", "7171aaf1-b90f-4d2a-a49e-5b04db56bd72")
+    override val hikkaClientSecret: String = stringProp("hikkaClientSecret", "ASCxVtxSXGRI3IGyBSLL30fFUpsYERzvSwY1d9fBJ-layAXc_b2uB7J6T48E3mfMnqFznfUW4CtFKP3YYtiA8ZrPsIc8mygoq8VPAoeSiDDmCrSiBoMxt-jCIPAhCGSi")
+    override val comickClientId: String = stringProp("comickClientId", "AMhciAjHWsydFchqXgsZJjxiXrtxIcgG")
+    override val comickRedirectUri: String = stringProp("comickRedirectUri", "app.inkumi:/comick-auth")
     // INKUMI <--
     // A fork whose own Google OAuth client is registered for its application id passes the matching
     // redirect; the default is the one the inherited client (and the manifest's legacy scheme)
