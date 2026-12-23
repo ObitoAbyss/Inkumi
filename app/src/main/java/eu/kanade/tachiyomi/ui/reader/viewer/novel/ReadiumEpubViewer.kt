@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
+import android.os.SystemClock
 import android.util.Base64
 import android.view.GestureDetector
 import android.view.Gravity
@@ -433,6 +434,10 @@ internal class ReadiumEpubViewer(
     private var lastCustomJsDocument: String? = null
     private var speakAfterTurn = false
     private var activeWebViewRef: WeakReference<WebView>? = null
+    private var isSeeking = false
+    private var lastScrollSyncAtMs = 0L
+    private var lastSeekGoAtMs = 0L
+    private var liveSeekJob: Job? = null
     private var isDestroyed = false
     private val userFontCssCache = mutableMapOf<String, String>()
 
@@ -484,19 +489,54 @@ internal class ReadiumEpubViewer(
     private fun hookActiveWebViewLongPress() {
         val wv = findActiveWebView() ?: return
         activeWebViewRef = WeakReference(wv)
-        if (wv.getTag(TAG_LONG_PRESS_HOOKED) == true) return
-        wv.setTag(TAG_LONG_PRESS_HOOKED, true)
-        wv.setOnLongClickListener {
-            val hit = wv.hitTestResult
-            when (hit.type) {
-                WebView.HitTestResult.IMAGE_TYPE -> hit.extra?.let(::openImageViewer) ?: false
-                WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE -> {
-                    wv.requestFocusNodeHref(Message.obtain(focusNodeReply))
-                    true
+        if (wv.getTag(TAG_LONG_PRESS_HOOKED) != true) {
+            wv.setTag(TAG_LONG_PRESS_HOOKED, true)
+            wv.setOnLongClickListener {
+                val hit = wv.hitTestResult
+                when (hit.type) {
+                    WebView.HitTestResult.IMAGE_TYPE -> hit.extra?.let(::openImageViewer) ?: false
+                    WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE -> {
+                        wv.requestFocusNodeHref(Message.obtain(focusNodeReply))
+                        true
+                    }
+                    else -> false
                 }
-                else -> false
             }
         }
+        if (wv.getTag(TAG_SCROLL_HOOKED) != true) {
+            wv.setTag(TAG_SCROLL_HOOKED, true)
+            wv.setOnScrollChangeListener { view, _, scrollY, _, _ ->
+                if (!isVertical || isSeeking) return@setOnScrollChangeListener
+                val now = SystemClock.uptimeMillis()
+                if (now - lastScrollSyncAtMs < 48L) return@setOnScrollChangeListener
+                lastScrollSyncAtMs = now
+                val webView = view as? WebView ?: return@setOnScrollChangeListener
+                val totalHeight = (webView.contentHeight * webViewScale(webView)).toInt()
+                val scrollable = (totalHeight - webView.height).coerceAtLeast(0)
+                if (scrollable <= 0) return@setOnScrollChangeListener
+                val docFrac = (scrollY.toFloat() / scrollable.toFloat()).coerceIn(0f, 1f)
+                scrollFraction = docFrac
+                updateLiveBookProgress(docFrac)
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun webViewScale(webView: WebView): Float = webView.scale
+
+    private fun updateLiveBookProgress(docFraction: Float) {
+        val pub = publication ?: return
+        if (positionsByReadingOrder.isEmpty()) return
+        val idx = currentReadingOrderIndex(pub)
+        if (idx !in positionsByReadingOrder.indices) return
+        val totalPositions = positionsByReadingOrder.sumOf { it.size }.coerceAtLeast(1)
+        var priorPositions = 0
+        for (i in 0 until idx) {
+            priorPositions += positionsByReadingOrder[i].size
+        }
+        val sectionSize = positionsByReadingOrder[idx].size
+        val currentPos = priorPositions + docFraction * sectionSize
+        bookProgressPercent = ((currentPos / totalPositions) * 100.0).roundToInt().coerceIn(0, 100)
     }
 
     private val tts: NovelTts by lazy {
@@ -726,11 +766,11 @@ internal class ReadiumEpubViewer(
                     }?.title?.takeIf { it.isNotBlank() }
                     ?: href.substringAfterLast('/')
                 val docProg = locator.locations.progression
-                if (docProg != null) {
+                if (docProg != null && !isSeeking) {
                     scrollFraction = docProg.toFloat().coerceIn(0f, 1f)
                 }
                 val totalProg = locator.locations.totalProgression
-                if (totalProg != null) {
+                if (totalProg != null && !isSeeking) {
                     bookProgressPercent = (totalProg * 100.0).roundToInt().coerceIn(0, 100)
                 }
                 updateChapterPage(locator)
@@ -1283,15 +1323,35 @@ internal class ReadiumEpubViewer(
     }
 
     override fun seekFraction(fraction: Float) {
-        scrollFraction = fraction.coerceIn(0f, 1f)
-    }
-
-    override fun seekFractionEnd() {
+        isSeeking = true
+        val clamped = fraction.coerceIn(0f, 1f)
+        scrollFraction = clamped
+        updateLiveBookProgress(clamped)
+        val now = SystemClock.uptimeMillis()
+        if (now - lastSeekGoAtMs < 120L) return
+        lastSeekGoAtMs = now
         val current = currentLocator ?: return
         val nav = navigator ?: return
         val target = current.copy(
             locations = current.locations.copy(
-                progression = scrollFraction.toDouble().coerceIn(0.0, 1.0),
+                progression = clamped.toDouble(),
+            ),
+        )
+        liveSeekJob?.cancel()
+        liveSeekJob = activity.lifecycleScope.launch {
+            nav.go(target, animated = false)
+        }
+    }
+
+    override fun seekFractionEnd() {
+        val clamped = scrollFraction.coerceIn(0f, 1f)
+        isSeeking = false
+        liveSeekJob?.cancel()
+        val current = currentLocator ?: return
+        val nav = navigator ?: return
+        val target = current.copy(
+            locations = current.locations.copy(
+                progression = clamped.toDouble(),
             ),
         )
         activity.lifecycleScope.launch {
@@ -1325,6 +1385,7 @@ internal class ReadiumEpubViewer(
         extraPrefsJob?.cancel()
         autoScrollJob?.cancel()
         autoScrollTickJob?.cancel()
+        liveSeekJob?.cancel()
         ttsJob?.cancel()
         runCatching { tts.shutdown() }
         runCatching {
@@ -1447,5 +1508,6 @@ internal class ReadiumEpubViewer(
         private const val FRAGMENT_TAG_PREFIX = "readium_epub_navigator_"
         private const val HIGHLIGHT_GROUP = "inkumi_highlights"
         private const val TAG_LONG_PRESS_HOOKED = 0x4B4D4B01
+        private const val TAG_SCROLL_HOOKED = 0x4B4D4B02
     }
 }
