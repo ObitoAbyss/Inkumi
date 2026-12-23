@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -74,7 +75,8 @@ fun PullToSwitchContainer(
     val haptic = LocalHapticFeedback.current
     val thresholdPx = with(density) { 104.dp.toPx() }
     val maxPullPx = thresholdPx * 1.35f
-    val maxRevealShiftPx = with(density) { 84.dp.toPx() }
+    val pillClearanceDp = maxOf(topRevealPadding, bottomRevealPadding) + 60.dp
+    val maxRevealShiftPx = with(density) { maxOf(104.dp, pillClearanceDp).toPx() }
 
     // Positive = pulling down at top (previous item); Negative = pulling up at bottom (next item).
     var targetPullPx by remember { mutableFloatStateOf(0f) }
@@ -161,7 +163,8 @@ fun PullToSwitchContainer(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            .clipToBounds()
+            .background(Color.Transparent)
             .nestedScroll(nestedScrollConnection),
     ) {
         // Layer 1 (BACK): Pull pill sits strictly underneath/behind the content sheet.
@@ -196,6 +199,8 @@ fun PullToSwitchContainer(
         }
 
         // Layer 2 (FRONT): Content sheet stretches and slides away to reveal the pill behind it.
+        // Uses the container background only when a pull is active or caller supplies an opaque color,
+        // avoiding a double-black clipping band above the revealed area.
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -211,7 +216,7 @@ fun PullToSwitchContainer(
                         }
                     }
                 }
-                .background(contentBackgroundColor),
+                .background(if (isTopPull || isBottomPull) contentBackgroundColor else Color.Transparent),
         ) {
             content()
         }
