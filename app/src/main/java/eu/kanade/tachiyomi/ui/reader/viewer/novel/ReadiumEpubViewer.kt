@@ -91,7 +91,9 @@ import org.readium.r2.shared.util.http.DefaultHttpClient
 import org.readium.r2.streamer.PublicationOpener
 import org.readium.r2.streamer.parser.DefaultPublicationParser
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.presentation.core.components.PullArrowIcon
 import tachiyomi.presentation.core.components.PullArrowPill
+import java.lang.ref.WeakReference
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.pow
@@ -249,7 +251,7 @@ internal class ReadiumEpubViewer(
                         val dy = ev.y - pullStartY
                         val absDx = abs(dx)
                         val absDy = abs(dy)
-                        val activeWebView = findActiveWebView()
+                        val activeWebView = getOrFindActiveWebView()
 
                         // In continuous scroll mode, detect real vertical overscroll at WebView edges
                         // AND require strong horizontal dominance for chapter pulls so diagonal
@@ -328,17 +330,7 @@ internal class ReadiumEpubViewer(
                 val isPositive = offset > 2f
                 val isNegative = offset < -2f
                 if (axis != PullAxis.NONE && (isPositive || isNegative) && revealProgress > 0f) {
-                    val pub = publication
-                    val idx = pub?.let { currentReadingOrderIndex(it) } ?: -1
-                    val targetTitle = if (isPositive) {
-                        pub?.readingOrder?.getOrNull(idx - 1)?.title?.takeIf { it.isNotBlank() }
-                            ?: "Previous chapter"
-                    } else {
-                        pub?.readingOrder?.getOrNull(idx + 1)?.title?.takeIf { it.isNotBlank() }
-                            ?: "Next chapter"
-                    }
                     val ready = rawProgress >= 0.98f
-                    val label = if (ready) "Release: $targetTitle" else "Pull: $targetTitle"
                     val alignment = when {
                         axis == PullAxis.VERTICAL && isPositive -> Alignment.TopCenter
                         axis == PullAxis.VERTICAL && isNegative -> Alignment.BottomCenter
@@ -346,26 +338,46 @@ internal class ReadiumEpubViewer(
                         else -> Alignment.CenterEnd
                     }
                     Box(modifier = Modifier.fillMaxSize()) {
-                        PullArrowPill(
-                            label = label,
-                            isTop = isPositive,
-                            progress = revealProgress,
-                            ready = ready,
-                            modifier = Modifier
-                                .align(alignment)
-                                .padding(
-                                    top = if (axis == PullAxis.VERTICAL && isPositive) 24.dp else 0.dp,
-                                    bottom = if (axis == PullAxis.VERTICAL && isNegative) 24.dp else 0.dp,
-                                    start = if (axis == PullAxis.HORIZONTAL && isPositive) 16.dp else 0.dp,
-                                    end = if (axis == PullAxis.HORIZONTAL && isNegative) 16.dp else 0.dp,
-                                )
-                                .graphicsLayer {
-                                    alpha = revealProgress
-                                    val pillScale = 0.52f + revealProgress * 0.48f
-                                    scaleX = pillScale
-                                    scaleY = pillScale
-                                },
-                        )
+                        val commonModifier = Modifier
+                            .align(alignment)
+                            .padding(
+                                top = if (axis == PullAxis.VERTICAL && isPositive) 24.dp else 0.dp,
+                                bottom = if (axis == PullAxis.VERTICAL && isNegative) 24.dp else 0.dp,
+                                start = if (axis == PullAxis.HORIZONTAL && isPositive) 16.dp else 0.dp,
+                                end = if (axis == PullAxis.HORIZONTAL && isNegative) 16.dp else 0.dp,
+                            )
+                            .graphicsLayer {
+                                alpha = revealProgress
+                                val pillScale = 0.52f + revealProgress * 0.48f
+                                scaleX = pillScale
+                                scaleY = pillScale
+                            }
+                        if (axis == PullAxis.VERTICAL) {
+                            val pub = publication
+                            val idx = pub?.let { currentReadingOrderIndex(it) } ?: -1
+                            val targetTitle = if (isPositive) {
+                                pub?.readingOrder?.getOrNull(idx - 1)?.title?.takeIf { it.isNotBlank() }
+                                    ?: "Previous chapter"
+                            } else {
+                                pub?.readingOrder?.getOrNull(idx + 1)?.title?.takeIf { it.isNotBlank() }
+                                    ?: "Next chapter"
+                            }
+                            val label = if (ready) "Release: $targetTitle" else "Pull: $targetTitle"
+                            PullArrowPill(
+                                label = label,
+                                isTop = isPositive,
+                                progress = revealProgress,
+                                ready = ready,
+                                modifier = commonModifier,
+                            )
+                        } else {
+                            PullArrowIcon(
+                                isPrevious = isPositive,
+                                progress = revealProgress,
+                                ready = ready,
+                                modifier = commonModifier,
+                            )
+                        }
                     }
                 }
             }
@@ -420,6 +432,7 @@ internal class ReadiumEpubViewer(
     private var lastInjectedDocument: String? = null
     private var lastCustomJsDocument: String? = null
     private var speakAfterTurn = false
+    private var activeWebViewRef: WeakReference<WebView>? = null
     private var isDestroyed = false
     private val userFontCssCache = mutableMapOf<String, String>()
 
@@ -433,6 +446,14 @@ internal class ReadiumEpubViewer(
         if (imageUrl.isBlank()) return false
         activity.viewModel.openNovelImageDialog(imageUrl)
         return true
+    }
+
+    private fun getOrFindActiveWebView(): WebView? {
+        val cached = activeWebViewRef?.get()
+        if (cached != null && cached.isAttachedToWindow && cached.visibility == View.VISIBLE && cached.width > 0) {
+            return cached
+        }
+        return findActiveWebView().also { activeWebViewRef = it?.let(::WeakReference) }
     }
 
     private fun findActiveWebView(): WebView? {
@@ -462,6 +483,7 @@ internal class ReadiumEpubViewer(
 
     private fun hookActiveWebViewLongPress() {
         val wv = findActiveWebView() ?: return
+        activeWebViewRef = WeakReference(wv)
         if (wv.getTag(TAG_LONG_PRESS_HOOKED) == true) return
         wv.setTag(TAG_LONG_PRESS_HOOKED, true)
         wv.setOnLongClickListener {
@@ -666,6 +688,7 @@ internal class ReadiumEpubViewer(
 
         val nav = fm.findFragmentByTag(fragmentTag) as? EpubNavigatorFragment
         navigator = nav
+        activeWebViewRef = null
         lastInjectedDocument = null
         loadingSpinner.visibility = View.GONE
 
@@ -904,7 +927,7 @@ internal class ReadiumEpubViewer(
             while (isActive && !isDestroyed) {
                 delay(33L)
                 if (isUserTouching) continue
-                val wv = findActiveWebView()
+                val wv = getOrFindActiveWebView()
                 if (wv != null && !wv.canScrollVertically(1)) {
                     continue
                 }
@@ -1317,6 +1340,7 @@ internal class ReadiumEpubViewer(
             }
         }
         navigator = null
+        activeWebViewRef = null
         positionsByReadingOrder = emptyList()
         runCatching { publication?.close() }
         publication = null

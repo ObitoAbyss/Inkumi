@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material3.Icon
@@ -167,7 +169,7 @@ fun PullToSwitchContainer(
             .background(Color.Transparent)
             .nestedScroll(nestedScrollConnection),
     ) {
-        // Layer 1 (BACK): Pull pill sits strictly underneath/behind the content sheet.
+        // Layer 1 (BACK): Vertical PullArrowPill strictly behind the content sheet.
         if (enabled && (isTopPull || isBottomPull) && revealProgress > 0f) {
             val isTop = isTopPull
             val pillReady = rawProgress >= 0.98f || ready
@@ -198,9 +200,8 @@ fun PullToSwitchContainer(
             }
         }
 
-        // Layer 2 (FRONT): Content sheet stretches and slides away to reveal the pill behind it.
-        // Uses the container background only when a pull is active or caller supplies an opaque color,
-        // avoiding a double-black clipping band above the revealed area.
+        // Layer 2 (FRONT): Content sheet stretches and slides away to reveal the indicator behind it.
+        // Kept transparent so all elements sit on one unified background with zero double-black clipping.
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -215,10 +216,72 @@ fun PullToSwitchContainer(
                             TransformOrigin(0.5f, 1f)
                         }
                     }
-                }
-                .background(if (isTopPull || isBottomPull) contentBackgroundColor else Color.Transparent),
+                },
         ) {
             content()
+        }
+    }
+}
+
+@Composable
+fun PullArrowIcon(
+    isPrevious: Boolean,
+    progress: Float,
+    ready: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val arrowScale by animateFloatAsState(
+        targetValue = 0.65f + progress * 0.5f,
+        label = "PullIconArrowScale",
+    )
+    val bgColor by animateColorAsState(
+        targetValue = if (ready) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHighest
+        },
+        label = "PullIconBg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (ready) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.outlineVariant
+        },
+        label = "PullIconBorder",
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (ready) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        label = "PullIconTint",
+    )
+
+    Surface(
+        modifier = modifier.size(44.dp),
+        shape = RoundedCornerShape(999.dp),
+        color = bgColor,
+        border = BorderStroke(1.dp, borderColor),
+        tonalElevation = 3.dp,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = if (isPrevious) {
+                    Icons.AutoMirrored.Outlined.ArrowBack
+                } else {
+                    Icons.AutoMirrored.Outlined.ArrowForward
+                },
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier
+                    .size(22.dp)
+                    .graphicsLayer {
+                        scaleX = arrowScale
+                        scaleY = arrowScale
+                    },
+            )
         }
     }
 }
