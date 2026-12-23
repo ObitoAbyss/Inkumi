@@ -148,6 +148,8 @@ fun ReaderAppBars(
             NovelBookProgressIndicator(
                 progressPercent = bookProgressPercent,
                 backgroundHex = bookProgressBackgroundHex,
+                containerColor = if (visible) backgroundColor else androidx.compose.ui.graphics.Color.Transparent,
+                useThemeContentColor = visible,
             )
         }
         // KMK <--

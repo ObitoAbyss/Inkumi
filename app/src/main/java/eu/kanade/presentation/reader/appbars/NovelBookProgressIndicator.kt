@@ -34,19 +34,24 @@ internal fun NovelBookProgressIndicator(
     progressPercent: Int,
     backgroundHex: String?,
     modifier: Modifier = Modifier,
+    containerColor: Color = Color.Transparent,
+    useThemeContentColor: Boolean = false,
 ) {
     val percent = progressPercent.coerceIn(0, 100)
-    val backgroundColor = backgroundHex?.toColorIntOrNull()?.let(::Color) ?: MaterialTheme.colorScheme.surface
-    val contentColor = backgroundHex
-        ?.let(NovelTypography::contrastingForeground)
-        ?.toColorIntOrNull()
-        ?.let(::Color)
-        ?: MaterialTheme.colorScheme.onSurface
+    val contentColor = if (useThemeContentColor) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        backgroundHex
+            ?.let(NovelTypography::contrastingForeground)
+            ?.toColorIntOrNull()
+            ?.let(::Color)
+            ?: MaterialTheme.colorScheme.onSurface
+    }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(backgroundColor)
+            .background(containerColor)
             .statusBarsPadding(),
     ) {
         Row(
