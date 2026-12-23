@@ -49,6 +49,7 @@ import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
 import tachiyomi.presentation.core.components.material.IconButtonTokens
 import tachiyomi.presentation.core.components.material.SECONDARY_ALPHA
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.secondaryItemAlpha
 import tachiyomi.presentation.core.util.selectedBackground
 
 @Composable
@@ -121,6 +122,7 @@ fun MangaChapterListItem(
                     onLongClick = onLongClick,
                 )
                 .padding(start = 16.dp, top = 12.dp, end = 8.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(
                 modifier = Modifier.weight(1f),
@@ -226,20 +228,21 @@ fun MangaChapterListItem(
             if (onPreviewClick != null) {
                 IconButton(
                     onClick = onPreviewClick,
-                    modifier = Modifier.align(Alignment.CenterVertically),
+                    modifier = Modifier
+                        .size(IconButtonTokens.StateLayerSize)
+                        .secondaryItemAlpha(),
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.GridView,
                         contentDescription = stringResource(tachiyomi.i18n.kmk.KMR.strings.action_preview_chapter),
-                        tint = LocalContentColor.current.copy(alpha = SECONDARY_ALPHA),
-                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp),
                     )
                 }
             }
 
             ChapterDownloadIndicator(
                 enabled = downloadIndicatorEnabled,
-                modifier = Modifier.padding(start = 4.dp),
                 downloadStateProvider = downloadStateProvider,
                 downloadProgressProvider = downloadProgressProvider,
                 onClick = { onDownloadClick?.invoke(it) },
