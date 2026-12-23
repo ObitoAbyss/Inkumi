@@ -197,7 +197,13 @@ fun ReaderBottomBar(
         }
         // KMK --> Text chapters only. Supplied by the activity only when the open chapter's source can
         // answer, so an extension without a contents or without search simply has no such button.
-        if (ReaderBottomButton.NovelContents.isIn(enabledButtons) && onClickContents != null) {
+        // Avoid showing a duplicate chapter-list button when ViewChapters is already visible, since
+        // ReaderActivity routes Dialog.ChapterList to the novel TOC sheet for text chapters.
+        if (
+            ReaderBottomButton.NovelContents.isIn(enabledButtons) &&
+            onClickContents != null &&
+            !ReaderBottomButton.ViewChapters.isIn(enabledButtons)
+        ) {
             IconButton(onClick = onClickContents) {
                 Icon(
                     imageVector = Icons.Outlined.List,
