@@ -45,15 +45,6 @@ class AppIconResourceTest {
     }
 
     @Test
-    fun `legacy icon keeps its original artwork resources isolated`() {
-        val legacy = readXml(projectFile("app/src/main/res/mipmap/ic_launcher_legacy.xml"))
-
-        legacy.element("background").attribute("android:drawable") shouldBe "@drawable/ic_launcher_background_legacy"
-        legacy.element("foreground").attribute("android:drawable") shouldBe "@drawable/ic_launcher_foreground_legacy"
-        legacy.element("monochrome").attribute("android:drawable") shouldBe "@drawable/ic_launcher_monochrome_legacy"
-    }
-
-    @Test
     fun `paper icon uses its dark foreground variant`() {
         val paper = readXml(projectFile("app/src/main/res/mipmap/ic_launcher_paper.xml"))
         paper.element("foreground").attribute("android:drawable") shouldBe "@drawable/ic_launcher_foreground_paper"
@@ -96,13 +87,12 @@ class AppIconResourceTest {
     }
 
     @Test
-    fun `default and legacy choices have user-facing labels`() {
+    fun `default choice has user-facing label`() {
         val strings = readXml(projectFile("i18n-kmk/src/commonMain/moko-resources/base/strings.xml"))
         val labels = strings.getElementsByTagName("string").asElements()
             .associate { it.attribute("name") to it.textContent }
 
         labels["pref_app_icon_default"] shouldBe "Inkumi"
-        labels["pref_app_icon_legacy"] shouldBe "Houri (legacy)"
     }
 
     private fun manifestAliases(): List<Element> = readXml(projectFile("app/src/main/AndroidManifest.xml"))

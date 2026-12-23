@@ -59,11 +59,4 @@ internal val appIconDefinitions = listOf(
         preview = R.mipmap.ic_launcher_paper,
         labelRes = KMR.strings.pref_app_icon_paper,
     ),
-    AppIconDefinition(
-        id = "legacy_houri",
-        componentSuffix = "MainActivityLegacy",
-        mipmapName = "ic_launcher_legacy",
-        preview = R.mipmap.ic_launcher_legacy,
-        labelRes = KMR.strings.pref_app_icon_legacy,
-    ),
 )
