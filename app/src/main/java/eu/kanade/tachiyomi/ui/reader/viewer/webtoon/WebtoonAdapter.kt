@@ -54,12 +54,16 @@ class WebtoonAdapter(
         val prevHasMissingChapters = calculateChapterGap(chapters.currChapter, chapters.prevChapter) > 0
         val nextHasMissingChapters = calculateChapterGap(chapters.nextChapter, chapters.currChapter) > 0
 
-        // Add previous chapter pages and transition.
-        chapters.prevChapter?.pages?.let(newItems::addAll)
+        // Add previous chapter pages and transition (omitted in pull-to-switch single-chapter mode
+        // so overscroll at the chapter edges works deterministically).
+        val singleChapterMode = viewer.pullToSwitchEnabled
+        if (!singleChapterMode) {
+            chapters.prevChapter?.pages?.let(newItems::addAll)
 
-        // Skip transition page if the chapter is loaded & current page is not a transition page
-        if (prevHasMissingChapters || forceTransition || chapters.prevChapter?.state !is ReaderChapter.State.Loaded) {
-            newItems.add(ChapterTransition.Prev(chapters.currChapter, chapters.prevChapter))
+            // Skip transition page if the chapter is loaded & current page is not a transition page
+            if (prevHasMissingChapters || forceTransition || chapters.prevChapter?.state !is ReaderChapter.State.Loaded) {
+                newItems.add(ChapterTransition.Prev(chapters.currChapter, chapters.prevChapter))
+            }
         }
 
         // Add current chapter.
@@ -71,11 +75,13 @@ class WebtoonAdapter(
         currentChapter = chapters.currChapter
 
         // Add next chapter transition and pages.
-        if (nextHasMissingChapters || forceTransition || chapters.nextChapter?.state !is ReaderChapter.State.Loaded) {
-            newItems.add(ChapterTransition.Next(chapters.currChapter, chapters.nextChapter))
-        }
+        if (!singleChapterMode) {
+            if (nextHasMissingChapters || forceTransition || chapters.nextChapter?.state !is ReaderChapter.State.Loaded) {
+                newItems.add(ChapterTransition.Next(chapters.currChapter, chapters.nextChapter))
+            }
 
-        chapters.nextChapter?.pages?.let(newItems::addAll)
+            chapters.nextChapter?.pages?.let(newItems::addAll)
+        }
 
         updateItems(newItems)
     }

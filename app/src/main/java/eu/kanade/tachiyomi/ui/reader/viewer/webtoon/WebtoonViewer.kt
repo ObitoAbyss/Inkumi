@@ -1,12 +1,15 @@
 package eu.kanade.tachiyomi.ui.reader.viewer.webtoon
 
+import android.animation.ValueAnimator
 import android.graphics.PointF
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import androidx.annotation.ColorInt
@@ -17,6 +20,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
@@ -42,13 +46,18 @@ import eu.kanade.tachiyomi.ui.reader.viewer.ViewerNavigation.NavigationRegion
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import mihon.app.di.globalAppGraph
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -259,30 +268,39 @@ class WebtoonViewer(
     }
 
     // KMK --> Optional pull-up / pull-down growing arrow chapter switch (disabled by default).
+    internal var pullToSwitchEnabled: Boolean = readerPreferences.pullToSwitchChapter().get()
+        private set
     private val pullRawPx = MutableStateFlow(0f)
     private var pullLastY = 0f
+    private var pullActive = false
     private var pullHapticFired = false
+    private var pullAnimator: ValueAnimator? = null
+    private var pullOverlay: ComposeView? = null
+    private var lastCurrChapterUrl: String? = null
 
     private fun setupPullToSwitchChapter() {
         val density = activity.resources.displayMetrics.density
+        val touchSlop = ViewConfiguration.get(activity).scaledTouchSlop
         val thresholdPx = 96f * density
         val maxPullPx = thresholdPx * 1.4f
+        val maxShiftPx = 108f * density
 
         val overlay = ComposeView(activity).apply {
+            visibility = View.GONE
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent {
                 val raw by pullRawPx.collectAsState()
-                if (raw == 0f) return@setContent
+                val progress = (abs(raw) / thresholdPx).coerceIn(0f, 1f)
+                val revealProgress = ((progress - 0.32f) / 0.68f).coerceIn(0f, 1f)
                 val isTop = raw > 4f
                 val isBottom = raw < -4f
-                if (!isTop && !isBottom) return@setContent
+                if ((!isTop && !isBottom) || revealProgress <= 0f) return@setContent
                 val chapters = activity.viewModel.state.value.viewerChapters
                 val targetName = if (isTop) {
                     chapters?.prevChapter?.chapter?.name
                 } else {
                     chapters?.nextChapter?.chapter?.name
                 } ?: return@setContent
-                val progress = (kotlin.math.abs(raw) / thresholdPx).coerceIn(0f, 1f)
                 val ready = progress >= 1f
                 val label = when {
                     ready -> stringResource(KMR.strings.chapter_pull_release, targetName)
@@ -294,53 +312,131 @@ class WebtoonViewer(
                         PullArrowPill(
                             label = label,
                             isTop = isTop,
-                            progress = progress,
+                            progress = revealProgress,
                             ready = ready,
                             modifier = Modifier
                                 .align(if (isTop) Alignment.TopCenter else Alignment.BottomCenter)
                                 .padding(
                                     top = if (isTop) 24.dp else 0.dp,
                                     bottom = if (!isTop) 28.dp else 0.dp,
-                                ),
+                                )
+                                .graphicsLayer {
+                                    alpha = revealProgress
+                                    val pillScale = 0.52f + revealProgress * 0.48f
+                                    scaleX = pillScale
+                                    scaleY = pillScale
+                                },
                         )
                     }
                 }
             }
         }
-        frame.addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        pullOverlay = overlay
+        // Place strictly behind `recycler` (index 0) so the pill peeks out as the page stretches.
+        frame.addView(overlay, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+
+        fun updatePullVisuals(raw: Float) {
+            pullRawPx.value = raw
+            val progress = (abs(raw) / thresholdPx).coerceIn(0f, 1f)
+            val eased = progress.pow(0.82f)
+            if (abs(raw) > 2f) {
+                if (overlay.visibility != View.VISIBLE) overlay.visibility = View.VISIBLE
+                val isTop = raw > 0f
+                recycler.pivotX = recycler.width / 2f
+                recycler.pivotY = if (isTop) 0f else recycler.height.toFloat()
+                recycler.translationY = (if (isTop) 1f else -1f) * eased * maxShiftPx
+                recycler.scaleY = 1f + eased * 0.03f
+            } else {
+                if (overlay.visibility != View.GONE) overlay.visibility = View.GONE
+                recycler.translationY = 0f
+                recycler.scaleY = 1f
+            }
+        }
+
+        fun releasePull() {
+            val pulled = pullRawPx.value
+            pullActive = false
+            pullHapticFired = false
+            if (pulled >= thresholdPx) {
+                activity.lifecycleScope.launch { activity.viewModel.loadPreviousChapter() }
+            } else if (pulled <= -thresholdPx) {
+                activity.lifecycleScope.launch { activity.viewModel.loadNextChapter() }
+            }
+            pullAnimator?.cancel()
+            if (abs(pulled) < 1f) {
+                updatePullVisuals(0f)
+                return
+            }
+            pullAnimator = ValueAnimator.ofFloat(pulled, 0f).apply {
+                duration = 220L
+                interpolator = DecelerateInterpolator()
+                addUpdateListener { anim ->
+                    updatePullVisuals(anim.animatedValue as Float)
+                }
+                start()
+            }
+        }
+
+        readerPreferences.pullToSwitchChapter()
+            .changes()
+            .drop(1)
+            .onEach { enabled ->
+                pullToSwitchEnabled = enabled
+                if (!enabled) {
+                    pullAnimator?.cancel()
+                    pullActive = false
+                    pullHapticFired = false
+                    updatePullVisuals(0f)
+                }
+                activity.viewModel.state.value.viewerChapters?.let {
+                    adapter.setChapters(it, config.alwaysShowChapterTransition)
+                }
+            }
+            .launchIn(scope)
 
         recycler.addOnItemTouchListener(
             object : RecyclerView.SimpleOnItemTouchListener() {
                 override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
-                    if (!readerPreferences.pullToSwitchChapter().get()) {
-                        if (pullRawPx.value != 0f) pullRawPx.value = 0f
-                        return false
-                    }
+                    // Fast path: zero allocations, zero pref reads, zero scroll queries when disabled.
+                    if (!pullToSwitchEnabled) return false
                     when (e.actionMasked) {
                         MotionEvent.ACTION_DOWN -> {
+                            pullAnimator?.cancel()
                             pullLastY = e.y
+                            pullActive = false
                             pullHapticFired = false
                         }
                         MotionEvent.ACTION_MOVE -> {
                             val dy = e.y - pullLastY
                             pullLastY = e.y
+                            if (!pullActive && abs(dy) < touchSlop * 0.25f) return false
+                            val itemCount = adapter.itemCount
+                            if (itemCount == 0) return false
+                            val firstVisible = layoutManager.findFirstVisibleItemPosition()
+                            val lastVisible = layoutManager.findLastVisibleItemPosition()
+                            val nearTop = firstVisible <= 0
+                            val nearBottom = lastVisible >= itemCount - 1
+                            // Skip canScrollVertically() entirely mid-chapter.
+                            if (!pullActive && !nearTop && !nearBottom) return false
                             val chapters = activity.viewModel.state.value.viewerChapters
-                            val atTop = !rv.canScrollVertically(-1)
-                            val atBottom = !rv.canScrollVertically(1)
+                            val atTop = nearTop && !rv.canScrollVertically(-1)
+                            val atBottom = nearBottom && !rv.canScrollVertically(1)
+                            val current = pullRawPx.value
                             val nextPull = when {
                                 atTop && dy > 0f && chapters?.prevChapter != null ->
-                                    (pullRawPx.value + dy * 0.55f).coerceIn(0f, maxPullPx)
+                                    (current + dy * 0.55f).coerceIn(0f, maxPullPx)
                                 atBottom && dy < 0f && chapters?.nextChapter != null ->
-                                    (pullRawPx.value + dy * 0.55f).coerceIn(-maxPullPx, 0f)
-                                pullRawPx.value > 0f && dy < 0f ->
-                                    (pullRawPx.value + dy).coerceAtLeast(0f)
-                                pullRawPx.value < 0f && dy > 0f ->
-                                    (pullRawPx.value + dy).coerceAtMost(0f)
-                                else -> pullRawPx.value
+                                    (current + dy * 0.55f).coerceIn(-maxPullPx, 0f)
+                                current > 0f && dy < 0f ->
+                                    (current + dy).coerceAtLeast(0f)
+                                current < 0f && dy > 0f ->
+                                    (current + dy).coerceAtMost(0f)
+                                else -> current
                             }
-                            if (nextPull != pullRawPx.value) {
-                                pullRawPx.value = nextPull
-                                val reached = kotlin.math.abs(nextPull) >= thresholdPx
+                            if (nextPull != current) {
+                                pullActive = abs(nextPull) > 2f
+                                updatePullVisuals(nextPull)
+                                val reached = abs(nextPull) >= thresholdPx
                                 if (reached && !pullHapticFired) {
                                     rv.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                 }
@@ -348,18 +444,14 @@ class WebtoonViewer(
                             }
                         }
                         MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                            val pulled = pullRawPx.value
-                            pullRawPx.value = 0f
-                            pullHapticFired = false
-                            if (e.actionMasked == MotionEvent.ACTION_UP) {
-                                if (pulled >= thresholdPx) {
-                                    activity.lifecycleScope.launch {
-                                        activity.viewModel.loadPreviousChapter()
-                                    }
-                                } else if (pulled <= -thresholdPx) {
-                                    activity.lifecycleScope.launch {
-                                        activity.viewModel.loadNextChapter()
-                                    }
+                            if (pullActive || abs(pullRawPx.value) > 1f) {
+                                if (e.actionMasked == MotionEvent.ACTION_UP) {
+                                    releasePull()
+                                } else {
+                                    pullAnimator?.cancel()
+                                    pullActive = false
+                                    pullHapticFired = false
+                                    updatePullVisuals(0f)
                                 }
                             }
                         }
@@ -403,6 +495,8 @@ class WebtoonViewer(
      */
     override fun destroy() {
         // KMK -->
+        pullAnimator?.cancel()
+        pullOverlay = null
         joystickScroll.stop()
         joystickScrollRemainder = 0f
         // KMK <--
@@ -449,13 +543,16 @@ class WebtoonViewer(
      * Tells this viewer to set the given [chapters] as active.
      */
     override fun setChapters(chapters: ViewerChapters) {
+        val currUrl = chapters.currChapter.chapter.url
+        val chapterChanged = lastCurrChapterUrl != null && lastCurrChapterUrl != currUrl
+        lastCurrChapterUrl = currUrl
         val forceTransition = config.alwaysShowChapterTransition || currentPage is ChapterTransition
         adapter.setChapters(chapters, forceTransition)
 
-        if (recycler.isGone) {
+        if (recycler.isGone || (pullToSwitchEnabled && chapterChanged)) {
             logcat { "Recycler first layout" }
             val pages = chapters.currChapter.pages ?: return
-            moveToPage(pages[min(chapters.currChapter.requestedPage, pages.lastIndex)])
+            moveToPage(pages[chapters.currChapter.requestedPage.coerceIn(0, pages.lastIndex)])
             recycler.isVisible = true
         }
     }

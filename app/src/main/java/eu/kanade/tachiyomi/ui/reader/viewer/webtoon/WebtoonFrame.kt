@@ -66,7 +66,8 @@ class WebtoonFrame(context: Context) : FrameLayout(context) {
      * Recycler view added in this frame.
      */
     private val recycler: WebtoonRecyclerView?
-        get() = getChildAt(0) as? WebtoonRecyclerView
+        get() = (getChildAt(0) as? WebtoonRecyclerView)
+            ?: (getChildAt(1) as? WebtoonRecyclerView)
 
     /**
      * Dispatches a touch event to the detectors.
