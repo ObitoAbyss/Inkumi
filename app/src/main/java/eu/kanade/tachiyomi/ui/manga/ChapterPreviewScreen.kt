@@ -112,6 +112,7 @@ private const val WEBTOON_ASPECT_THRESHOLD = 2.0f
 private const val MAX_FULL_DECODE_WIDTH_PX = 1080
 private const val MAX_THUMB_DECODE_WIDTH_PX = 480
 private const val MAX_INSPECT_DECODE_WIDTH_PX = 1600
+private const val MAX_DECODE_HEIGHT_PX = 4096
 
 private data class DecodedPreviewBitmap(
     val bitmap: ImageBitmap,
@@ -167,6 +168,7 @@ fun ChapterPreviewScreen(
 
     // User-adjustable equally spaced column slider state (1..6).
     var userAdjustedSlider by remember { mutableStateOf(false) }
+    var mangaIsWebtoon by remember { mutableStateOf(false) }
     var webtoonDetected by remember { mutableStateOf(false) }
     var selectedColumns by remember { mutableIntStateOf(DEFAULT_COLUMNS) }
 
@@ -247,6 +249,7 @@ fun ChapterPreviewScreen(
                 }
                 val oldLoader = activeChapter?.loader
                 aspectRatios.clear()
+                webtoonDetected = mangaIsWebtoon
                 activeChapter = created
                 runCatching { oldLoader?.recycle() }
                 gridState.scrollToItem(0)
@@ -280,7 +283,8 @@ fun ChapterPreviewScreen(
                 }
                 val sorted = rawChapters.sortedWith(getChapterSort(m, sortDescending = false))
                 val defaultMode = globalAppGraph.readerPreferences.defaultReadingMode().get()
-                val effectiveMode = if (m.readingMode > 0L) m.readingMode.toInt() else defaultMode
+                val rawMangaMode = m.readingMode.toInt() and ReadingMode.MASK
+                val effectiveMode = if (rawMangaMode > 0) rawMangaMode else (defaultMode and ReadingMode.MASK)
                 val isWebtoon = ReadingMode.isWebtoonType(effectiveMode)
                 Triple(Triple(m, src, isWebtoon), Pair(refs, mMap), sorted)
             }
@@ -302,6 +306,7 @@ fun ChapterPreviewScreen(
                 isUnsupportedEntry = true
                 return@LaunchedEffect
             }
+            mangaIsWebtoon = isWebtoon
             if (isWebtoon && !userAdjustedSlider) {
                 webtoonDetected = true
             }
@@ -480,7 +485,7 @@ fun ChapterPreviewScreen(
                                 switchToChapter(nxt, m, s, mergedRefs, mergedMangaMap)
                             },
                             enabled = !isSwitchingChapter,
-                            bottomRevealPadding = 80.dp,
+                            bottomRevealPadding = if (showBottomPill) 76.dp else 16.dp,
                         ) {
                             LazyVerticalGrid(
                                 columns = GridCells.Fixed(columns),
@@ -515,7 +520,7 @@ fun ChapterPreviewScreen(
                                             if (ratio > 0f && aspectRatios[ratioKey] == null) {
                                                 aspectRatios[ratioKey] = ratio
                                                 if (!userAdjustedSlider && !webtoonDetected &&
-                                                    index < 3 && (1f / ratio) > WEBTOON_ASPECT_THRESHOLD
+                                                    (1f / ratio) > WEBTOON_ASPECT_THRESHOLD
                                                 ) {
                                                     webtoonDetected = true
                                                 }
@@ -890,7 +895,7 @@ private fun decodePreviewBitmap(page: ReaderPage, maxWidthPx: Int): DecodedPrevi
         if (origW <= 0 || origH <= 0) return null
 
         var sampleSize = 1
-        while (origW / sampleSize > maxWidthPx * 2) {
+        while (origW / sampleSize > maxWidthPx * 2 || origH / sampleSize > MAX_DECODE_HEIGHT_PX) {
             sampleSize *= 2
         }
         val opts = BitmapFactory.Options().apply {
