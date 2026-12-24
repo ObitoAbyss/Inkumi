@@ -156,21 +156,16 @@ internal class ReadiumEpubViewer(
 
         if ((isPositive || isNegative) && axis != PullAxis.NONE) {
             val sign = if (isPositive) 1f else -1f
+            // Pure GPU-composited translation (no full-screen scaleX/scaleY resampling).
             if (axis == PullAxis.VERTICAL) {
-                fragmentContainer.pivotX = fragmentContainer.width / 2f
-                fragmentContainer.pivotY = if (isPositive) 0f else fragmentContainer.height.toFloat()
                 fragmentContainer.translationX = 0f
                 fragmentContainer.translationY = sign * eased * pullMaxRevealShiftPx
-                fragmentContainer.scaleX = 1f
-                fragmentContainer.scaleY = 1f + eased * 0.03f
             } else {
-                fragmentContainer.pivotX = if (isPositive) 0f else fragmentContainer.width.toFloat()
-                fragmentContainer.pivotY = fragmentContainer.height / 2f
                 fragmentContainer.translationY = 0f
                 fragmentContainer.translationX = sign * eased * pullMaxRevealShiftPx
-                fragmentContainer.scaleY = 1f
-                fragmentContainer.scaleX = 1f + eased * 0.025f
             }
+            fragmentContainer.scaleX = 1f
+            fragmentContainer.scaleY = 1f
         } else {
             fragmentContainer.translationX = 0f
             fragmentContainer.translationY = 0f
@@ -284,6 +279,19 @@ internal class ReadiumEpubViewer(
                                     else -> 0f
                                 }
                                 updatePullVisuals(clamped, PullAxis.VERTICAL)
+                                // Cancel child WebView scroll/overscroll once before consuming vertical pull
+                                // so Readium and fragmentContainer never bounce against each other.
+                                if (abs(clamped) > 2f) {
+                                    if (!sentCancelToChildren) {
+                                        sentCancelToChildren = true
+                                        val cancel = MotionEvent.obtain(ev).apply {
+                                            action = MotionEvent.ACTION_CANCEL
+                                        }
+                                        super.dispatchTouchEvent(cancel)
+                                        cancel.recycle()
+                                    }
+                                    return true
+                                }
                             }
                             PullAxis.HORIZONTAL -> {
                                 val curDx = (ev.x - pullStartX) * 0.55f
@@ -312,11 +320,11 @@ internal class ReadiumEpubViewer(
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     isUserTouching = false
-                    val wasHorizontalPull = pullAxis == PullAxis.HORIZONTAL && sentCancelToChildren
+                    val consumedPull = pullAxis != PullAxis.NONE && sentCancelToChildren
                     sentCancelToChildren = false
                     if (pullAxis != PullAxis.NONE || abs(pullOffsetPx) > 1f) {
                         releasePull()
-                        if (wasHorizontalPull) return true
+                        if (consumedPull) return true
                     }
                 }
             }

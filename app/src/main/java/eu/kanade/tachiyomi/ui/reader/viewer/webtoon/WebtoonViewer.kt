@@ -343,10 +343,9 @@ class WebtoonViewer(
             if (abs(raw) > 2f) {
                 if (overlay.visibility != View.VISIBLE) overlay.visibility = View.VISIBLE
                 val isTop = raw > 0f
-                recycler.pivotX = recycler.width / 2f
-                recycler.pivotY = if (isTop) 0f else recycler.height.toFloat()
+                // Pure GPU-composited translation (no full-screen scaleY resampling on manga bitmaps).
                 recycler.translationY = (if (isTop) 1f else -1f) * eased * maxShiftPx
-                recycler.scaleY = 1f + eased * 0.03f
+                recycler.scaleY = 1f
             } else {
                 if (overlay.visibility != View.GONE) overlay.visibility = View.GONE
                 recycler.translationY = 0f
@@ -418,11 +417,17 @@ class WebtoonViewer(
                     }
                     if (nextPull != current) {
                         updatePullVisuals(nextPull)
-                        val reached = abs(nextPull) >= thresholdPx
-                        if (reached && !pullHapticFired) {
-                            rv.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        if (abs(nextPull) <= 2f) {
+                            // User reversed all the way back to 0: release pull cleanly so scrolling resumes.
+                            pullActive = false
+                            pullHapticFired = false
+                        } else {
+                            val reached = abs(nextPull) >= thresholdPx
+                            if (reached && !pullHapticFired) {
+                                rv.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            }
+                            pullHapticFired = reached
                         }
-                        pullHapticFired = reached
                     }
                 }
 
