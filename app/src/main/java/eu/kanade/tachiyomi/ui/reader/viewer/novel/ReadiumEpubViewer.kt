@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.ui.reader.viewer.novel
 
 import android.animation.ValueAnimator
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -12,7 +13,6 @@ import android.os.Looper
 import android.os.Message
 import android.os.SystemClock
 import android.util.Base64
-import android.view.GestureDetector
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
@@ -21,6 +21,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewTreeObserver
 import android.view.animation.DecelerateInterpolator
 import android.webkit.WebView
 import android.widget.FrameLayout
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
+import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentContainerView
 import androidx.fragment.app.FragmentManager
 import androidx.lifecycle.lifecycleScope
@@ -68,6 +70,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
+import org.readium.r2.navigator.DecorableNavigator
 import org.readium.r2.navigator.Decoration
 import org.readium.r2.navigator.epub.EpubNavigatorFactory
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
@@ -135,6 +138,7 @@ internal class ReadiumEpubViewer(
     private var pullAxisState by mutableStateOf(PullAxis.NONE)
     private var pullAnimator: ValueAnimator? = null
     private var isUserTouching = false
+    private var sentCancelToChildren = false
 
     private enum class PullAxis {
         NONE,
@@ -225,22 +229,13 @@ internal class ReadiumEpubViewer(
         }
     }
 
-    private val tapDetector = GestureDetector(
-        activity,
-        object : GestureDetector.SimpleOnGestureListener() {
-            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-                handleTap(PointF(e.x, e.y))
-                return false
-            }
-        },
-    )
-
     private val rootContainer = object : FrameLayout(activity) {
         override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-            tapDetector.onTouchEvent(ev)
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     isUserTouching = true
+                    isSeeking = false
+                    sentCancelToChildren = false
                     pullAnimator?.cancel()
                     pullStartX = ev.x
                     pullStartY = ev.y
@@ -298,8 +293,18 @@ internal class ReadiumEpubViewer(
                                     else -> 0f
                                 }
                                 updatePullVisuals(clamped, PullAxis.HORIZONTAL)
-                                // Consume horizontal pull so R2ViewPager doesn't snap mid-pull.
-                                if (abs(clamped) > 2f) return true
+                                // Cancel child press/selection state once before consuming horizontal pull.
+                                if (abs(clamped) > 2f) {
+                                    if (!sentCancelToChildren) {
+                                        sentCancelToChildren = true
+                                        val cancel = MotionEvent.obtain(ev).apply {
+                                            action = MotionEvent.ACTION_CANCEL
+                                        }
+                                        super.dispatchTouchEvent(cancel)
+                                        cancel.recycle()
+                                    }
+                                    return true
+                                }
                             }
                             PullAxis.NONE -> Unit
                         }
@@ -307,8 +312,9 @@ internal class ReadiumEpubViewer(
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     isUserTouching = false
+                    val wasHorizontalPull = pullAxis == PullAxis.HORIZONTAL && sentCancelToChildren
+                    sentCancelToChildren = false
                     if (pullAxis != PullAxis.NONE || abs(pullOffsetPx) > 1f) {
-                        val wasHorizontalPull = pullAxis == PullAxis.HORIZONTAL
                         releasePull()
                         if (wasHorizontalPull) return true
                     }
@@ -436,10 +442,52 @@ internal class ReadiumEpubViewer(
     private var activeWebViewRef: WeakReference<WebView>? = null
     private var isSeeking = false
     private var lastScrollSyncAtMs = 0L
-    private var lastSeekGoAtMs = 0L
-    private var liveSeekJob: Job? = null
     private var isDestroyed = false
-    private val userFontCssCache = mutableMapOf<String, String>()
+
+    private val fragmentViewCallbacks = object : FragmentManager.FragmentLifecycleCallbacks() {
+        override fun onFragmentViewCreated(
+            fm: FragmentManager,
+            f: Fragment,
+            v: View,
+            savedInstanceState: Bundle?,
+        ) {
+            if (isDestroyed) return
+            val nav = navigator ?: return
+            if (f === nav || isDescendantFragment(f, nav)) {
+                v.post { if (!isDestroyed) hookActiveWebViewLongPress() }
+            }
+        }
+    }
+
+    private fun isDescendantFragment(fragment: Fragment, root: Fragment): Boolean {
+        var parent = fragment.parentFragment
+        while (parent != null) {
+            if (parent === root) return true
+            parent = parent.parentFragment
+        }
+        return false
+    }
+
+    private val decorationListener = object : DecorableNavigator.Listener {
+        override fun onDecorationActivated(event: DecorableNavigator.OnActivatedEvent): Boolean {
+            if (event.group != HIGHLIGHT_GROUP) return false
+            val page = currentReaderPage ?: return false
+            val chapterUrl = page.chapter.chapter.url
+            val highlight = novelPrefs.highlights(chapterUrl).firstOrNull { it.id == event.decoration.id }
+                ?: return false
+            activity.runOnUiThread {
+                if (isDestroyed || activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                AlertDialog.Builder(activity)
+                    .setTitle(highlight.quote.take(80))
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton("Remove") { _, _ ->
+                        removeHighlight(highlight.id, page)
+                    }
+                    .show()
+            }
+            return true
+        }
+    }
 
     // Long-press reply handler for linked illustrations (`SRC_IMAGE_ANCHOR_TYPE`), matching Hyoukan.
     private val focusNodeReply = Handler(Looper.getMainLooper()) { message ->
@@ -505,19 +553,34 @@ internal class ReadiumEpubViewer(
         }
         if (wv.getTag(TAG_SCROLL_HOOKED) != true) {
             wv.setTag(TAG_SCROLL_HOOKED, true)
-            wv.setOnScrollChangeListener { view, _, scrollY, _, _ ->
-                if (!isVertical || isSeeking) return@setOnScrollChangeListener
+            // Use an additive ViewTreeObserver listener so we never overwrite Readium's own
+            // internal WebView.OnScrollChangeListener.
+            val scrollListener = ViewTreeObserver.OnScrollChangedListener {
+                if (isDestroyed || !isVertical || isSeeking) return@OnScrollChangedListener
                 val now = SystemClock.uptimeMillis()
-                if (now - lastScrollSyncAtMs < 48L) return@setOnScrollChangeListener
+                if (now - lastScrollSyncAtMs < 48L) return@OnScrollChangedListener
                 lastScrollSyncAtMs = now
-                val webView = view as? WebView ?: return@setOnScrollChangeListener
-                val totalHeight = (webView.contentHeight * webViewScale(webView)).toInt()
-                val scrollable = (totalHeight - webView.height).coerceAtLeast(0)
-                if (scrollable <= 0) return@setOnScrollChangeListener
-                val docFrac = (scrollY.toFloat() / scrollable.toFloat()).coerceIn(0f, 1f)
+                val totalHeight = (wv.contentHeight * webViewScale(wv)).toInt()
+                val scrollable = (totalHeight - wv.height).coerceAtLeast(0)
+                if (scrollable <= 0) return@OnScrollChangedListener
+                val docFrac = (wv.scrollY.toFloat() / scrollable.toFloat()).coerceIn(0f, 1f)
                 scrollFraction = docFrac
                 updateLiveBookProgress(docFrac)
             }
+            wv.viewTreeObserver.addOnScrollChangedListener(scrollListener)
+            wv.addOnAttachStateChangeListener(
+                object : View.OnAttachStateChangeListener {
+                    override fun onViewAttachedToWindow(v: View) = Unit
+                    override fun onViewDetachedFromWindow(v: View) {
+                        val vto = v.viewTreeObserver
+                        if (vto.isAlive) {
+                            vto.removeOnScrollChangedListener(scrollListener)
+                        }
+                        v.setTag(TAG_SCROLL_HOOKED, null)
+                        v.removeOnAttachStateChangeListener(this)
+                    }
+                },
+            )
         }
     }
 
@@ -706,6 +769,8 @@ internal class ReadiumEpubViewer(
 
         val fm = activity.supportFragmentManager
         removeStaleNavigatorFragments(fm)
+        fm.unregisterFragmentLifecycleCallbacks(fragmentViewCallbacks)
+        fm.registerFragmentLifecycleCallbacks(fragmentViewCallbacks, true)
 
         fm.fragmentFactory = factory.createFragmentFactory(
             initialLocator = initialLocator,
@@ -737,6 +802,7 @@ internal class ReadiumEpubViewer(
             return
         }
 
+        nav.addDecorationListener(HIGHLIGHT_GROUP, decorationListener)
         nav.addInputListener(
             object : InputListener {
                 override fun onTap(event: TapEvent): Boolean {
@@ -759,6 +825,9 @@ internal class ReadiumEpubViewer(
                 currentLocator = locator
                 val href = locator.href.toString()
                 val docChanged = href != currentDocument
+                if (docChanged) {
+                    isSeeking = false
+                }
                 currentDocument = href
                 currentSectionName = locator.title?.takeIf { it.isNotBlank() }
                     ?: publication?.readingOrder?.firstOrNull {
@@ -907,7 +976,10 @@ internal class ReadiumEpubViewer(
             return
         }
         val base = currentLocator ?: return
-        val saved = novelPrefs.highlights(chapterUrl)
+        val activeHref = normalizeHref(base.href.toString())
+        val saved = novelPrefs.highlights(chapterUrl).filter { h ->
+            h.href.isNotEmpty() && normalizeHref(h.href) == activeHref
+        }
         if (saved.isEmpty()) {
             runCatching { nav.applyDecorations(emptyList(), HIGHLIGHT_GROUP) }
             return
@@ -941,6 +1013,7 @@ internal class ReadiumEpubViewer(
             prefix = selection.prefix.takeLast(NovelHighlights.MAX_CONTEXT_CHARS),
             suffix = selection.suffix.take(NovelHighlights.MAX_CONTEXT_CHARS),
             createdAt = System.currentTimeMillis(),
+            href = currentDocument.orEmpty(),
         )
         novelPrefs.setHighlights(chapterUrl, novelPrefs.highlights(chapterUrl) + highlight)
         navigator?.let { nav ->
@@ -969,6 +1042,21 @@ internal class ReadiumEpubViewer(
                 if (isUserTouching) continue
                 val wv = getOrFindActiveWebView()
                 if (wv != null && !wv.canScrollVertically(1)) {
+                    // Brief pause so the reader can finish the last line before advancing or stopping.
+                    delay(1000L)
+                    if (!isActive || isDestroyed || isUserTouching || !novelPrefs.autoScrollEnabled.get()) {
+                        continue
+                    }
+                    val currentWv = getOrFindActiveWebView()
+                    if (currentWv != null && !currentWv.canScrollVertically(1)) {
+                        if (hasNextSection) {
+                            nextSection()
+                            delay(400L)
+                        } else {
+                            novelPrefs.autoScrollEnabled.set(false)
+                            break
+                        }
+                    }
                     continue
                 }
                 runCatching { nav.evaluateJavascript("window.scrollBy(0, $stepPx);") }
@@ -977,65 +1065,15 @@ internal class ReadiumEpubViewer(
     }
 
     private fun buildExtraCss(): String = buildString {
-        val t = effectiveTypography().sanitized()
-
-        // User-imported font (@font-face only when a user font is explicitly selected).
-        if (t.fontFamily.startsWith(NovelFonts.PREFIX)) {
-            val css = userFontCssCache.getOrPut(t.fontFamily) {
-                NovelFonts.load(activity, t.fontFamily)?.let { NovelFonts.faceCss(t.fontFamily, it) }.orEmpty()
-            }
-            if (css.isNotBlank()) {
-                appendLine(css)
-                val quoted = "\"${t.fontFamily.replace("\"", "")}\""
-                appendLine("body, p, li, blockquote { font-family: $quoted !important; }")
-            }
-        }
-
-        // Smooth text anti-aliasing
+        // Keep only non-layout-breaking rules here; typography, fonts, colors, and margins are
+        // handled natively by Readium's EpubPreferences / Configuration without !important clashes.
         if (novelPrefs.smoothText.get()) {
             appendLine("body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }")
         }
 
-        // Tri-state typography overrides (handle both explicit ON and explicit OFF)
-        t.boldText?.let { on ->
-            appendLine("body, p, li, blockquote { font-weight: ${if (on) 700 else 400} !important; }")
-        }
-        t.italicText?.let { on ->
-            appendLine("body, p, li, blockquote { font-style: ${if (on) "italic" else "normal"} !important; }")
-        }
-        t.textShadow?.let { on ->
-            appendLine(
-                "body, p, li, blockquote { text-shadow: ${if (on) "0.04em 0.04em 0.07em" else "none"} !important; }",
-            )
-        }
-        t.textOutline?.let { on ->
-            appendLine(
-                "body, p, li, blockquote { -webkit-text-stroke: ${if (on) "0.3px currentColor" else "0 currentColor"} !important; }",
-            )
-        }
-
-        // Force dark neutralizer (only when explicitly enabled)
-        if (t.forceDark == true) {
-            appendLine(
-                "*:not(html):not(body):not(img):not(svg):not(video):not(picture):not(source) " +
-                    "{ background-color: transparent !important; }",
-            )
-            t.effectiveFontColor?.let { fg ->
-                appendLine("h1, h2, h3, h4, h5, h6, p, div, span, li { color: $fg !important; }")
-            }
-            appendLine("a, a:link, a:visited { color: #ffab66 !important; }")
-        }
-
-        // Vertical margins in continuous scroll mode
-        if (novelPrefs.pageMode == NovelPageLayout.PageMode.CONTINUOUS) {
-            val topPct = (t.marginTop * 100f).coerceIn(0f, 20f)
-            val botPct = (t.marginBottom * 100f).coerceIn(0f, 20f)
-            appendLine("body { padding-top: ${topPct}vh !important; padding-bottom: ${botPct}vh !important; }")
-        }
-
         // Hide illustrations toggle
         if (!novelPrefs.showImages.get()) {
-            appendLine("img, svg:has(> image), video { display: none !important; }")
+            appendLine("img, svg:has(> image), video { display: none; }")
         }
 
         // Reader's custom CSS (last so user rules always win)
@@ -1166,12 +1204,7 @@ internal class ReadiumEpubViewer(
         }
     }
 
-    private var lastMenuToggleAtMs: Long = 0L
-
     private fun toggleMenuSafe() {
-        val now = android.os.SystemClock.uptimeMillis()
-        if (now - lastMenuToggleAtMs < 350L) return
-        lastMenuToggleAtMs = now
         activity.runOnUiThread { activity.toggleMenu() }
     }
 
@@ -1327,26 +1360,11 @@ internal class ReadiumEpubViewer(
         val clamped = fraction.coerceIn(0f, 1f)
         scrollFraction = clamped
         updateLiveBookProgress(clamped)
-        val now = SystemClock.uptimeMillis()
-        if (now - lastSeekGoAtMs < 120L) return
-        lastSeekGoAtMs = now
-        val current = currentLocator ?: return
-        val nav = navigator ?: return
-        val target = current.copy(
-            locations = current.locations.copy(
-                progression = clamped.toDouble(),
-            ),
-        )
-        liveSeekJob?.cancel()
-        liveSeekJob = activity.lifecycleScope.launch {
-            nav.go(target, animated = false)
-        }
     }
 
     override fun seekFractionEnd() {
         val clamped = scrollFraction.coerceIn(0f, 1f)
         isSeeking = false
-        liveSeekJob?.cancel()
         val current = currentLocator ?: return
         val nav = navigator ?: return
         val target = current.copy(
@@ -1385,11 +1403,12 @@ internal class ReadiumEpubViewer(
         extraPrefsJob?.cancel()
         autoScrollJob?.cancel()
         autoScrollTickJob?.cancel()
-        liveSeekJob?.cancel()
         ttsJob?.cancel()
+        runCatching { navigator?.removeDecorationListener(decorationListener) }
         runCatching { tts.shutdown() }
         runCatching {
             val fm = activity.supportFragmentManager
+            fm.unregisterFragmentLifecycleCallbacks(fragmentViewCallbacks)
             val frag = fm.findFragmentByTag(fragmentTag)
             if (frag != null) {
                 val tx = fm.beginTransaction().remove(frag)

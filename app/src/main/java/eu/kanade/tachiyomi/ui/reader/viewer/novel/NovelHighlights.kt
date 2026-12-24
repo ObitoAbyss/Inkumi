@@ -34,6 +34,7 @@ object NovelHighlights {
         val prefix: String,
         val suffix: String,
         val createdAt: Long,
+        val href: String = "",
     )
 
     /** Caps, so one page of pathological selecting cannot bloat the chapter's preference. */
@@ -78,6 +79,11 @@ object NovelHighlights {
             append(escape(h.suffix))
             append('"')
             append(""","created":${h.createdAt}""")
+            if (h.href.isNotEmpty()) {
+                append(""","href":"""")
+                append(escape(h.href))
+                append('"')
+            }
             append('}')
         }
         append(']')
@@ -109,6 +115,7 @@ object NovelHighlights {
                 prefix = unescape(str("prefix", body) ?: ""),
                 suffix = unescape(str("suffix", body) ?: ""),
                 createdAt = num("created", body) ?: 0L,
+                href = unescape(str("href", body) ?: ""),
             )
         }
     }
