@@ -272,6 +272,7 @@ class WebtoonViewer(
         private set
     private val pullRawPx = MutableStateFlow(0f)
     private var pullLastY = 0f
+    private var pullDownY = 0f
     private var pullActive = false
     private var pullHapticFired = false
     private var pullAnimator: ValueAnimator? = null
@@ -396,20 +397,56 @@ class WebtoonViewer(
 
         recycler.addOnItemTouchListener(
             object : RecyclerView.SimpleOnItemTouchListener() {
+                private fun updatePullDelta(rv: RecyclerView, dy: Float) {
+                    val chapters = activity.viewModel.state.value.viewerChapters
+                    val itemCount = adapter.itemCount
+                    val nearTop = itemCount > 0 && layoutManager.findFirstVisibleItemPosition() <= 0
+                    val nearBottom = itemCount > 0 && layoutManager.findLastVisibleItemPosition() >= itemCount - 1
+                    val atTop = nearTop && !rv.canScrollVertically(-1)
+                    val atBottom = nearBottom && !rv.canScrollVertically(1)
+                    val current = pullRawPx.value
+                    val nextPull = when {
+                        atTop && dy > 0f && chapters?.prevChapter != null ->
+                            (current + dy * 0.55f).coerceIn(0f, maxPullPx)
+                        atBottom && dy < 0f && chapters?.nextChapter != null ->
+                            (current + dy * 0.55f).coerceIn(-maxPullPx, 0f)
+                        current > 0f && dy < 0f ->
+                            (current + dy).coerceAtLeast(0f)
+                        current < 0f && dy > 0f ->
+                            (current + dy).coerceAtMost(0f)
+                        else -> current
+                    }
+                    if (nextPull != current) {
+                        updatePullVisuals(nextPull)
+                        val reached = abs(nextPull) >= thresholdPx
+                        if (reached && !pullHapticFired) {
+                            rv.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        }
+                        pullHapticFired = reached
+                    }
+                }
+
                 override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
                     // Fast path: zero allocations, zero pref reads, zero scroll queries when disabled.
                     if (!pullToSwitchEnabled) return false
                     when (e.actionMasked) {
                         MotionEvent.ACTION_DOWN -> {
                             pullAnimator?.cancel()
+                            pullDownY = e.y
                             pullLastY = e.y
                             pullActive = false
                             pullHapticFired = false
                         }
                         MotionEvent.ACTION_MOVE -> {
-                            val dy = e.y - pullLastY
-                            pullLastY = e.y
-                            if (!pullActive && abs(dy) < touchSlop * 0.25f) return false
+                            if (pullActive) {
+                                val dy = e.y - pullLastY
+                                pullLastY = e.y
+                                updatePullDelta(rv, dy)
+                                return true
+                            }
+                            // Measure from anchor so slow drags accumulate past slop instead of resetting.
+                            val totalDy = e.y - pullDownY
+                            if (abs(totalDy) < touchSlop * 0.25f) return false
                             val itemCount = adapter.itemCount
                             if (itemCount == 0) return false
                             val firstVisible = layoutManager.findFirstVisibleItemPosition()
@@ -417,31 +454,22 @@ class WebtoonViewer(
                             val nearTop = firstVisible <= 0
                             val nearBottom = lastVisible >= itemCount - 1
                             // Skip canScrollVertically() entirely mid-chapter.
-                            if (!pullActive && !nearTop && !nearBottom) return false
+                            if (!nearTop && !nearBottom) return false
                             val chapters = activity.viewModel.state.value.viewerChapters
-                            val atTop = nearTop && !rv.canScrollVertically(-1)
-                            val atBottom = nearBottom && !rv.canScrollVertically(1)
-                            val current = pullRawPx.value
-                            val nextPull = when {
-                                atTop && dy > 0f && chapters?.prevChapter != null ->
-                                    (current + dy * 0.55f).coerceIn(0f, maxPullPx)
-                                atBottom && dy < 0f && chapters?.nextChapter != null ->
-                                    (current + dy * 0.55f).coerceIn(-maxPullPx, 0f)
-                                current > 0f && dy < 0f ->
-                                    (current + dy).coerceAtLeast(0f)
-                                current < 0f && dy > 0f ->
-                                    (current + dy).coerceAtMost(0f)
-                                else -> current
+                            val canPullPrev = nearTop && !rv.canScrollVertically(-1) &&
+                                totalDy > 0f && chapters?.prevChapter != null
+                            val canPullNext = nearBottom && !rv.canScrollVertically(1) &&
+                                totalDy < 0f && chapters?.nextChapter != null
+                            if (!canPullPrev && !canPullNext) {
+                                // Reset anchor when scrolling normally into the chapter.
+                                pullDownY = e.y
+                                pullLastY = e.y
+                                return false
                             }
-                            if (nextPull != current) {
-                                pullActive = abs(nextPull) > 2f
-                                updatePullVisuals(nextPull)
-                                val reached = abs(nextPull) >= thresholdPx
-                                if (reached && !pullHapticFired) {
-                                    rv.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                }
-                                pullHapticFired = reached
-                            }
+                            pullActive = true
+                            pullLastY = e.y
+                            updatePullDelta(rv, totalDy)
+                            return true
                         }
                         MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                             if (pullActive || abs(pullRawPx.value) > 1f) {
@@ -453,10 +481,31 @@ class WebtoonViewer(
                                     pullHapticFired = false
                                     updatePullVisuals(0f)
                                 }
+                                return true
                             }
                         }
                     }
                     return false
+                }
+
+                override fun onTouchEvent(rv: RecyclerView, e: MotionEvent) {
+                    if (!pullToSwitchEnabled) return
+                    when (e.actionMasked) {
+                        MotionEvent.ACTION_MOVE -> {
+                            val dy = e.y - pullLastY
+                            pullLastY = e.y
+                            updatePullDelta(rv, dy)
+                        }
+                        MotionEvent.ACTION_UP -> {
+                            releasePull()
+                        }
+                        MotionEvent.ACTION_CANCEL -> {
+                            pullAnimator?.cancel()
+                            pullActive = false
+                            pullHapticFired = false
+                            updatePullVisuals(0f)
+                        }
+                    }
                 }
             },
         )

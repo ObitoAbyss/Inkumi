@@ -40,6 +40,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
@@ -108,6 +110,17 @@ fun PullToSwitchContainer(
         reachedThreshold = nowReached
     }
 
+    // Reset immediately if disabled mid-pull or if the pulled side's target disappears.
+    LaunchedEffect(enabled, previousLabel, nextLabel) {
+        if (!enabled) {
+            targetPullPx = 0f
+        } else if (targetPullPx > 0f && previousLabel == null) {
+            targetPullPx = 0f
+        } else if (targetPullPx < 0f && nextLabel == null) {
+            targetPullPx = 0f
+        }
+    }
+
     val nestedScrollConnection = remember(enabled, previousLabel, nextLabel, thresholdPx, maxPullPx) {
         object : NestedScrollConnection {
             override fun onPostScroll(
@@ -167,7 +180,27 @@ fun PullToSwitchContainer(
             .fillMaxSize()
             .clipToBounds()
             .background(Color.Transparent)
-            .nestedScroll(nestedScrollConnection),
+            .nestedScroll(nestedScrollConnection)
+            .pointerInput(enabled, previousLabel, nextLabel, thresholdPx) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Final)
+                        val anyPressed = event.changes.any { it.pressed }
+                        if (!anyPressed && targetPullPx != 0f) {
+                            val pulled = targetPullPx
+                            targetPullPx = 0f
+                            val cancelled = event.changes.any { it.isConsumed }
+                            if (enabled && !cancelled) {
+                                if (pulled >= thresholdPx && previousLabel != null) {
+                                    onTriggerPrevious()
+                                } else if (pulled <= -thresholdPx && nextLabel != null) {
+                                    onTriggerNext()
+                                }
+                            }
+                        }
+                    }
+                }
+            },
     ) {
         // Layer 1 (BACK): Vertical PullArrowPill strictly behind the content sheet.
         if (enabled && (isTopPull || isBottomPull) && revealProgress > 0f) {
