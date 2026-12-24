@@ -211,11 +211,27 @@ fun LibraryTab() {
                 }
             }
             val activeSeriesFolder = state.activeSeriesFolder
+            val reducedMotion = tachiyomi.presentation.core.motion.rememberReducedMotion()
             AnimatedContent(
                 targetState = activeSeriesFolder,
                 contentKey = { it != null },
                 transitionSpec = {
-                    fadeIn(tween(180)) togetherWith fadeOut(tween(150))
+                    if (reducedMotion) {
+                        androidx.compose.animation.EnterTransition.None togetherWith
+                            androidx.compose.animation.ExitTransition.None
+                    } else {
+                        fadeIn(
+                            tween(
+                                tachiyomi.presentation.core.motion.InkumiMotion.SHORT_DURATION,
+                                easing = tachiyomi.presentation.core.motion.InkumiMotion.EMPHASIZED_DECELERATE,
+                            ),
+                        ) togetherWith fadeOut(
+                            tween(
+                                tachiyomi.presentation.core.motion.InkumiMotion.MICRO_DURATION,
+                                easing = tachiyomi.presentation.core.motion.InkumiMotion.EMPHASIZED_ACCELERATE,
+                            ),
+                        )
+                    }
                 },
                 label = "SeriesFolderToolbarTransition",
             ) { folder ->
@@ -461,18 +477,58 @@ fun LibraryTab() {
                     null
                 }
                 val activeSeriesFolder = state.activeSeriesFolder
+                val reducedMotion = tachiyomi.presentation.core.motion.rememberReducedMotion()
                 AnimatedContent(
                     targetState = activeSeriesFolder,
                     contentKey = { it?.seriesId },
                     transitionSpec = {
-                        if (targetState != null && initialState == null) {
-                            (fadeIn(tween(220)) + slideInHorizontally(tween(240)) { it / 6 }) togetherWith
-                                (fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { -it / 8 })
-                        } else if (targetState == null && initialState != null) {
-                            (fadeIn(tween(220)) + slideInHorizontally(tween(240)) { -it / 8 }) togetherWith
-                                (fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { it / 6 })
-                        } else {
-                            fadeIn(tween(180)) togetherWith fadeOut(tween(150))
+                        when {
+                            reducedMotion -> {
+                                androidx.compose.animation.EnterTransition.None togetherWith
+                                    androidx.compose.animation.ExitTransition.None
+                            }
+                            targetState != null && initialState == null -> {
+                                (
+                                    fadeIn(tween(tachiyomi.presentation.core.motion.InkumiMotion.TAB_DURATION)) +
+                                        slideInHorizontally(
+                                            tween(
+                                                tachiyomi.presentation.core.motion.InkumiMotion.SHEET_ENTER,
+                                                easing = tachiyomi.presentation.core.motion.InkumiMotion.EMPHASIZED_DECELERATE,
+                                            ),
+                                        ) { it / 6 }
+                                    ) togetherWith (
+                                    fadeOut(tween(tachiyomi.presentation.core.motion.InkumiMotion.SHORT_DURATION)) +
+                                        slideOutHorizontally(
+                                            tween(
+                                                tachiyomi.presentation.core.motion.InkumiMotion.TAB_DURATION,
+                                                easing = tachiyomi.presentation.core.motion.InkumiMotion.EMPHASIZED_ACCELERATE,
+                                            ),
+                                        ) { -it / 8 }
+                                    )
+                            }
+                            targetState == null && initialState != null -> {
+                                (
+                                    fadeIn(tween(tachiyomi.presentation.core.motion.InkumiMotion.TAB_DURATION)) +
+                                        slideInHorizontally(
+                                            tween(
+                                                tachiyomi.presentation.core.motion.InkumiMotion.SHEET_ENTER,
+                                                easing = tachiyomi.presentation.core.motion.InkumiMotion.EMPHASIZED_DECELERATE,
+                                            ),
+                                        ) { -it / 8 }
+                                    ) togetherWith (
+                                    fadeOut(tween(tachiyomi.presentation.core.motion.InkumiMotion.SHORT_DURATION)) +
+                                        slideOutHorizontally(
+                                            tween(
+                                                tachiyomi.presentation.core.motion.InkumiMotion.TAB_DURATION,
+                                                easing = tachiyomi.presentation.core.motion.InkumiMotion.EMPHASIZED_ACCELERATE,
+                                            ),
+                                        ) { it / 6 }
+                                    )
+                            }
+                            else -> {
+                                fadeIn(tween(tachiyomi.presentation.core.motion.InkumiMotion.SHORT_DURATION)) togetherWith
+                                    fadeOut(tween(tachiyomi.presentation.core.motion.InkumiMotion.MICRO_DURATION))
+                            }
                         }
                     },
                     label = "SeriesFolderContentTransition",

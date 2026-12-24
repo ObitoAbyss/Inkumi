@@ -1,7 +1,7 @@
 package tachiyomi.presentation.core.components
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.AnchoredDraggableDefaults
@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.DraggableAnchors
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.anchoredDraggable
 import androidx.compose.foundation.gestures.animateTo
+import androidx.compose.foundation.gestures.snapTo
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -24,15 +25,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -45,9 +46,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
+import tachiyomi.presentation.core.motion.InkumiMotion
+import tachiyomi.presentation.core.motion.rememberReducedMotion
 import kotlin.math.roundToInt
-
-private val sheetAnimationSpec = tween<Float>(durationMillis = 350)
 
 @Composable
 fun AdaptiveSheet(
@@ -59,17 +60,28 @@ fun AdaptiveSheet(
 ) {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
+    val reducedMotion = rememberReducedMotion()
     if (isTabletUi) {
-        var targetAlpha by remember { mutableFloatStateOf(0f) }
-        val alpha by animateFloatAsState(
-            targetValue = targetAlpha,
-            animationSpec = sheetAnimationSpec,
-            label = "alpha",
-        )
+        val alpha = remember { Animatable(if (reducedMotion) 1f else 0f) }
+        var isDismissing by remember { mutableStateOf(false) }
         val internalOnDismissRequest: () -> Unit = {
-            scope.launch {
-                targetAlpha = 0f
-                onDismissRequest()
+            if (!isDismissing) {
+                isDismissing = true
+                if (reducedMotion) {
+                    onDismissRequest()
+                } else {
+                    scope.launch {
+                        alpha.animateTo(
+                            targetValue = 0f,
+                            animationSpec = InkumiMotion.floatSpec(
+                                durationMillis = InkumiMotion.SHEET_EXIT,
+                                easing = InkumiMotion.EMPHASIZED_ACCELERATE,
+                                reducedMotion = false,
+                            ),
+                        )
+                        onDismissRequest()
+                    }
+                }
             }
         }
         Box(
@@ -77,16 +89,23 @@ fun AdaptiveSheet(
                 .clickable(
                     interactionSource = null,
                     indication = null,
-                    enabled = enableImplicitDismiss,
+                    enabled = enableImplicitDismiss && !isDismissing,
                     onClick = internalOnDismissRequest,
                 )
                 .fillMaxSize()
-                .alpha(alpha),
+                .graphicsLayer { this.alpha = alpha.value },
             contentAlignment = Alignment.Center,
         ) {
             Surface(
                 modifier = Modifier
                     .requiredWidthIn(max = 460.dp)
+                    .graphicsLayer {
+                        if (!reducedMotion) {
+                            val scale = 0.96f + 0.04f * alpha.value
+                            scaleX = scale
+                            scaleY = scale
+                        }
+                    }
                     .clickable(
                         interactionSource = null,
                         indication = null,
@@ -98,33 +117,63 @@ fun AdaptiveSheet(
                 shape = MaterialTheme.shapes.extraLarge,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 content = {
-                    BackHandler(enabled = enableImplicitDismiss && alpha > 0f, onBack = internalOnDismissRequest)
+                    BackHandler(
+                        enabled = enableImplicitDismiss && !isDismissing && alpha.value > 0f,
+                        onBack = internalOnDismissRequest,
+                    )
                     content()
                 },
             )
 
             LaunchedEffect(Unit) {
-                targetAlpha = 1f
+                if (!reducedMotion) {
+                    alpha.animateTo(
+                        targetValue = 1f,
+                        animationSpec = InkumiMotion.floatSpec(
+                            durationMillis = InkumiMotion.SHEET_ENTER,
+                            easing = InkumiMotion.EMPHASIZED_DECELERATE,
+                            reducedMotion = false,
+                        ),
+                    )
+                }
             }
         }
     } else {
+        val enterSpec = remember(reducedMotion) {
+            InkumiMotion.floatSpec(
+                durationMillis = InkumiMotion.SHEET_ENTER,
+                easing = InkumiMotion.EMPHASIZED_DECELERATE,
+                reducedMotion = reducedMotion,
+            )
+        }
         val anchoredDraggableState = remember(density) {
             AnchoredDraggableState(
                 initialValue = 1,
                 positionalThreshold = { distance: Float -> distance * 0.5f },
                 velocityThreshold = { with(density) { 125.dp.toPx() } },
-                snapAnimationSpec = tween(),
+                snapAnimationSpec = tween(
+                    durationMillis = InkumiMotion.SHEET_ENTER,
+                    easing = InkumiMotion.EMPHASIZED_DECELERATE,
+                ),
                 decayAnimationSpec = androidx.compose.animation.core.exponentialDecay(),
             )
         }
         val flingBehavior = AnchoredDraggableDefaults.flingBehavior(
             state = anchoredDraggableState,
             positionalThreshold = { with(density) { 56.dp.toPx() } },
-            animationSpec = sheetAnimationSpec,
+            animationSpec = enterSpec,
         )
+        var isDismissing by remember { mutableStateOf(false) }
         val internalOnDismissRequest = {
-            if (anchoredDraggableState.settledValue == 0) {
-                scope.launch { anchoredDraggableState.animateTo(1) }
+            if (!isDismissing && anchoredDraggableState.settledValue == 0) {
+                isDismissing = true
+                if (reducedMotion) {
+                    onDismissRequest()
+                } else {
+                    scope.launch {
+                        anchoredDraggableState.animateTo(1)
+                    }
+                }
             }
         }
         Box(
@@ -132,7 +181,7 @@ fun AdaptiveSheet(
                 .clickable(
                     interactionSource = null,
                     indication = null,
-                    enabled = enableImplicitDismiss,
+                    enabled = enableImplicitDismiss && !isDismissing,
                     onClick = internalOnDismissRequest,
                 )
                 .fillMaxSize()
@@ -184,7 +233,7 @@ fun AdaptiveSheet(
                     .anchoredDraggable(
                         state = anchoredDraggableState,
                         orientation = Orientation.Vertical,
-                        enabled = enableImplicitDismiss,
+                        enabled = enableImplicitDismiss && !isDismissing,
                         flingBehavior = flingBehavior,
                     )
                     .navigationBarsPadding()
@@ -193,15 +242,21 @@ fun AdaptiveSheet(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 content = {
                     BackHandler(
-                        enabled = enableImplicitDismiss && anchoredDraggableState.targetValue == 0,
+                        enabled = enableImplicitDismiss && !isDismissing && anchoredDraggableState.targetValue == 0,
                         onBack = internalOnDismissRequest,
                     )
                     content()
                 },
             )
 
+            LaunchedEffect(anchoredDraggableState, reducedMotion) {
+                if (reducedMotion) {
+                    anchoredDraggableState.snapTo(0)
+                } else {
+                    anchoredDraggableState.animateTo(0)
+                }
+            }
             LaunchedEffect(anchoredDraggableState) {
-                scope.launch { anchoredDraggableState.animateTo(0) }
                 snapshotFlow { anchoredDraggableState.settledValue }
                     .drop(1)
                     .filter { it == 1 }

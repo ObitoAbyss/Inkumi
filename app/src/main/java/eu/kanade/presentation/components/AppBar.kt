@@ -1,5 +1,13 @@
 package eu.kanade.presentation.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -62,6 +70,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.collections.immutable.ImmutableList
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.motion.InkumiMotion
+import tachiyomi.presentation.core.motion.rememberReducedMotion
 import tachiyomi.presentation.core.util.clearFocusOnSoftKeyboardHide
 import tachiyomi.presentation.core.util.runOnEnterKeyPressed
 import tachiyomi.presentation.core.util.secondaryItemAlpha
@@ -338,6 +348,7 @@ fun SearchToolbar(
 ) {
     val focusRequester = remember { FocusRequester() }
     val isSearching = searchQuery != null
+    val reducedMotion = rememberReducedMotion()
 
     // INKUMI --> Reveal and keep the top bar pinned while actively searching.
     LaunchedEffect(isSearching, scrollBehavior) {
@@ -351,63 +362,87 @@ fun SearchToolbar(
     AppBar(
         modifier = modifier,
         titleContent = {
-            if (searchQuery == null) return@AppBar titleContent()
-
-            val keyboardController = LocalSoftwareKeyboardController.current
-            val focusManager = LocalFocusManager.current
-
-            val searchAndClearFocus: () -> Unit = f@{
-                if (searchQuery.isBlank()) return@f
-                onSearch(searchQuery)
-                focusManager.clearFocus()
-                keyboardController?.hide()
-                focusManager.moveFocus(FocusDirection.Next)
-            }
-
-            BasicTextField(
-                value = searchQuery,
-                onValueChange = onChangeSearchQuery,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(focusRequester)
-                    .runOnEnterKeyPressed(action = searchAndClearFocus)
-                    .showSoftKeyboard(remember { searchQuery.isEmpty() })
-                    .clearFocusOnSoftKeyboardHide(),
-                textStyle = MaterialTheme.typography.titleMedium.copy(
-                    color = MaterialTheme.colorScheme.onBackground,
-                    fontWeight = FontWeight.Normal,
-                    fontSize = 18.sp,
-                ),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { searchAndClearFocus() }),
-                singleLine = true,
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.onBackground),
-                visualTransformation = visualTransformation,
-                interactionSource = interactionSource,
-                decorationBox = { innerTextField ->
-                    TextFieldDefaults.DecorationBox(
-                        value = searchQuery,
-                        innerTextField = innerTextField,
-                        enabled = true,
-                        singleLine = true,
-                        visualTransformation = visualTransformation,
-                        interactionSource = interactionSource,
-                        placeholder = {
-                            Text(
-                                modifier = Modifier.secondaryItemAlpha(),
-                                text = (placeholderText ?: stringResource(MR.strings.action_search_hint)),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Normal,
-                                ),
+            AnimatedContent(
+                targetState = isSearching,
+                transitionSpec = {
+                    if (reducedMotion) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else if (targetState) {
+                        (
+                            fadeIn(InkumiMotion.floatSpec(InkumiMotion.SHORT_DURATION, InkumiMotion.EMPHASIZED_DECELERATE)) +
+                                slideInHorizontally(InkumiMotion.offsetSpec(InkumiMotion.SHORT_DURATION, InkumiMotion.EMPHASIZED_DECELERATE)) { it / 12 }
+                            ) togetherWith fadeOut(InkumiMotion.floatSpec(InkumiMotion.MICRO_DURATION, InkumiMotion.EMPHASIZED_ACCELERATE))
+                    } else {
+                        fadeIn(InkumiMotion.floatSpec(InkumiMotion.SHORT_DURATION, InkumiMotion.EMPHASIZED_DECELERATE)) togetherWith (
+                            fadeOut(InkumiMotion.floatSpec(InkumiMotion.MICRO_DURATION, InkumiMotion.EMPHASIZED_ACCELERATE)) +
+                                slideOutHorizontally(InkumiMotion.offsetSpec(InkumiMotion.MICRO_DURATION, InkumiMotion.EMPHASIZED_ACCELERATE)) { it / 12 }
                             )
-                        },
-                        container = {},
-                    )
+                    }
                 },
-            )
+                label = "searchToolbarTitle",
+            ) { searching ->
+                if (!searching) {
+                    titleContent()
+                    return@AnimatedContent
+                }
+
+                val activeQuery = searchQuery ?: ""
+                val keyboardController = LocalSoftwareKeyboardController.current
+                val focusManager = LocalFocusManager.current
+
+                val searchAndClearFocus: () -> Unit = f@{
+                    if (activeQuery.isBlank()) return@f
+                    onSearch(activeQuery)
+                    focusManager.clearFocus()
+                    keyboardController?.hide()
+                    focusManager.moveFocus(FocusDirection.Next)
+                }
+
+                BasicTextField(
+                    value = activeQuery,
+                    onValueChange = onChangeSearchQuery,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester)
+                        .runOnEnterKeyPressed(action = searchAndClearFocus)
+                        .showSoftKeyboard(remember { activeQuery.isEmpty() })
+                        .clearFocusOnSoftKeyboardHide(),
+                    textStyle = MaterialTheme.typography.titleMedium.copy(
+                        color = MaterialTheme.colorScheme.onBackground,
+                        fontWeight = FontWeight.Normal,
+                        fontSize = 18.sp,
+                    ),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { searchAndClearFocus() }),
+                    singleLine = true,
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.onBackground),
+                    visualTransformation = visualTransformation,
+                    interactionSource = interactionSource,
+                    decorationBox = { innerTextField ->
+                        TextFieldDefaults.DecorationBox(
+                            value = activeQuery,
+                            innerTextField = innerTextField,
+                            enabled = true,
+                            singleLine = true,
+                            visualTransformation = visualTransformation,
+                            interactionSource = interactionSource,
+                            placeholder = {
+                                Text(
+                                    modifier = Modifier.secondaryItemAlpha(),
+                                    text = (placeholderText ?: stringResource(MR.strings.action_search_hint)),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Normal,
+                                    ),
+                                )
+                            },
+                            container = {},
+                        )
+                    },
+                )
+            }
         },
         navigateUp = if (searchQuery == null) navigateUp else onClickCloseSearch,
         actions = {

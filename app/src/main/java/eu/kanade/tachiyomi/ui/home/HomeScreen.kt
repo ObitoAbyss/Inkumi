@@ -1,16 +1,9 @@
 package eu.kanade.tachiyomi.ui.home
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -66,7 +59,6 @@ import eu.kanade.domain.ui.model.NavLabelMode
 import eu.kanade.domain.ui.model.NavTabId
 import eu.kanade.domain.ui.model.NavTabPolicy
 import eu.kanade.domain.ui.model.NavigationRailAlignment
-import eu.kanade.presentation.util.UiMotion
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.browse.BrowseSwitchToExtensionEventKey
 import eu.kanade.tachiyomi.ui.browse.BrowseTab
@@ -99,6 +91,8 @@ import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.rememberPinnedTopBarScrollBehavior
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.motion.InkumiMotion
+import tachiyomi.presentation.core.motion.rememberReducedMotion
 
 @Serializable
 sealed interface TopLevelRoute : NavKey {
@@ -193,6 +187,7 @@ fun HomeScreen() {
     val backStack = LocalBackStack.current
     val resultEventBus = LocalResultEventBus.current
     val tabletUi = isTabletUi()
+    val reducedMotion = rememberReducedMotion()
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
 
@@ -293,10 +288,8 @@ fun HomeScreen() {
                 if (isFloatingPhoneNav) {
                     AnimatedVisibility(
                         visible = effectiveBottomNavVisible,
-                        enter = slideInVertically(tween(UiMotion.NAV_BAR_DURATION, easing = UiMotion.EMPHASIZED)) { it } +
-                            fadeIn(tween(UiMotion.NAV_BAR_DURATION)),
-                        exit = slideOutVertically(tween(UiMotion.NAV_BAR_DURATION, easing = UiMotion.EMPHASIZED)) { it } +
-                            fadeOut(tween(UiMotion.NAV_BAR_DURATION)),
+                        enter = InkumiMotion.floatingBarEnter(reducedMotion),
+                        exit = InkumiMotion.floatingBarExit(reducedMotion),
                     ) {
                         FloatingNavigationBar(
                             outerModifier = Modifier.onSizeChanged {
@@ -312,8 +305,8 @@ fun HomeScreen() {
                 } else {
                     AnimatedVisibility(
                         visible = bottomNavVisible,
-                        enter = expandVertically(tween(UiMotion.NAV_BAR_DURATION, easing = UiMotion.EMPHASIZED)),
-                        exit = shrinkVertically(tween(UiMotion.NAV_BAR_DURATION, easing = UiMotion.EMPHASIZED)),
+                        enter = InkumiMotion.bottomBarEnter(reducedMotion),
+                        exit = InkumiMotion.bottomBarExit(reducedMotion),
                     ) {
                         NavigationBar {
                             visibleTabs.fastForEach {
@@ -363,9 +356,9 @@ fun HomeScreen() {
                         }
                         // KMK <--
                     },
-                    transitionSpec = { tabContentSpec },
-                    popTransitionSpec = { tabContentSpec },
-                    predictivePopTransitionSpec = { tabContentSpec },
+                    transitionSpec = { if (reducedMotion) instantTabContentSpec else tabContentSpec },
+                    popTransitionSpec = { if (reducedMotion) instantTabContentSpec else tabContentSpec },
+                    predictivePopTransitionSpec = { if (reducedMotion) instantTabContentSpec else tabContentSpec },
                     entryProvider = entryProvider {
                         entry<TopLevelRoute.Library> {
                             LibraryTab()
@@ -629,9 +622,12 @@ const val LibrarySearchEventKey = "LibrarySearchEventKey"
 data class ShowBottomNavEvent(val visible: Boolean)
 
 // KMK --> Same motion design the Voyager TabNavigator used: fade-through with the fork's
-// UiMotion duration.
+// InkumiMotion duration.
 private val tabContentSpec = materialFadeThroughIn(
     initialScale = 1f,
-    durationMillis = UiMotion.TAB_DURATION,
-) togetherWith materialFadeThroughOut(durationMillis = UiMotion.TAB_DURATION)
+    durationMillis = InkumiMotion.TAB_DURATION,
+) togetherWith materialFadeThroughOut(durationMillis = InkumiMotion.TAB_DURATION)
+
+private val instantTabContentSpec = androidx.compose.animation.EnterTransition.None togetherWith
+    androidx.compose.animation.ExitTransition.None
 // KMK <--

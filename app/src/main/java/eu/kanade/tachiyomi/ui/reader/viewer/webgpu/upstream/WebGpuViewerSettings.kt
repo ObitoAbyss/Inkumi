@@ -7,6 +7,8 @@ package eu.kanade.tachiyomi.ui.reader.viewer.webgpu
 // KMK --> Imports for the narrowed v60 panel and its upstream shader editors.
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -23,7 +25,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -46,6 +47,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
@@ -69,6 +71,8 @@ import tachiyomi.presentation.core.components.HeadingItem
 import tachiyomi.presentation.core.components.SettingsItemsPaddings
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.motion.InkumiMotion
+import tachiyomi.presentation.core.motion.rememberReducedMotion
 import tachiyomi.presentation.core.util.collectAsState
 import java.text.NumberFormat
 import kotlin.math.roundToInt
@@ -185,6 +189,15 @@ private fun SamplerItem(labelRes: StringResource, defaultName: String, pref: Pre
         value = shader?.let { WebGpuShaders.params(context, it, sampler = true) }.orEmpty()
     }
     var expanded by rememberSaveable(shader?.file) { mutableStateOf(false) }
+    val reducedMotion = rememberReducedMotion()
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = InkumiMotion.floatSpec(
+            durationMillis = InkumiMotion.SHORT_DURATION,
+            reducedMotion = reducedMotion,
+        ),
+        label = "samplerChevron",
+    )
 
     HeadingItem(labelRes)
     Row(
@@ -205,16 +218,9 @@ private fun SamplerItem(labelRes: StringResource, defaultName: String, pref: Pre
         if (params.isNotEmpty()) {
             IconButton(onClick = { expanded = !expanded }) {
                 Icon(
-                    imageVector = if (expanded) {
-                        // KMK --> Existing app Material icon set; Mihon's icons module is absent.
-                        Icons.Rounded.KeyboardArrowUp
-                        // KMK <--
-                    } else {
-                        // KMK --> Existing app Material icon set; Mihon's icons module is absent.
-                        Icons.Rounded.KeyboardArrowDown
-                        // KMK <--
-                    },
+                    imageVector = Icons.Rounded.KeyboardArrowDown,
                     contentDescription = stringResource(MR.strings.shader_parameters),
+                    modifier = Modifier.graphicsLayer { rotationZ = chevronRotation },
                 )
             }
         }
@@ -229,7 +235,15 @@ private fun SamplerItem(labelRes: StringResource, defaultName: String, pref: Pre
             }
         }
     }
-    if (shader != null && expanded) ShaderParams(pref, shader, params)
+    AnimatedVisibility(
+        visible = shader != null && expanded,
+        enter = InkumiMotion.sectionExpand(reducedMotion),
+        exit = InkumiMotion.sectionCollapse(reducedMotion),
+    ) {
+        if (shader != null) {
+            ShaderParams(pref, shader, params)
+        }
+    }
 }
 
 @Composable
@@ -256,6 +270,15 @@ private fun ShaderList(labelRes: StringResource, pref: Preference<List<WebGpuSha
                 value = WebGpuShaders.params(context, shader)
             }
             var expanded by rememberSaveable { mutableStateOf(false) }
+            val reducedMotion = rememberReducedMotion()
+            val chevronRotation by animateFloatAsState(
+                targetValue = if (expanded) 180f else 0f,
+                animationSpec = InkumiMotion.floatSpec(
+                    durationMillis = InkumiMotion.SHORT_DURATION,
+                    reducedMotion = reducedMotion,
+                ),
+                label = "shaderChevron",
+            )
             ReorderableItem {
                 Column {
                     Row(
@@ -282,16 +305,9 @@ private fun ShaderList(labelRes: StringResource, pref: Preference<List<WebGpuSha
                         if (params.isNotEmpty()) {
                             IconButton(onClick = { expanded = !expanded }) {
                                 Icon(
-                                    imageVector = if (expanded) {
-                                        // KMK --> Existing app Material icon set; Mihon's icons module is absent.
-                                        Icons.Rounded.KeyboardArrowUp
-                                        // KMK <--
-                                    } else {
-                                        // KMK --> Existing app Material icon set; Mihon's icons module is absent.
-                                        Icons.Rounded.KeyboardArrowDown
-                                        // KMK <--
-                                    },
+                                    imageVector = Icons.Rounded.KeyboardArrowDown,
                                     contentDescription = stringResource(MR.strings.shader_parameters),
+                                    modifier = Modifier.graphicsLayer { rotationZ = chevronRotation },
                                 )
                             }
                         }
@@ -306,7 +322,13 @@ private fun ShaderList(labelRes: StringResource, pref: Preference<List<WebGpuSha
                             )
                         }
                     }
-                    if (expanded) ShaderParams(pref, shader, params)
+                    AnimatedVisibility(
+                        visible = expanded,
+                        enter = InkumiMotion.sectionExpand(reducedMotion),
+                        exit = InkumiMotion.sectionCollapse(reducedMotion),
+                    ) {
+                        ShaderParams(pref, shader, params)
+                    }
                 }
             }
         }

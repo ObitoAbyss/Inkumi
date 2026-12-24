@@ -32,6 +32,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -50,6 +51,9 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.util.Consumer
 import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import androidx.interpolator.view.animation.LinearOutSlowInInterpolator
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavBackStack
@@ -154,6 +158,8 @@ import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.LocalAutoHideTopBarOnScroll
 import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.motion.LocalReducedMotion
+import tachiyomi.presentation.core.motion.isSystemReducedMotion
 import tachiyomi.presentation.core.util.collectAsState
 import java.util.LinkedList
 import kotlin.time.Duration.Companion.milliseconds
@@ -321,6 +327,17 @@ class MainActivity : BaseActivity() {
             val resultEventBusNavEntryDecorator = rememberResultEventBusNavEntryDecorator<NavKey>(
                 resultEventBus = resultEventBus,
             )
+            val lifecycleOwner = LocalLifecycleOwner.current
+            var systemReducedMotion by remember { mutableStateOf(context.isSystemReducedMotion()) }
+            DisposableEffect(lifecycleOwner, context) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) {
+                        systemReducedMotion = context.isSystemReducedMotion()
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
 
             CompositionLocalProvider(
                 LocalResultEventBus provides resultEventBus,
@@ -328,6 +345,7 @@ class MainActivity : BaseActivity() {
                 LocalTopLevelBackStack provides topLevelBackStack,
                 LocalAssistContentManager provides assistContentManager,
                 LocalAutoHideTopBarOnScroll provides autoHideHeaderOnScroll,
+                LocalReducedMotion provides systemReducedMotion,
             ) {
                 LaunchedEffect(backStack) {
                     this@MainActivity.backStack = backStack

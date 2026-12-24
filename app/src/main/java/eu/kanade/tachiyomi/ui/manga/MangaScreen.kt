@@ -121,22 +121,22 @@ fun MangaScreen(
     val smartSearchConfig = smartSearchOrigTitle?.let { SmartSearchConfig(it, smartSearchOrigMangaId) }
     val assistContentManager = LocalAssistContentManager.current
 
-    if (!ifSourcesLoaded()) {
-        androidx.compose.animation.Crossfade(targetState = true, label = "sourcesLoading") { _ ->
-            if (isTabletUi()) {
-                tachiyomi.presentation.core.components.MangaDetailTabletShimmer()
-            } else {
-                tachiyomi.presentation.core.components.MangaDetailShimmer()
-            }
-        }
-        return
-    }
-
+    val sourcesLoaded = ifSourcesLoaded()
     val backStack = LocalBackStack.current
     val resultEventBus = LocalResultEventBus.current
     val isTabletUi = isTabletUi()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+
+    if (!sourcesLoaded) {
+        if (isTabletUi) {
+            tachiyomi.presentation.core.components.MangaDetailTabletShimmer()
+        } else {
+            tachiyomi.presentation.core.components.MangaDetailShimmer()
+        }
+        return
+    }
+
     val screenModel = assistedMetroViewModel<MangaViewModel, MangaViewModel.Factory> {
         create(
             context = context,
@@ -147,76 +147,92 @@ fun MangaScreen(
     }
 
     val state by screenModel.state.collectAsStateWithLifecycle()
+    val reducedMotion = tachiyomi.presentation.core.motion.rememberReducedMotion()
 
-    if (state is MangaViewModel.State.Loading) {
-        androidx.compose.animation.Crossfade(targetState = true, label = "mangaLoading") { _ ->
-            if (isTabletUi()) {
+    // KMK --> Keep a real Crossfade over loading vs success so the shimmer dissolves smoothly
+    // into MangaDetailContent instead of hard-snapping on a constant targetState.
+    Crossfade(
+        targetState = state is MangaViewModel.State.Success,
+        animationSpec = tachiyomi.presentation.core.motion.InkumiMotion.floatSpec(
+            durationMillis = tachiyomi.presentation.core.motion.InkumiMotion.SHORT_DURATION,
+            easing = tachiyomi.presentation.core.motion.InkumiMotion.EMPHASIZED_DECELERATE,
+            reducedMotion = reducedMotion,
+        ),
+        label = "mangaDetailLoadingCrossfade",
+    ) { isLoaded ->
+        if (!isLoaded) {
+            if (isTabletUi) {
                 tachiyomi.presentation.core.components.MangaDetailTabletShimmer()
             } else {
                 tachiyomi.presentation.core.components.MangaDetailShimmer()
             }
+            return@Crossfade
         }
-        return
-    }
 
-    val successState = state as MangaViewModel.State.Success
+        val successState = state as? MangaViewModel.State.Success ?: return@Crossfade
 
-    // KMK -->
-    val bulkFavoriteScreenModel = metroViewModel<BulkFavoriteViewModel>()
-    val bulkFavoriteState by bulkFavoriteScreenModel.state.collectAsState()
+        // KMK -->
+        val bulkFavoriteScreenModel = metroViewModel<BulkFavoriteViewModel>()
+        val bulkFavoriteState by bulkFavoriteScreenModel.state.collectAsState()
 
-    val showingRelatedMangasScreen = rememberSaveable { mutableStateOf(false) }
+        val showingRelatedMangasScreen = rememberSaveable { mutableStateOf(false) }
 
-    BackHandler(enabled = bulkFavoriteState.selectionMode || showingRelatedMangasScreen.value) {
-        when {
-            bulkFavoriteState.selectionMode -> bulkFavoriteScreenModel.backHandler()
-            showingRelatedMangasScreen.value -> showingRelatedMangasScreen.value = false
-        }
-    }
-
-    val content = @Composable {
-        Crossfade(
-            targetState = showingRelatedMangasScreen.value,
-            label = "manga_related_crossfade",
-        ) { showRelatedMangasScreen ->
-            when (showRelatedMangasScreen) {
-                true -> RelatedMangasScreen(
-                    screenModel = screenModel,
-                    successState = successState,
-                    bulkFavoriteScreenModel = bulkFavoriteScreenModel,
-                    navigateUp = { showingRelatedMangasScreen.value = false },
-                    backStack = backStack,
-                    resultEventBus = resultEventBus,
-                    scope = scope,
-                )
-                false -> MangaDetailContent(
-                    context = context,
-                    assistContentManager = assistContentManager,
-                    screenModel = screenModel,
-                    successState = successState,
-                    bulkFavoriteScreenModel = bulkFavoriteScreenModel,
-                    showRelatedMangasScreen = { showingRelatedMangasScreen.value = true },
-                    backStack = backStack,
-                    resultEventBus = resultEventBus,
-                    isTabletUi = isTabletUi,
-                    smartSearchConfig = smartSearchConfig,
-                    scope = scope,
-                )
+        BackHandler(enabled = bulkFavoriteState.selectionMode || showingRelatedMangasScreen.value) {
+            when {
+                bulkFavoriteState.selectionMode -> bulkFavoriteScreenModel.backHandler()
+                showingRelatedMangasScreen.value -> showingRelatedMangasScreen.value = false
             }
         }
-    }
 
-    val seedColor = successState.seedColor
-    TachiyomiTheme(
-        seedColor = seedColor.takeIf { screenModel.themeCoverBased },
-    ) {
-        content()
-    }
+        val content = @Composable {
+            Crossfade(
+                targetState = showingRelatedMangasScreen.value,
+                animationSpec = tachiyomi.presentation.core.motion.InkumiMotion.floatSpec(
+                    durationMillis = tachiyomi.presentation.core.motion.InkumiMotion.SHORT_DURATION,
+                    easing = tachiyomi.presentation.core.motion.InkumiMotion.EMPHASIZED,
+                    reducedMotion = reducedMotion,
+                ),
+                label = "manga_related_crossfade",
+            ) { showRelatedMangasScreen ->
+                when (showRelatedMangasScreen) {
+                    true -> RelatedMangasScreen(
+                        screenModel = screenModel,
+                        successState = successState,
+                        bulkFavoriteScreenModel = bulkFavoriteScreenModel,
+                        navigateUp = { showingRelatedMangasScreen.value = false },
+                        backStack = backStack,
+                        resultEventBus = resultEventBus,
+                        scope = scope,
+                    )
+                    false -> MangaDetailContent(
+                        context = context,
+                        assistContentManager = assistContentManager,
+                        screenModel = screenModel,
+                        successState = successState,
+                        bulkFavoriteScreenModel = bulkFavoriteScreenModel,
+                        showRelatedMangasScreen = { showingRelatedMangasScreen.value = true },
+                        backStack = backStack,
+                        resultEventBus = resultEventBus,
+                        isTabletUi = isTabletUi,
+                        smartSearchConfig = smartSearchConfig,
+                        scope = scope,
+                    )
+                }
+            }
+        }
 
-    BulkFavoriteDialogs(
-        bulkFavoriteScreenModel = bulkFavoriteScreenModel,
-        dialog = bulkFavoriteState.dialog,
-    )
+        val seedColor = successState.seedColor
+        TachiyomiTheme(
+            seedColor = seedColor.takeIf { screenModel.themeCoverBased },
+        ) {
+            content()
+        }
+
+        BulkFavoriteDialogs(
+            bulkFavoriteScreenModel = bulkFavoriteScreenModel,
+            dialog = bulkFavoriteState.dialog,
+        )
+    }
 }
 
 @Composable

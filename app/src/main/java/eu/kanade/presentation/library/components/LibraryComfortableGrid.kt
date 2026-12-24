@@ -10,6 +10,7 @@ import eu.kanade.tachiyomi.ui.library.LibraryDisplayEntry
 import exh.util.isLewd
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.domain.manga.model.MangaCover
+import tachiyomi.presentation.core.motion.rememberReducedMotion
 
 @Composable
 internal fun LibraryComfortableGrid(
@@ -29,6 +30,7 @@ internal fun LibraryComfortableGrid(
     onLongClickSeriesFolder: (Long) -> Unit = {},
 ) {
     val isSearching = !searchQuery.isNullOrBlank()
+    val reducedMotion = rememberReducedMotion()
     LazyLibraryGrid(
         modifier = Modifier.fillMaxSize(),
         columns = columns,
@@ -46,6 +48,11 @@ internal fun LibraryComfortableGrid(
                 }
             },
         ) { entry ->
+            val itemModifier = if (reducedMotion) {
+                Modifier
+            } else {
+                Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
+            }
             when (entry) {
                 is LibraryDisplayEntry.MangaItem -> {
                     val libraryItem = entry.item
@@ -96,6 +103,7 @@ internal fun LibraryComfortableGrid(
                         // KMK -->
                         usePanoramaCover = usePanoramaCover,
                         // KMK <--
+                        modifier = itemModifier,
                     )
                 }
 
@@ -118,6 +126,7 @@ internal fun LibraryComfortableGrid(
                         } else {
                             null
                         },
+                        modifier = itemModifier,
                     )
                 }
             }

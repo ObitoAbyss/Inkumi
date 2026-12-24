@@ -28,7 +28,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
-import coil3.request.crossfade
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.tachiyomi.ui.library.SeriesFolderPolicy
 import tachiyomi.presentation.core.util.LocalCensorEnabled
@@ -64,7 +63,6 @@ fun SeriesFolderCover(
                     .data(File(coverChoice.path))
                     .memoryCacheKey("series_cover_${coverChoice.seriesId}_${coverChoice.updatedAt}")
                     .diskCacheKey("series_cover_${coverChoice.seriesId}_${coverChoice.updatedAt}")
-                    .crossfade(true)
                     .build()
             }
             coverVariant(
@@ -86,7 +84,6 @@ fun SeriesFolderCover(
                         "series_cover_url_${coverChoice.seriesId}_${coverChoice.updatedAt}_${coverChoice.url.hashCode()}",
                     )
                     .diskCacheKey("series_cover_url_${coverChoice.seriesId}_${coverChoice.url.hashCode()}")
-                    .crossfade(true)
                     .build()
             }
             coverVariant(

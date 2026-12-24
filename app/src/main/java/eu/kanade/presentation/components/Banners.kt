@@ -1,8 +1,6 @@
 package eu.kanade.presentation.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -36,6 +34,8 @@ import eu.kanade.tachiyomi.network.interceptor.CloudflareBypassStatus
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.motion.InkumiMotion
+import tachiyomi.presentation.core.motion.rememberReducedMotion
 import java.math.RoundingMode
 import java.text.NumberFormat
 
@@ -142,6 +142,7 @@ fun AppStateBanners(
     // KMK <--
 ) {
     val density = LocalDensity.current
+    val reducedMotion = rememberReducedMotion()
     val mainInsets = WindowInsets.statusBars
     val mainInsetsTop = mainInsets.getTop(density)
     SubcomposeLayout(modifier = modifier) { constraints ->
@@ -150,8 +151,8 @@ fun AppStateBanners(
                 // KMK -->
                 visible = indexing || restoring || syncing || updating,
                 // KMK <--
-                enter = expandVertically(),
-                exit = shrinkVertically(),
+                enter = InkumiMotion.bannerEnter(reducedMotion),
+                exit = InkumiMotion.bannerExit(reducedMotion),
             ) {
                 IndexingDownloadBanner(
                     modifier = Modifier.windowInsetsPadding(mainInsets),
@@ -194,8 +195,8 @@ fun AppStateBanners(
         val downloadedOnlyPlaceable = subcompose(1) {
             AnimatedVisibility(
                 visible = downloadedOnlyMode,
-                enter = expandVertically(),
-                exit = shrinkVertically(),
+                enter = InkumiMotion.bannerEnter(reducedMotion),
+                exit = InkumiMotion.bannerExit(reducedMotion),
             ) {
                 val top = (mainInsetsTop - indexingHeight).coerceAtLeast(0)
                 DownloadedOnlyModeBanner(
@@ -208,8 +209,8 @@ fun AppStateBanners(
         val incognitoPlaceable = subcompose(2) {
             AnimatedVisibility(
                 visible = incognitoMode,
-                enter = expandVertically(),
-                exit = shrinkVertically(),
+                enter = InkumiMotion.bannerEnter(reducedMotion),
+                exit = InkumiMotion.bannerExit(reducedMotion),
             ) {
                 val top = (mainInsetsTop - indexingHeight - downloadedOnlyHeight).coerceAtLeast(0)
                 IncognitoModeBanner(
@@ -227,8 +228,8 @@ fun AppStateBanners(
             if (cloudflareBypass != null) lastBypass[0] = cloudflareBypass
             AnimatedVisibility(
                 visible = cloudflareBypass != null,
-                enter = expandVertically(),
-                exit = shrinkVertically(),
+                enter = InkumiMotion.bannerEnter(reducedMotion),
+                exit = InkumiMotion.bannerExit(reducedMotion),
             ) {
                 val top = (mainInsetsTop - indexingHeight - downloadedOnlyHeight - incognitoHeight).coerceAtLeast(0)
                 lastBypass[0]?.let {

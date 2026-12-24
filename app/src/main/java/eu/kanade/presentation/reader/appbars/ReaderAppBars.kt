@@ -1,6 +1,8 @@
 package eu.kanade.presentation.reader.appbars
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -38,9 +40,17 @@ import eu.kanade.tachiyomi.ui.reader.viewer.pager.R2LPagerViewer
 import eu.kanade.tachiyomi.ui.reader.viewer.webgpu.WebGpuViewer
 import kotlinx.collections.immutable.ImmutableSet
 import tachiyomi.presentation.core.components.material.padding
+import tachiyomi.presentation.core.motion.InkumiMotion
+import tachiyomi.presentation.core.motion.rememberReducedMotion
 
-private val readerBarsSlideAnimationSpec = tween<IntOffset>(200)
-private val readerBarsFadeAnimationSpec = tween<Float>(150)
+private val readerBarsSlideAnimationSpec = tween<IntOffset>(
+    durationMillis = InkumiMotion.READER_BAR_SLIDE,
+    easing = InkumiMotion.EMPHASIZED,
+)
+private val readerBarsFadeAnimationSpec = tween<Float>(
+    durationMillis = InkumiMotion.READER_BAR_FADE,
+    easing = InkumiMotion.EMPHASIZED,
+)
 
 // SY -->
 enum class NavBarType {
@@ -137,6 +147,7 @@ fun ReaderAppBars(
 ) {
     // KMK -->
     val isRtl = viewer is R2LPagerViewer || (viewer as? WebGpuViewer)?.isReversed == true
+    val reducedMotion = rememberReducedMotion()
     // KMK <--
     val backgroundColor = MaterialTheme.colorScheme
         .surfaceColorAtElevation(3.dp)
@@ -162,10 +173,18 @@ fun ReaderAppBars(
                 Modifier
             },
             // KMK <--
-            enter = slideInVertically(initialOffsetY = { -it }, animationSpec = readerBarsSlideAnimationSpec) +
-                fadeIn(animationSpec = readerBarsFadeAnimationSpec),
-            exit = slideOutVertically(targetOffsetY = { -it }, animationSpec = readerBarsSlideAnimationSpec) +
-                fadeOut(animationSpec = readerBarsFadeAnimationSpec),
+            enter = if (reducedMotion) {
+                EnterTransition.None
+            } else {
+                slideInVertically(initialOffsetY = { -it }, animationSpec = readerBarsSlideAnimationSpec) +
+                    fadeIn(animationSpec = readerBarsFadeAnimationSpec)
+            },
+            exit = if (reducedMotion) {
+                ExitTransition.None
+            } else {
+                slideOutVertically(targetOffsetY = { -it }, animationSpec = readerBarsSlideAnimationSpec) +
+                    fadeOut(animationSpec = readerBarsFadeAnimationSpec)
+            },
         ) {
             // SY -->
             Column {
@@ -210,16 +229,22 @@ fun ReaderAppBars(
             NavBarType.VerticalLeft -> {
                 AnimatedVisibility(
                     visible = visible,
-                    enter = slideInHorizontally(
-                        initialOffsetX = { -it },
-                        animationSpec = readerBarsSlideAnimationSpec,
-                    ) +
-                        fadeIn(animationSpec = readerBarsFadeAnimationSpec),
-                    exit = slideOutHorizontally(
-                        targetOffsetX = { -it },
-                        animationSpec = readerBarsSlideAnimationSpec,
-                    ) +
-                        fadeOut(animationSpec = readerBarsFadeAnimationSpec),
+                    enter = if (reducedMotion) {
+                        EnterTransition.None
+                    } else {
+                        slideInHorizontally(
+                            initialOffsetX = { -it },
+                            animationSpec = readerBarsSlideAnimationSpec,
+                        ) + fadeIn(animationSpec = readerBarsFadeAnimationSpec)
+                    },
+                    exit = if (reducedMotion) {
+                        ExitTransition.None
+                    } else {
+                        slideOutHorizontally(
+                            targetOffsetX = { -it },
+                            animationSpec = readerBarsSlideAnimationSpec,
+                        ) + fadeOut(animationSpec = readerBarsFadeAnimationSpec)
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .align(Alignment.Start),
@@ -266,16 +291,22 @@ fun ReaderAppBars(
             NavBarType.VerticalRight -> {
                 AnimatedVisibility(
                     visible = visible,
-                    enter = slideInHorizontally(
-                        initialOffsetX = { it },
-                        animationSpec = readerBarsSlideAnimationSpec,
-                    ) +
-                        fadeIn(animationSpec = readerBarsFadeAnimationSpec),
-                    exit = slideOutHorizontally(
-                        targetOffsetX = { it },
-                        animationSpec = readerBarsSlideAnimationSpec,
-                    ) +
-                        fadeOut(animationSpec = readerBarsFadeAnimationSpec),
+                    enter = if (reducedMotion) {
+                        EnterTransition.None
+                    } else {
+                        slideInHorizontally(
+                            initialOffsetX = { it },
+                            animationSpec = readerBarsSlideAnimationSpec,
+                        ) + fadeIn(animationSpec = readerBarsFadeAnimationSpec)
+                    },
+                    exit = if (reducedMotion) {
+                        ExitTransition.None
+                    } else {
+                        slideOutHorizontally(
+                            targetOffsetX = { it },
+                            animationSpec = readerBarsSlideAnimationSpec,
+                        ) + fadeOut(animationSpec = readerBarsFadeAnimationSpec)
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .align(Alignment.End),
@@ -318,10 +349,18 @@ fun ReaderAppBars(
 
         AnimatedVisibility(
             visible = visible,
-            enter = slideInVertically(initialOffsetY = { it }, animationSpec = readerBarsSlideAnimationSpec) +
-                fadeIn(animationSpec = readerBarsFadeAnimationSpec),
-            exit = slideOutVertically(targetOffsetY = { it }, animationSpec = readerBarsSlideAnimationSpec) +
-                fadeOut(animationSpec = readerBarsFadeAnimationSpec),
+            enter = if (reducedMotion) {
+                EnterTransition.None
+            } else {
+                slideInVertically(initialOffsetY = { it }, animationSpec = readerBarsSlideAnimationSpec) +
+                    fadeIn(animationSpec = readerBarsFadeAnimationSpec)
+            },
+            exit = if (reducedMotion) {
+                ExitTransition.None
+            } else {
+                slideOutVertically(targetOffsetY = { it }, animationSpec = readerBarsSlideAnimationSpec) +
+                    fadeOut(animationSpec = readerBarsFadeAnimationSpec)
+            },
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small)) {
                 // SY -->

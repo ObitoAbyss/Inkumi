@@ -10,6 +10,7 @@ import eu.kanade.tachiyomi.ui.library.LibraryDisplayEntry
 import exh.util.isLewd
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.domain.manga.model.MangaCover
+import tachiyomi.presentation.core.motion.rememberReducedMotion
 
 @Composable
 internal fun LibraryCompactGrid(
@@ -27,6 +28,7 @@ internal fun LibraryCompactGrid(
     onLongClickSeriesFolder: (Long) -> Unit = {},
 ) {
     val isSearching = !searchQuery.isNullOrBlank()
+    val reducedMotion = rememberReducedMotion()
     LazyLibraryGrid(
         modifier = Modifier.fillMaxSize(),
         columns = columns,
@@ -44,6 +46,11 @@ internal fun LibraryCompactGrid(
                 }
             },
         ) { entry ->
+            val itemModifier = if (reducedMotion) {
+                Modifier
+            } else {
+                Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
+            }
             when (entry) {
                 is LibraryDisplayEntry.MangaItem -> {
                     val libraryItem = entry.item
@@ -90,6 +97,7 @@ internal fun LibraryCompactGrid(
                         } else {
                             null
                         },
+                        modifier = itemModifier,
                     )
                 }
 
@@ -113,6 +121,7 @@ internal fun LibraryCompactGrid(
                         } else {
                             null
                         },
+                        modifier = itemModifier,
                     )
                 }
             }

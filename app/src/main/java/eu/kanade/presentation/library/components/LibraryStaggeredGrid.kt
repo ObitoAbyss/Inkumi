@@ -33,6 +33,7 @@ import eu.kanade.tachiyomi.ui.library.LibraryItem
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.motion.rememberReducedMotion
 import tachiyomi.presentation.core.util.LocalCensorEnabled
 import tachiyomi.presentation.core.util.selectedBackground
 import tachiyomi.domain.manga.model.MangaCover as MangaCoverModel
@@ -65,6 +66,7 @@ internal fun LibraryStaggeredGrid(
     onLongClickSeriesFolder: (Long) -> Unit = {},
 ) {
     val isSearching = !searchQuery.isNullOrBlank()
+    val reducedMotion = rememberReducedMotion()
     // Hoisted from the item: a remembered-per-composition ratio resets whenever an item is
     // evicted, then jumps to the real value when the cover reloads - reflowing the whole
     // masonry below it, which reads as entries swapping places when scrolling back up.
@@ -102,6 +104,11 @@ internal fun LibraryStaggeredGrid(
                 }
             },
         ) { entry ->
+            val itemModifier = if (reducedMotion) {
+                Modifier
+            } else {
+                Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
+            }
             when (entry) {
                 is LibraryDisplayEntry.MangaItem -> {
                     val libraryItem = entry.item
@@ -126,6 +133,7 @@ internal fun LibraryStaggeredGrid(
                         seriesName = entry.seriesName.takeIf { isSearching },
                         onClick = { onClick(libraryItem.libraryManga) },
                         onLongClick = { onLongClick(libraryItem.libraryManga) },
+                        modifier = itemModifier,
                     )
                 }
 
@@ -136,6 +144,7 @@ internal fun LibraryStaggeredGrid(
                         isSelected = isSelected,
                         onClick = { onClickSeriesFolder(entry.seriesId) },
                         onLongClick = { onLongClickSeriesFolder(entry.seriesId) },
+                        modifier = itemModifier,
                     )
                 }
             }
@@ -149,13 +158,14 @@ private fun SeriesFolderStaggeredItem(
     isSelected: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val censorEnabled = LocalCensorEnabled.current
     val shouldCensor = censorEnabled && entry.isLewd
     val displayTitle = if (shouldCensor) stringResource(KMR.strings.censored_title) else entry.name
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .clip(MaterialTheme.shapes.small)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .selectedBackground(isSelected)
@@ -203,11 +213,12 @@ private fun LibraryStaggeredGridItem(
     seriesName: String? = null,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val manga = item.libraryManga.manga
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .clip(MaterialTheme.shapes.small)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .selectedBackground(isSelected)

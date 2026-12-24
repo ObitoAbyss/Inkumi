@@ -3,11 +3,6 @@ package eu.kanade.presentation.manga.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,6 +67,8 @@ import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.motion.InkumiMotion
+import tachiyomi.presentation.core.motion.rememberReducedMotion
 import kotlin.time.Duration.Companion.seconds
 
 @Composable
@@ -90,10 +87,11 @@ fun MangaBottomActionMenu(
     onBookmarkColorClicked: (() -> Unit)? = null,
     // KMK <--
 ) {
+    val reducedMotion = rememberReducedMotion()
     AnimatedVisibility(
         visible = visible,
-        enter = expandVertically(expandFrom = Alignment.Bottom),
-        exit = shrinkVertically(shrinkTowards = Alignment.Bottom),
+        enter = InkumiMotion.bottomBarEnter(reducedMotion),
+        exit = InkumiMotion.bottomBarExit(reducedMotion),
     ) {
         val scope = rememberCoroutineScope()
         Surface(
@@ -223,8 +221,13 @@ internal fun RowScope.Button(
     // KMK <--
     content: (@Composable () -> Unit)? = null,
 ) {
+    val reducedMotion = rememberReducedMotion()
     val animatedWeight by animateFloatAsState(
         targetValue = if (toConfirm) 2f else 1f,
+        animationSpec = InkumiMotion.floatSpec(
+            durationMillis = InkumiMotion.SHORT_DURATION,
+            reducedMotion = reducedMotion,
+        ),
         label = "weight",
     )
     // KMK -->
@@ -236,6 +239,10 @@ internal fun RowScope.Button(
                 alpha = 0.38f,
             )
         },
+        animationSpec = InkumiMotion.tweenOrSnap(
+            durationMillis = InkumiMotion.MICRO_DURATION,
+            reducedMotion = reducedMotion,
+        ),
         label = "color",
     )
     // KMK <--
@@ -264,8 +271,8 @@ internal fun RowScope.Button(
             )
             AnimatedVisibility(
                 visible = toConfirm,
-                enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
-                exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+                enter = InkumiMotion.sectionExpand(reducedMotion),
+                exit = InkumiMotion.sectionCollapse(reducedMotion),
             ) {
                 Text(
                     text = title,
@@ -305,10 +312,11 @@ fun LibraryBottomActionMenu(
     // SY <--
     modifier: Modifier = Modifier,
 ) {
+    val reducedMotion = rememberReducedMotion()
     AnimatedVisibility(
         visible = visible,
-        enter = expandVertically(animationSpec = tween(delayMillis = 300)),
-        exit = shrinkVertically(animationSpec = tween()),
+        enter = InkumiMotion.bottomBarEnter(reducedMotion),
+        exit = InkumiMotion.bottomBarExit(reducedMotion),
     ) {
         val scope = rememberCoroutineScope()
         Surface(

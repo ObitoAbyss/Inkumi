@@ -98,6 +98,7 @@ fun MangaCompactGridItem(
     libraryColored: Boolean = true,
     isLewd: Boolean = false,
     // KMK <--
+    modifier: Modifier = Modifier,
 ) {
     // KMK --> modular: censor state via CompositionLocal, not per-item globalAppGraph collector (was 202 collectors)
     val censorEnabled = LocalCensorEnabled.current
@@ -110,6 +111,7 @@ fun MangaCompactGridItem(
         isSelected = isSelected,
         onClick = onClick,
         onLongClick = onLongClick,
+        modifier = modifier,
     ) {
         MangaGridCover(
             cover = {
@@ -234,6 +236,7 @@ fun MangaComfortableGridItem(
     fitToPanoramaCover: Boolean = false,
     isLewd: Boolean = false,
     // KMK <--
+    modifier: Modifier = Modifier,
 ) {
     val censorEnabled = LocalCensorEnabled.current
     val shouldCensor = censorEnabled && isLewd
@@ -245,6 +248,7 @@ fun MangaComfortableGridItem(
         isSelected = isSelected,
         onClick = onClick,
         onLongClick = onLongClick,
+        modifier = modifier,
     ) {
         Column {
             MangaGridCover(
@@ -444,6 +448,7 @@ fun MangaListItem(
     libraryColored: Boolean = true,
     isLewd: Boolean = false,
     // KMK <--
+    modifier: Modifier = Modifier,
 ) {
     val censorEnabled = LocalCensorEnabled.current
     val shouldCensor = censorEnabled && isLewd
@@ -451,7 +456,7 @@ fun MangaListItem(
     val bgColor = coverData.dominantCoverColors?.first?.let { Color(it) }.takeIf { libraryColored && !shouldCensor }
     val onBgColor = coverData.dominantCoverColors?.second.takeIf { libraryColored && !shouldCensor }
     Row(
-        modifier = Modifier
+        modifier = modifier
             .selectedBackground(isSelected)
             .height(56.dp)
             .combinedClickable(

@@ -56,7 +56,6 @@ import androidx.compose.ui.unit.dp
 import coil3.Image
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
-import coil3.request.crossfade
 import eu.kanade.presentation.components.DropdownMenu
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.source.model.SManga
@@ -113,7 +112,6 @@ fun MangaInfoBox(
         AsyncImage(
             model = ImageRequest.Builder(LocalContext.current)
                 .data(manga)
-                .crossfade(true)
                 .build(),
             contentDescription = null,
             contentScale = ContentScale.Crop,
@@ -231,7 +229,6 @@ private fun MangaAndSourceTitlesLarge(
                     .then(if (shouldCensorLarge) Modifier.blur(16.dp) else Modifier),
                 data = ImageRequest.Builder(LocalContext.current)
                     .data(manga)
-                    .crossfade(true)
                     .build(),
                 contentDescription = stringResource(MR.strings.manga_cover),
                 onClick = onCoverClick,
@@ -254,7 +251,6 @@ private fun MangaAndSourceTitlesLarge(
                     .then(if (shouldCensorLarge) Modifier.blur(16.dp) else Modifier),
                 data = ImageRequest.Builder(LocalContext.current)
                     .data(manga)
-                    .crossfade(true)
                     .build(),
                 contentDescription = stringResource(MR.strings.manga_cover),
                 onClick = onCoverClick,
@@ -336,7 +332,6 @@ private fun MangaAndSourceTitlesSmall(
                 // KMK <--
                 data = ImageRequest.Builder(LocalContext.current)
                     .data(manga)
-                    .crossfade(true)
                     .build(),
                 contentDescription = stringResource(MR.strings.manga_cover),
                 onClick = onCoverClick,
@@ -362,7 +357,6 @@ private fun MangaAndSourceTitlesSmall(
                 // KMK <--
                 data = ImageRequest.Builder(LocalContext.current)
                     .data(manga)
-                    .crossfade(true)
                     .build(),
                 contentDescription = stringResource(MR.strings.manga_cover),
                 onClick = onCoverClick,

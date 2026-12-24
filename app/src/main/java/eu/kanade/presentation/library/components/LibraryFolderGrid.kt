@@ -37,6 +37,7 @@ import mihon.app.di.globalAppGraph
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.library.model.LibraryManga
+import tachiyomi.presentation.core.motion.rememberReducedMotion
 import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.domain.manga.model.MangaCover as MangaCoverModel
 
@@ -66,6 +67,7 @@ internal fun LibraryFolderGrid(
     onClickSeriesFolder: (Long) -> Unit = {},
     onLongClickSeriesFolder: (Long) -> Unit = {},
 ) {
+    val reducedMotion = rememberReducedMotion()
     LazyLibraryGrid(
         modifier = Modifier.fillMaxSize(),
         columns = if (displayMode == LibraryDisplayMode.List) 1 else columns,
@@ -83,6 +85,11 @@ internal fun LibraryFolderGrid(
                 items = items,
                 onClick = { onClickFolder(category) },
                 isListMode = displayMode == LibraryDisplayMode.List,
+                modifier = if (reducedMotion) {
+                    Modifier
+                } else {
+                    Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
+                },
             )
         }
 
@@ -96,6 +103,11 @@ internal fun LibraryFolderGrid(
                 }
             },
         ) { entry ->
+            val itemModifier = if (reducedMotion) {
+                Modifier
+            } else {
+                Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
+            }
             when (entry) {
                 is LibraryDisplayEntry.MangaItem -> {
                     val libraryItem = entry.item
@@ -137,6 +149,7 @@ internal fun LibraryFolderGrid(
                                 } else {
                                     null
                                 },
+                                modifier = itemModifier,
                             )
                         }
 
@@ -163,6 +176,7 @@ internal fun LibraryFolderGrid(
                                 } else {
                                     null
                                 },
+                                modifier = itemModifier,
                             )
                         }
 
@@ -188,6 +202,7 @@ internal fun LibraryFolderGrid(
                                 } else {
                                     null
                                 },
+                                modifier = itemModifier,
                             )
                         }
                     }
@@ -217,6 +232,7 @@ internal fun LibraryFolderGrid(
                                 onClick = { onClickSeriesFolder(entry.seriesId) },
                                 onLongClick = { onLongClickSeriesFolder(entry.seriesId) },
                                 onClickContinueReading = continueReading,
+                                modifier = itemModifier,
                             )
                         }
 
@@ -232,6 +248,7 @@ internal fun LibraryFolderGrid(
                                 onClick = { onClickSeriesFolder(entry.seriesId) },
                                 onLongClick = { onLongClickSeriesFolder(entry.seriesId) },
                                 onClickContinueReading = continueReading,
+                                modifier = itemModifier,
                             )
                         }
 
@@ -245,6 +262,7 @@ internal fun LibraryFolderGrid(
                                 onClick = { onClickSeriesFolder(entry.seriesId) },
                                 onLongClick = { onLongClickSeriesFolder(entry.seriesId) },
                                 onClickContinueReading = continueReading,
+                                modifier = itemModifier,
                             )
                         }
                     }
@@ -260,10 +278,11 @@ private fun LibraryFolderItem(
     items: List<LibraryItem>,
     onClick: () -> Unit,
     isListMode: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     // Mirrors MangaCompactGridItem structure so folder tiles match manga entry heights
     Box(
-        modifier = Modifier
+        modifier = modifier
             .clip(MaterialTheme.shapes.small)
             .combinedClickable(onClick = onClick)
             .padding(4.dp),

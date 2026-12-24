@@ -1,6 +1,12 @@
 package eu.kanade.presentation.manga.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -38,6 +44,8 @@ import eu.kanade.tachiyomi.data.download.model.Download
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.components.material.IconButtonTokens
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.motion.InkumiMotion
+import tachiyomi.presentation.core.motion.rememberReducedMotion
 import tachiyomi.presentation.core.util.secondaryItemAlpha
 
 enum class ChapterDownloadAction {
@@ -61,35 +69,71 @@ fun ChapterDownloadIndicator(
     // KMK --> A downloaded chapter being upscaled in the background swaps the check for an
     // upward arrow in the same progress ring the download itself uses.
     val upscaleProgress = upscaleProgressProvider?.invoke()
-    if (upscaleProgress != null && downloadStateProvider() == Download.State.DOWNLOADED) {
-        UpscalingIndicator(progress = upscaleProgress, modifier = modifier)
-        return
+    val rawDownloadState = downloadStateProvider()
+    val indicatorState = when {
+        upscaleProgress != null && rawDownloadState == Download.State.DOWNLOADED -> DownloadIndicatorState.UPSCALING
+        rawDownloadState == Download.State.NOT_DOWNLOADED -> DownloadIndicatorState.NOT_DOWNLOADED
+        rawDownloadState == Download.State.QUEUE || rawDownloadState == Download.State.DOWNLOADING -> DownloadIndicatorState.DOWNLOADING
+        rawDownloadState == Download.State.DOWNLOADED -> DownloadIndicatorState.DOWNLOADED
+        else -> DownloadIndicatorState.ERROR
     }
+    val reducedMotion = rememberReducedMotion()
     // KMK <--
-    when (val downloadState = downloadStateProvider()) {
-        Download.State.NOT_DOWNLOADED -> NotDownloadedIndicator(
-            enabled = enabled,
-            modifier = modifier,
-            onClick = onClick,
-        )
-        Download.State.QUEUE, Download.State.DOWNLOADING -> DownloadingIndicator(
-            enabled = enabled,
-            modifier = modifier,
-            downloadState = downloadState,
-            downloadProgressProvider = downloadProgressProvider,
-            onClick = onClick,
-        )
-        Download.State.DOWNLOADED -> DownloadedIndicator(
-            enabled = enabled,
-            modifier = modifier,
-            onClick = onClick,
-        )
-        Download.State.ERROR -> ErrorIndicator(
-            enabled = enabled,
-            modifier = modifier,
-            onClick = onClick,
-        )
+    AnimatedContent(
+        targetState = indicatorState,
+        transitionSpec = {
+            if (reducedMotion) {
+                androidx.compose.animation.EnterTransition.None togetherWith
+                    androidx.compose.animation.ExitTransition.None
+            } else {
+                (
+                    fadeIn(InkumiMotion.floatSpec(InkumiMotion.MICRO_DURATION, InkumiMotion.EMPHASIZED_DECELERATE)) +
+                        scaleIn(
+                            InkumiMotion.floatSpec(InkumiMotion.MICRO_DURATION, InkumiMotion.EMPHASIZED_DECELERATE),
+                            initialScale = 0.8f,
+                        )
+                    ) togetherWith (
+                    fadeOut(InkumiMotion.floatSpec(InkumiMotion.MICRO_DURATION, InkumiMotion.EMPHASIZED_ACCELERATE)) +
+                        scaleOut(
+                            InkumiMotion.floatSpec(InkumiMotion.MICRO_DURATION, InkumiMotion.EMPHASIZED_ACCELERATE),
+                            targetScale = 0.8f,
+                        )
+                    )
+            }
+        },
+        modifier = modifier,
+        label = "chapterDownloadIndicator",
+    ) { state ->
+        when (state) {
+            DownloadIndicatorState.UPSCALING -> UpscalingIndicator(progress = upscaleProgress ?: 0)
+            DownloadIndicatorState.NOT_DOWNLOADED -> NotDownloadedIndicator(
+                enabled = enabled,
+                onClick = onClick,
+            )
+            DownloadIndicatorState.DOWNLOADING -> DownloadingIndicator(
+                enabled = enabled,
+                downloadState = rawDownloadState,
+                downloadProgressProvider = downloadProgressProvider,
+                onClick = onClick,
+            )
+            DownloadIndicatorState.DOWNLOADED -> DownloadedIndicator(
+                enabled = enabled,
+                onClick = onClick,
+            )
+            DownloadIndicatorState.ERROR -> ErrorIndicator(
+                enabled = enabled,
+                onClick = onClick,
+            )
+        }
     }
+}
+
+private enum class DownloadIndicatorState {
+    NOT_DOWNLOADED,
+    DOWNLOADING,
+    DOWNLOADED,
+    UPSCALING,
+    ERROR,
 }
 
 @Composable

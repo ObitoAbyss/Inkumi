@@ -2,10 +2,6 @@ package eu.kanade.tachiyomi.ui.download
 
 import android.view.LayoutInflater
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -62,6 +58,8 @@ import tachiyomi.presentation.core.components.Pill
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.rememberDefaultTopBarScrollBehavior
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.motion.InkumiMotion
+import tachiyomi.presentation.core.motion.rememberReducedMotion
 import tachiyomi.presentation.core.screens.EmptyScreen
 import kotlin.math.roundToInt
 
@@ -210,10 +208,11 @@ fun DownloadQueueScreen() {
         },
         floatingActionButton = {
             val isRunning by screenModel.isDownloaderRunning.collectAsState()
+            val reducedMotion = rememberReducedMotion()
             AnimatedVisibility(
                 visible = downloadList.isNotEmpty(),
-                enter = scaleIn() + fadeIn(),
-                exit = scaleOut() + fadeOut(),
+                enter = InkumiMotion.fabEnter(reducedMotion),
+                exit = InkumiMotion.fabExit(reducedMotion),
             ) {
                 ExtendedFloatingActionButton(
                     text = {

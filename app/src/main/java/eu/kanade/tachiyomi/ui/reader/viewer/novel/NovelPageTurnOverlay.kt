@@ -15,6 +15,7 @@ import android.graphics.Shader
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
+import tachiyomi.presentation.core.motion.isSystemReducedMotion
 
 /**
  * The fullscreen overlay a paged turn animates: one bitmap of the page just left, drawn over the
@@ -26,9 +27,10 @@ import android.view.animation.DecelerateInterpolator
  * missed frame can never replace the live document with a stale next-page image.
  *
  * Owns its own animator and removes itself from its parent when done — the caller adds nothing,
- * sets nothing, and recycles nothing. The bitmap is recycled on the way out. A plain `View`
- * rather than Compose because it must sit inside the same `FrameLayout` the WebView lives in,
- * which is a classic view hierarchy.
+ * sets nothing, and recycles nothing. The bitmap is recycled on the way out. Rapid consecutive
+ * turns cancel the previous animation and clean up its bitmap and parent attachment before
+ * starting the new turn. A plain `View` rather than Compose because it must sit inside the same
+ * `FrameLayout` the WebView lives in, which is a classic view hierarchy.
  *
  * Geometry is read from the **parent**, not from `this`: the overlay is added to the hierarchy in
  * [run] and has no layout yet, so its own width/height are still zero on the frame the animation
@@ -52,14 +54,38 @@ internal class NovelPageTurnOverlay(context: Context) : View(context) {
     private val pagePaint = Paint()
 
     private var drawnBitmap: Bitmap? = null
+    private var activeAnimator: ValueAnimator? = null
+
+    /**
+     * Cancels any in-flight page-turn animation, detaches this overlay from its parent if attached,
+     * and recycles its snapshot bitmap.
+     */
+    fun cancel() {
+        val animator = activeAnimator
+        activeAnimator = null
+        animator?.cancel()
+        (parent as? ViewGroup)?.removeView(this)
+        val bitmap = drawnBitmap
+        drawnBitmap = null
+        if (bitmap != null && !bitmap.isRecycled) {
+            bitmap.recycle()
+        }
+    }
 
     /**
      * Captures [bitmap] of the page just left, covers [parent] with it, and animates it away over
      * [durationMs]. The overlay removes itself and recycles the bitmap when the animation ends.
      */
     fun run(parent: ViewGroup, bitmap: Bitmap, animation: PageTurnAnimation, forward: Boolean, durationMs: Long) {
-        if (animation.isNone || bitmap.isRecycled || parent.width <= 0 || parent.height <= 0) {
-            bitmap.recycle()
+        cancel()
+        if (
+            animation.isNone ||
+            context.isSystemReducedMotion() ||
+            bitmap.isRecycled ||
+            parent.width <= 0 ||
+            parent.height <= 0
+        ) {
+            if (!bitmap.isRecycled) bitmap.recycle()
             return
         }
         drawnBitmap = bitmap
@@ -102,7 +128,7 @@ internal class NovelPageTurnOverlay(context: Context) : View(context) {
                 apply = { t -> rotationY = t }
             }
             PageTurnAnimation.NONE -> {
-                bitmap.recycle()
+                if (!bitmap.isRecycled) bitmap.recycle()
                 drawnBitmap = null
                 return
             }
@@ -113,21 +139,46 @@ internal class NovelPageTurnOverlay(context: Context) : View(context) {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT,
         )
-        ValueAnimator.ofFloat(from, to).apply {
+        val animator = ValueAnimator.ofFloat(from, to).apply {
             duration = durationMs.coerceAtLeast(1L)
             interpolator = DecelerateInterpolator(1.4f)
             addUpdateListener {
+                if (activeAnimator !== this@apply) return@addUpdateListener
                 apply(it.animatedValue as Float)
                 invalidate()
             }
-            addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) {
-                    (parent as? ViewGroup)?.removeView(this@NovelPageTurnOverlay)
-                    drawnBitmap = null
-                    bitmap.recycle()
-                }
-            })
-        }.start()
+            addListener(
+                object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: Animator) {
+                        if (activeAnimator !== this@apply) return
+                        activeAnimator = null
+                        (this@NovelPageTurnOverlay.parent as? ViewGroup)?.removeView(this@NovelPageTurnOverlay)
+                        if (drawnBitmap === bitmap) {
+                            drawnBitmap = null
+                        }
+                        if (!bitmap.isRecycled) {
+                            bitmap.recycle()
+                        }
+                    }
+                },
+            )
+        }
+        activeAnimator = animator
+        animator.start()
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        val animator = activeAnimator
+        if (animator != null) {
+            activeAnimator = null
+            animator.cancel()
+        }
+        val bitmap = drawnBitmap
+        drawnBitmap = null
+        if (bitmap != null && !bitmap.isRecycled) {
+            bitmap.recycle()
+        }
     }
 
     override fun onDraw(canvas: Canvas) {

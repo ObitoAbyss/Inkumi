@@ -1,5 +1,6 @@
 package tachiyomi.presentation.core.screens
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,9 +13,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextAlign
@@ -26,6 +29,8 @@ import kotlinx.collections.immutable.ImmutableList
 import tachiyomi.presentation.core.components.ActionButton
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.motion.InkumiMotion
+import tachiyomi.presentation.core.motion.rememberReducedMotion
 import tachiyomi.presentation.core.util.secondaryItemAlpha
 import kotlin.random.Random
 
@@ -64,9 +69,30 @@ fun EmptyScreen(
     // KMK <--
 ) {
     val face = remember { getRandomErrorFace() }
+    val reducedMotion = rememberReducedMotion()
+    val enterAlpha = remember { Animatable(if (reducedMotion) 1f else 0f) }
+    LaunchedEffect(reducedMotion) {
+        if (reducedMotion) {
+            enterAlpha.snapTo(1f)
+        } else {
+            enterAlpha.animateTo(
+                targetValue = 1f,
+                animationSpec = InkumiMotion.floatSpec(
+                    durationMillis = InkumiMotion.SHORT_DURATION,
+                    easing = InkumiMotion.EMPHASIZED_DECELERATE,
+                ),
+            )
+        }
+    }
     Column(
         modifier = modifier
             .fillMaxSize()
+            .graphicsLayer {
+                alpha = enterAlpha.value
+                if (!reducedMotion) {
+                    translationY = (1f - enterAlpha.value) * 16f
+                }
+            }
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

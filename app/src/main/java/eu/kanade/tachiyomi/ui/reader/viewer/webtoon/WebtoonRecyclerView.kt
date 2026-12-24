@@ -12,6 +12,7 @@ import androidx.core.animation.doOnEnd
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import eu.kanade.tachiyomi.ui.reader.viewer.GestureDetectorWithLongTap
+import eu.kanade.tachiyomi.util.system.animatorDurationScale
 import kotlin.math.abs
 
 /**
@@ -123,6 +124,14 @@ class WebtoonRecyclerView @JvmOverloads constructor(
         fromY: Float,
         toY: Float,
     ) {
+        if (context.animatorDurationScale <= 0f) {
+            x = toX
+            y = toY
+            currentScale = toRate
+            setScaleRate(currentScale)
+            isZooming = false
+            return
+        }
         isZooming = true
         val animatorSet = AnimatorSet()
         val translationXAnimator = ValueAnimator.ofFloat(fromX, toX)
@@ -147,7 +156,7 @@ class WebtoonRecyclerView @JvmOverloads constructor(
     }
 
     fun zoomFling(velocityX: Int, velocityY: Int): Boolean {
-        if (currentScale <= 1f) return false
+        if (currentScale <= 1f || context.animatorDurationScale <= 0f) return false
 
         val distanceTimeFactor = 0.4f
         val animatorSet = AnimatorSet()

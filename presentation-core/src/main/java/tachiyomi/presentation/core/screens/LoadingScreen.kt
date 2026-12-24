@@ -17,21 +17,28 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
+import tachiyomi.presentation.core.motion.rememberReducedMotion
 
 @Composable
 fun LoadingScreen(modifier: Modifier = Modifier) {
-    val infinite = rememberInfiniteTransition(label = "loadingPulse")
-    val scale by infinite.animateFloat(
-        initialValue = 0.95f,
-        targetValue = 1.05f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "pulse",
-    )
+    val reducedMotion = rememberReducedMotion()
+    val scale = if (reducedMotion) {
+        1f
+    } else {
+        val infinite = rememberInfiniteTransition(label = "loadingPulse")
+        val animated by infinite.animateFloat(
+            initialValue = 0.95f,
+            targetValue = 1.05f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(800, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "pulse",
+        )
+        animated
+    }
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
@@ -43,7 +50,10 @@ fun LoadingScreen(modifier: Modifier = Modifier) {
             CircularProgressIndicator(
                 modifier = Modifier
                     .size(48.dp)
-                    .scale(scale),
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                    },
                 color = MaterialTheme.colorScheme.primary,
                 strokeWidth = 4.dp,
             )

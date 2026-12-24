@@ -1,5 +1,6 @@
 package eu.kanade.presentation.reader.settings
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
@@ -23,6 +24,8 @@ import kotlinx.collections.immutable.toImmutableList
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.motion.InkumiMotion
+import tachiyomi.presentation.core.motion.rememberReducedMotion
 
 /**
  * One tab of the reader's settings.
@@ -94,14 +97,31 @@ fun ReaderSettingsDialog(
         ) { page ->
             val window = (LocalView.current.parent as? DialogWindowProvider)?.window
             val tab = tabs.getOrNull(page)?.first
+            val reducedMotion = rememberReducedMotion()
+            val dimAmount = remember { Animatable(0.5f) }
 
-            LaunchedEffect(tab) {
+            LaunchedEffect(tab, reducedMotion) {
+                val targetDim = if (tab == SettingsTab.ColorFilter) 0f else 0.5f
                 if (tab == SettingsTab.ColorFilter) {
-                    window?.setDimAmount(0f)
                     onHideMenus()
                 } else {
-                    window?.setDimAmount(0.5f)
                     onShowMenus()
+                }
+                if (window != null) {
+                    if (reducedMotion) {
+                        dimAmount.snapTo(targetDim)
+                        window.setDimAmount(targetDim)
+                    } else {
+                        dimAmount.animateTo(
+                            targetValue = targetDim,
+                            animationSpec = InkumiMotion.floatSpec(
+                                durationMillis = InkumiMotion.SHORT_DURATION,
+                                easing = InkumiMotion.EMPHASIZED,
+                            ),
+                        ) {
+                            window.setDimAmount(value)
+                        }
+                    }
                 }
             }
 

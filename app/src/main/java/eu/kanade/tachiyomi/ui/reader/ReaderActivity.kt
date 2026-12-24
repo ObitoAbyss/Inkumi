@@ -40,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -61,6 +62,8 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
@@ -175,6 +178,8 @@ import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
+import tachiyomi.presentation.core.motion.LocalReducedMotion
+import tachiyomi.presentation.core.motion.isSystemReducedMotion
 import tachiyomi.presentation.core.util.collectAsState
 import java.io.ByteArrayOutputStream
 import kotlin.time.Duration.Companion.seconds
@@ -474,6 +479,19 @@ class ReaderActivity : BaseActivity() {
             // KMK <--
             val state by viewModel.state.collectAsState()
             val showPageNumber by readerPreferences.showPageNumber().collectAsState()
+            val einkPreset by readerPreferences.webgpuEinkPreset().collectAsState()
+            val lifecycleOwner = LocalLifecycleOwner.current
+            var systemReducedMotion by remember { mutableStateOf(context.isSystemReducedMotion()) }
+            DisposableEffect(lifecycleOwner, context) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) {
+                        systemReducedMotion = context.isSystemReducedMotion()
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
+            val reducedMotion = systemReducedMotion || einkPreset
             val settingsScreenModel = remember {
                 ReaderSettingsViewModel(
                     readerState = viewModel.state,
@@ -482,353 +500,355 @@ class ReaderActivity : BaseActivity() {
                 )
             }
 
-            Box(modifier = Modifier.fillMaxSize()) {
-                if (!state.menuVisible && showPageNumber) {
-                    ReaderPageIndicator(
-                        // SY -->
-                        currentPage = state.currentPageText,
-                        // SY <--
-                        totalPages = state.totalPages,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .navigationBarsPadding(),
-                    )
-                }
-
-                ContentOverlay(state = state)
-
-                AppBars(state = state)
-            }
-
-            // KMK -->
-            val externalStoragePermissionNotGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
-                context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
-                PackageManager.PERMISSION_DENIED
-            var pendingSaveAction by remember { mutableStateOf<(() -> Unit)?>(null) }
-            val permissionRequester = rememberLauncherForActivityResult(
-                contract = ActivityResultContracts.RequestPermission(),
-                onResult = { granted ->
-                    if (granted) {
-                        toast(KMR.strings.permission_writing_external_storage_succeed)
-                        pendingSaveAction?.invoke()
+            CompositionLocalProvider(LocalReducedMotion provides reducedMotion) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    if (!state.menuVisible && showPageNumber) {
+                        ReaderPageIndicator(
+                            // SY -->
+                            currentPage = state.currentPageText,
+                            // SY <--
+                            totalPages = state.totalPages,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding(),
+                        )
                     }
-                    pendingSaveAction = null
-                },
-            )
-            // KMK <--
 
-            // KMK --> Bound once for the two text-chapter sheets below. `state` is a delegated property, so a
-            // smart cast on it is not available and each branch would repeat the cast.
-            val novelViewer = state.viewer as? NovelWebViewer
-            // KMK <--
-            val onDismissRequest = viewModel::closeDialog
-            when (state.dialog) {
-                is ReaderViewModel.Dialog.Loading -> {
-                    AlertDialog(
-                        onDismissRequest = {},
-                        confirmButton = {},
-                        text = {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                CircularProgressIndicator(
-                                    // KMK -->
-                                    color = MaterialTheme.colorScheme.primary,
-                                    // KMK <--
-                                )
-                                Text(stringResource(MR.strings.loading))
-                            }
-                        },
-                    )
+                    ContentOverlay(state = state)
+
+                    AppBars(state = state)
                 }
 
-                is ReaderViewModel.Dialog.Settings -> {
-                    ReaderSettingsDialog(
-                        onDismissRequest = onDismissRequest,
-                        onShowMenus = { setMenuVisibility(true) },
-                        onHideMenus = { setMenuVisibility(false) },
-                        screenModel = settingsScreenModel,
-                    )
-                }
+                // KMK -->
+                val externalStoragePermissionNotGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+                    context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+                    PackageManager.PERMISSION_DENIED
+                var pendingSaveAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+                val permissionRequester = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestPermission(),
+                    onResult = { granted ->
+                        if (granted) {
+                            toast(KMR.strings.permission_writing_external_storage_succeed)
+                            pendingSaveAction?.invoke()
+                        }
+                        pendingSaveAction = null
+                    },
+                )
+                // KMK <--
 
-                is ReaderViewModel.Dialog.ReadingModeSelect -> {
-                    ReadingModeSelectDialog(
-                        onDismissRequest = onDismissRequest,
-                        screenModel = settingsScreenModel,
-                        onChange = { stringRes ->
-                            menuToggleToast?.cancel()
-                            if (!readerPreferences.showReadingMode().get()) {
+                // KMK --> Bound once for the two text-chapter sheets below. `state` is a delegated property, so a
+                // smart cast on it is not available and each branch would repeat the cast.
+                val novelViewer = state.viewer as? NovelWebViewer
+                // KMK <--
+                val onDismissRequest = viewModel::closeDialog
+                when (state.dialog) {
+                    is ReaderViewModel.Dialog.Loading -> {
+                        AlertDialog(
+                            onDismissRequest = {},
+                            confirmButton = {},
+                            text = {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    CircularProgressIndicator(
+                                        // KMK -->
+                                        color = MaterialTheme.colorScheme.primary,
+                                        // KMK <--
+                                    )
+                                    Text(stringResource(MR.strings.loading))
+                                }
+                            },
+                        )
+                    }
+
+                    is ReaderViewModel.Dialog.Settings -> {
+                        ReaderSettingsDialog(
+                            onDismissRequest = onDismissRequest,
+                            onShowMenus = { setMenuVisibility(true) },
+                            onHideMenus = { setMenuVisibility(false) },
+                            screenModel = settingsScreenModel,
+                        )
+                    }
+
+                    is ReaderViewModel.Dialog.ReadingModeSelect -> {
+                        ReadingModeSelectDialog(
+                            onDismissRequest = onDismissRequest,
+                            screenModel = settingsScreenModel,
+                            onChange = { stringRes ->
+                                menuToggleToast?.cancel()
+                                if (!readerPreferences.showReadingMode().get()) {
+                                    menuToggleToast = toast(stringRes)
+                                }
+                            },
+                        )
+                    }
+
+                    is ReaderViewModel.Dialog.OrientationModeSelect -> {
+                        OrientationSelectDialog(
+                            onDismissRequest = onDismissRequest,
+                            screenModel = settingsScreenModel,
+                            onChange = { stringRes ->
+                                menuToggleToast?.cancel()
                                 menuToggleToast = toast(stringRes)
-                            }
-                        },
-                    )
-                }
+                            },
+                        )
+                    }
 
-                is ReaderViewModel.Dialog.OrientationModeSelect -> {
-                    OrientationSelectDialog(
-                        onDismissRequest = onDismissRequest,
-                        screenModel = settingsScreenModel,
-                        onChange = { stringRes ->
-                            menuToggleToast?.cancel()
-                            menuToggleToast = toast(stringRes)
-                        },
-                    )
-                }
-
-                is ReaderViewModel.Dialog.PageBookmarks -> {
-                    // KMK --> Individual chapter-page bookmarks; chapter bookmarks live separately in the app bar.
-                    PageBookmarksDialog(
-                        bookmarks = (state.dialog as ReaderViewModel.Dialog.PageBookmarks).bookmarks,
-                        onDismissRequest = onDismissRequest,
-                        onOpenBookmark = ::openPageBookmark,
-                        onDeleteBookmark = viewModel::deletePageBookmark,
-                    )
-                    // KMK <--
-                }
-
-                is ReaderViewModel.Dialog.PageActions -> {
-                    ReaderPageActionsDialog(
-                        onDismissRequest = onDismissRequest,
-                        onSetAsCover = viewModel::setAsCover,
-                        onShare = viewModel::shareImage,
-                        // SY -->
-                        onSave = { extra ->
-                            // KMK -->
-                            if (externalStoragePermissionNotGranted) {
-                                pendingSaveAction = { viewModel.saveImage(extra) }
-                                permissionRequester.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                            } else {
-                                // KMK <--
-                                viewModel.saveImage(extra)
-                            }
-                        },
-                        onShareCombined = viewModel::shareImages,
-                        onSaveCombined = {
-                            // KMK -->
-                            if (externalStoragePermissionNotGranted) {
-                                pendingSaveAction = { viewModel.saveImages() }
-                                permissionRequester.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                            } else {
-                                // KMK <--
-                                viewModel.saveImages()
-                            }
-                        },
-                        hasExtraPage = (state.dialog as? ReaderViewModel.Dialog.PageActions)?.extraPage != null,
-                        // KMK -->
-                        getCoverEditUri = viewModel::getCoverEditUri,
-                        onSetAsCoverFromUri = viewModel::setCoverFromUri,
-                        // Per-page bookmarks are separate from chapter bookmarks/read state.
-                        pageBookmarked = (state.dialog as ReaderViewModel.Dialog.PageActions).pageBookmarked,
-                        onTogglePageBookmark = {
-                            viewModel.togglePageBookmark((state.dialog as ReaderViewModel.Dialog.PageActions).page)
-                        },
-                        onOpenPageBookmarks = viewModel::openPageBookmarks,
+                    is ReaderViewModel.Dialog.PageBookmarks -> {
+                        // KMK --> Individual chapter-page bookmarks; chapter bookmarks live separately in the app bar.
+                        PageBookmarksDialog(
+                            bookmarks = (state.dialog as ReaderViewModel.Dialog.PageBookmarks).bookmarks,
+                            onDismissRequest = onDismissRequest,
+                            onOpenBookmark = ::openPageBookmark,
+                            onDeleteBookmark = viewModel::deletePageBookmark,
+                        )
                         // KMK <--
-                    )
-                }
+                    }
 
-                is ReaderViewModel.Dialog.ChapterList -> {
-                    // KMK --> A book is one library chapter, so the chapter list has nothing to say about
-                    // how to get from one section of it to another: for a five-hundred-document novel it
-                    // is a single row, and for a folder of novels it is a list of *other books*. The
-                    // book's own table of contents is its real chapter list, so a text chapter is
-                    // navigated with that instead — through the same control the reader already reaches
-                    // for, rather than a second button that only some chapters have.
-                    if (showNovelContentsSheet(
+                    is ReaderViewModel.Dialog.PageActions -> {
+                        ReaderPageActionsDialog(
+                            onDismissRequest = onDismissRequest,
+                            onSetAsCover = viewModel::setAsCover,
+                            onShare = viewModel::shareImage,
+                            // SY -->
+                            onSave = { extra ->
+                                // KMK -->
+                                if (externalStoragePermissionNotGranted) {
+                                    pendingSaveAction = { viewModel.saveImage(extra) }
+                                    permissionRequester.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                                } else {
+                                    // KMK <--
+                                    viewModel.saveImage(extra)
+                                }
+                            },
+                            onShareCombined = viewModel::shareImages,
+                            onSaveCombined = {
+                                // KMK -->
+                                if (externalStoragePermissionNotGranted) {
+                                    pendingSaveAction = { viewModel.saveImages() }
+                                    permissionRequester.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                                } else {
+                                    // KMK <--
+                                    viewModel.saveImages()
+                                }
+                            },
+                            hasExtraPage = (state.dialog as? ReaderViewModel.Dialog.PageActions)?.extraPage != null,
+                            // KMK -->
+                            getCoverEditUri = viewModel::getCoverEditUri,
+                            onSetAsCoverFromUri = viewModel::setCoverFromUri,
+                            // Per-page bookmarks are separate from chapter bookmarks/read state.
+                            pageBookmarked = (state.dialog as ReaderViewModel.Dialog.PageActions).pageBookmarked,
+                            onTogglePageBookmark = {
+                                viewModel.togglePageBookmark((state.dialog as ReaderViewModel.Dialog.PageActions).page)
+                            },
+                            onOpenPageBookmarks = viewModel::openPageBookmarks,
+                            // KMK <--
+                        )
+                    }
+
+                    is ReaderViewModel.Dialog.ChapterList -> {
+                        // KMK --> A book is one library chapter, so the chapter list has nothing to say about
+                        // how to get from one section of it to another: for a five-hundred-document novel it
+                        // is a single row, and for a folder of novels it is a list of *other books*. The
+                        // book's own table of contents is its real chapter list, so a text chapter is
+                        // navigated with that instead — through the same control the reader already reaches
+                        // for, rather than a second button that only some chapters have.
+                        if (showNovelContentsSheet(
+                                chapter = state.currentChapter,
+                                viewer = state.viewer as? BookViewer,
+                                onDismissRequest = onDismissRequest,
+                                setMenuVisibility = ::setMenuVisibility,
+                            )
+                        ) {
+                            // Rendered by the sheet above.
+                        } else {
+                            var chapters by remember {
+                                mutableStateOf(viewModel.getChapters().toImmutableList())
+                            }
+                            ChapterListDialog(
+                                onDismissRequest = onDismissRequest,
+                                screenModel = settingsScreenModel,
+                                chapters = chapters,
+                                onClickChapter = {
+                                    viewModel.loadNewChapterFromDialog(it)
+                                    onDismissRequest()
+                                },
+                                onBookmark = { chapter ->
+                                    viewModel.toggleBookmark(chapter.id, !chapter.bookmark)
+                                    chapters = chapters.map {
+                                        if (it.chapter.id == chapter.id) {
+                                            it.copy(chapter = chapter.copy(bookmark = !chapter.bookmark))
+                                        } else {
+                                            it
+                                        }
+                                    }.toImmutableList()
+                                },
+                                state.dateRelativeTime,
+                                // KMK -->
+                                onDownloadAction = { chapter, action ->
+                                    viewModel.handleDownloadAction(chapter, action)
+                                },
+                                // KMK <--
+                            )
+                        }
+                    }
+
+                    // KMK --> The two text-chapter sheets. A sheet opened against a chapter that cannot answer
+                    // (an extension without a contents, or one whose viewer just got rebuilt) is dismissed
+                    // rather than left showing an empty list.
+                    //
+                    // The dismiss is a LaunchedEffect, not a bare call, because this is composable *body*
+                    // code: closeDialog() writes reader state, and writing state during composition is the
+                    // one thing Compose is documented not to tolerate. It surfaced as the sheet opening and
+                    // closing again immediately, or as a recomposition loop, depending on the frame.
+                    is ReaderViewModel.Dialog.NovelContents -> {
+                        showNovelContentsSheet(
                             chapter = state.currentChapter,
                             viewer = state.viewer as? BookViewer,
                             onDismissRequest = onDismissRequest,
                             setMenuVisibility = ::setMenuVisibility,
+                            // Nothing else can answer this dialog, so a chapter that cannot is closed
+                            // rather than left showing an empty sheet.
+                            dismissWhenUnavailable = true,
                         )
-                    ) {
-                        // Rendered by the sheet above.
-                    } else {
-                        var chapters by remember {
-                            mutableStateOf(viewModel.getChapters().toImmutableList())
+                    }
+
+                    is ReaderViewModel.Dialog.NovelSearch -> {
+                        val loader = state.currentChapter?.pageLoader as? TextPageLoader
+                        val searchSource = loader?.searchSource
+                        val sourceChapter = loader?.sChapter
+                        val pages = state.currentChapter?.pages
+                        val viewer = state.viewer as? BookViewer
+                        val unavailable = searchSource == null || sourceChapter == null || viewer == null || pages == null
+                        LaunchedEffect(unavailable) { if (unavailable) onDismissRequest() }
+                        if (!unavailable) {
+                            val screenModel = remember(loader, sourceChapter) {
+                                NovelSearchViewModel(source = searchSource!!, chapter = sourceChapter!!)
+                            }
+                            // The model owns a coroutine scope (see `NovelSearchViewModel.job`) and
+                            // nothing else would ever cancel it: Voyager's `ScreenModelStore` is only
+                            // disposed by the navigator, and this model was never handed to one. Without
+                            // this the debounce collector, the `SChapter` and the source outlive the sheet.
+                            DisposableEffect(screenModel) {
+                                onDispose { screenModel.dispose() }
+                            }
+                            NovelSearchDialog(
+                                onDismissRequest = onDismissRequest,
+                                screenModel = screenModel,
+                                onClickResult = { result ->
+                                    viewer!!.jumpToFraction(result.pageIndex, result.fraction)
+                                    onDismissRequest()
+                                    setMenuVisibility(false)
+                                },
+                            )
                         }
-                        ChapterListDialog(
-                            onDismissRequest = onDismissRequest,
-                            screenModel = settingsScreenModel,
-                            chapters = chapters,
-                            onClickChapter = {
-                                viewModel.loadNewChapterFromDialog(it)
-                                onDismissRequest()
-                            },
-                            onBookmark = { chapter ->
-                                viewModel.toggleBookmark(chapter.id, !chapter.bookmark)
-                                chapters = chapters.map {
-                                    if (it.chapter.id == chapter.id) {
-                                        it.copy(chapter = chapter.copy(bookmark = !chapter.bookmark))
+                    }
+
+                    is ReaderViewModel.Dialog.NovelImageView -> {
+                        // The image URL arrives from the WebView's hit test; the dialog resolves it
+                        // back to bytes through the chapter's lease when it loads, so a viewer rebuild
+                        // between the press and the load cannot orphan the request. `state` is a
+                        // delegated property, so the dialog cannot be smart-cast here.
+                        (state.dialog as? ReaderViewModel.Dialog.NovelImageView)?.let { dialog ->
+                            NovelImageViewerDialog(
+                                imageUrl = dialog.imageUrl,
+                                onDismissRequest = onDismissRequest,
+                                onSetAsCover = { viewModel.setBookImageAsCover(dialog.imageUrl) },
+                                getImageBytes = viewModel::getBookImageBytes,
+                                onSave = {
+                                    if (externalStoragePermissionNotGranted) {
+                                        pendingSaveAction = { viewModel.saveBookImage(dialog.imageUrl) }
+                                        permissionRequester.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
                                     } else {
-                                        it
+                                        viewModel.saveBookImage(dialog.imageUrl)
                                     }
-                                }.toImmutableList()
-                            },
-                            state.dateRelativeTime,
-                            // KMK -->
-                            onDownloadAction = { chapter, action ->
-                                viewModel.handleDownloadAction(chapter, action)
-                            },
-                            // KMK <--
-                        )
+                                },
+                                onShare = { viewModel.shareBookImage(dialog.imageUrl) },
+                            )
+                        }
                     }
-                }
 
-                // KMK --> The two text-chapter sheets. A sheet opened against a chapter that cannot answer
-                // (an extension without a contents, or one whose viewer just got rebuilt) is dismissed
-                // rather than left showing an empty list.
-                //
-                // The dismiss is a LaunchedEffect, not a bare call, because this is composable *body*
-                // code: closeDialog() writes reader state, and writing state during composition is the
-                // one thing Compose is documented not to tolerate. It surfaced as the sheet opening and
-                // closing again immediately, or as a recomposition loop, depending on the frame.
-                is ReaderViewModel.Dialog.NovelContents -> {
-                    showNovelContentsSheet(
-                        chapter = state.currentChapter,
-                        viewer = state.viewer as? BookViewer,
+                    is ReaderViewModel.Dialog.NovelFootnote -> {
+                        // The note's markup and base arrive from the footnote bridge; the styling and
+                        // the resource lease are read off the viewer at composition, so the popup wears
+                        // exactly what the page under it wears. A viewer that is momentarily absent
+                        // (rebuild mid-read) renders the note with the library defaults rather than
+                        // dropping the tap — the note is the thing the reader asked for.
+                        (state.dialog as? ReaderViewModel.Dialog.NovelFootnote)?.let { dialog ->
+                            NovelFootnoteDialog(
+                                noteHtml = dialog.html,
+                                baseUrl = dialog.baseUrl,
+                                typography = novelViewer?.typography ?: NovelTypography.DEFAULT,
+                                typographyCss = novelViewer?.footnoteTypographyCss()
+                                    ?: NovelTypographyCss.stylesheet(NovelTypography.DEFAULT),
+                                resources = novelViewer?.footnoteResources,
+                                onDismissRequest = onDismissRequest,
+                            )
+                        }
+                    }
+
+                    is ReaderViewModel.Dialog.NovelHighlightMenu -> {
+                        // The actions mark the live document and the per-chapter store through the
+                        // viewer, which owns both; the sheet only decides. Copy and look-up are the
+                        // activity's own: a clipboard write and the dictionary/web-search intents.
+                        (state.dialog as? ReaderViewModel.Dialog.NovelHighlightMenu)?.let { dialog ->
+                            NovelHighlightSheet(
+                                selection = dialog.selection,
+                                onHighlight = { color ->
+                                    (state.viewer as? BookViewer)?.addHighlight(dialog.selection, color, dialog.page)
+                                },
+                                onRemove = {
+                                    dialog.selection.existingId?.let { id ->
+                                        (state.viewer as? BookViewer)?.removeHighlight(id, dialog.page)
+                                    }
+                                },
+                                onCopy = {
+                                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("text", dialog.selection.quote))
+                                },
+                                onLookup = { openDictionaryLookup(dialog.selection.quote) },
+                                onDismissRequest = onDismissRequest,
+                            )
+                        }
+                    }
+                    // KMK <--
+
+                    ReaderViewModel.Dialog.AutoScrollHelp -> AlertDialog(
                         onDismissRequest = onDismissRequest,
-                        setMenuVisibility = ::setMenuVisibility,
-                        // Nothing else can answer this dialog, so a chapter that cannot is closed
-                        // rather than left showing an empty sheet.
-                        dismissWhenUnavailable = true,
+                        confirmButton = {
+                            TextButton(onClick = onDismissRequest) {
+                                Text(text = stringResource(MR.strings.action_ok))
+                            }
+                        },
+                        title = { Text(text = stringResource(SYMR.strings.eh_autoscroll_help)) },
+                        text = { Text(text = stringResource(SYMR.strings.eh_autoscroll_help_message)) },
                     )
+
+                    ReaderViewModel.Dialog.BoostPageHelp -> AlertDialog(
+                        onDismissRequest = onDismissRequest,
+                        confirmButton = {
+                            TextButton(onClick = onDismissRequest) {
+                                Text(text = stringResource(MR.strings.action_ok))
+                            }
+                        },
+                        title = { Text(text = stringResource(SYMR.strings.eh_boost_page_help)) },
+                        text = { Text(text = stringResource(SYMR.strings.eh_boost_page_help_message)) },
+                    )
+
+                    ReaderViewModel.Dialog.RetryAllHelp -> AlertDialog(
+                        onDismissRequest = onDismissRequest,
+                        confirmButton = {
+                            TextButton(onClick = onDismissRequest) {
+                                Text(text = stringResource(MR.strings.action_ok))
+                            }
+                        },
+                        title = { Text(text = stringResource(SYMR.strings.eh_retry_all_help)) },
+                        text = { Text(text = stringResource(SYMR.strings.eh_retry_all_help_message)) },
+                    )
+                    // SY <--
+                    null -> {}
                 }
-
-                is ReaderViewModel.Dialog.NovelSearch -> {
-                    val loader = state.currentChapter?.pageLoader as? TextPageLoader
-                    val searchSource = loader?.searchSource
-                    val sourceChapter = loader?.sChapter
-                    val pages = state.currentChapter?.pages
-                    val viewer = state.viewer as? BookViewer
-                    val unavailable = searchSource == null || sourceChapter == null || viewer == null || pages == null
-                    LaunchedEffect(unavailable) { if (unavailable) onDismissRequest() }
-                    if (!unavailable) {
-                        val screenModel = remember(loader, sourceChapter) {
-                            NovelSearchViewModel(source = searchSource!!, chapter = sourceChapter!!)
-                        }
-                        // The model owns a coroutine scope (see `NovelSearchViewModel.job`) and
-                        // nothing else would ever cancel it: Voyager's `ScreenModelStore` is only
-                        // disposed by the navigator, and this model was never handed to one. Without
-                        // this the debounce collector, the `SChapter` and the source outlive the sheet.
-                        DisposableEffect(screenModel) {
-                            onDispose { screenModel.dispose() }
-                        }
-                        NovelSearchDialog(
-                            onDismissRequest = onDismissRequest,
-                            screenModel = screenModel,
-                            onClickResult = { result ->
-                                viewer!!.jumpToFraction(result.pageIndex, result.fraction)
-                                onDismissRequest()
-                                setMenuVisibility(false)
-                            },
-                        )
-                    }
-                }
-
-                is ReaderViewModel.Dialog.NovelImageView -> {
-                    // The image URL arrives from the WebView's hit test; the dialog resolves it
-                    // back to bytes through the chapter's lease when it loads, so a viewer rebuild
-                    // between the press and the load cannot orphan the request. `state` is a
-                    // delegated property, so the dialog cannot be smart-cast here.
-                    (state.dialog as? ReaderViewModel.Dialog.NovelImageView)?.let { dialog ->
-                        NovelImageViewerDialog(
-                            imageUrl = dialog.imageUrl,
-                            onDismissRequest = onDismissRequest,
-                            onSetAsCover = { viewModel.setBookImageAsCover(dialog.imageUrl) },
-                            getImageBytes = viewModel::getBookImageBytes,
-                            onSave = {
-                                if (externalStoragePermissionNotGranted) {
-                                    pendingSaveAction = { viewModel.saveBookImage(dialog.imageUrl) }
-                                    permissionRequester.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                                } else {
-                                    viewModel.saveBookImage(dialog.imageUrl)
-                                }
-                            },
-                            onShare = { viewModel.shareBookImage(dialog.imageUrl) },
-                        )
-                    }
-                }
-
-                is ReaderViewModel.Dialog.NovelFootnote -> {
-                    // The note's markup and base arrive from the footnote bridge; the styling and
-                    // the resource lease are read off the viewer at composition, so the popup wears
-                    // exactly what the page under it wears. A viewer that is momentarily absent
-                    // (rebuild mid-read) renders the note with the library defaults rather than
-                    // dropping the tap — the note is the thing the reader asked for.
-                    (state.dialog as? ReaderViewModel.Dialog.NovelFootnote)?.let { dialog ->
-                        NovelFootnoteDialog(
-                            noteHtml = dialog.html,
-                            baseUrl = dialog.baseUrl,
-                            typography = novelViewer?.typography ?: NovelTypography.DEFAULT,
-                            typographyCss = novelViewer?.footnoteTypographyCss()
-                                ?: NovelTypographyCss.stylesheet(NovelTypography.DEFAULT),
-                            resources = novelViewer?.footnoteResources,
-                            onDismissRequest = onDismissRequest,
-                        )
-                    }
-                }
-
-                is ReaderViewModel.Dialog.NovelHighlightMenu -> {
-                    // The actions mark the live document and the per-chapter store through the
-                    // viewer, which owns both; the sheet only decides. Copy and look-up are the
-                    // activity's own: a clipboard write and the dictionary/web-search intents.
-                    (state.dialog as? ReaderViewModel.Dialog.NovelHighlightMenu)?.let { dialog ->
-                        NovelHighlightSheet(
-                            selection = dialog.selection,
-                            onHighlight = { color ->
-                                (state.viewer as? BookViewer)?.addHighlight(dialog.selection, color, dialog.page)
-                            },
-                            onRemove = {
-                                dialog.selection.existingId?.let { id ->
-                                    (state.viewer as? BookViewer)?.removeHighlight(id, dialog.page)
-                                }
-                            },
-                            onCopy = {
-                                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                clipboard.setPrimaryClip(ClipData.newPlainText("text", dialog.selection.quote))
-                            },
-                            onLookup = { openDictionaryLookup(dialog.selection.quote) },
-                            onDismissRequest = onDismissRequest,
-                        )
-                    }
-                }
-                // KMK <--
-
-                ReaderViewModel.Dialog.AutoScrollHelp -> AlertDialog(
-                    onDismissRequest = onDismissRequest,
-                    confirmButton = {
-                        TextButton(onClick = onDismissRequest) {
-                            Text(text = stringResource(MR.strings.action_ok))
-                        }
-                    },
-                    title = { Text(text = stringResource(SYMR.strings.eh_autoscroll_help)) },
-                    text = { Text(text = stringResource(SYMR.strings.eh_autoscroll_help_message)) },
-                )
-
-                ReaderViewModel.Dialog.BoostPageHelp -> AlertDialog(
-                    onDismissRequest = onDismissRequest,
-                    confirmButton = {
-                        TextButton(onClick = onDismissRequest) {
-                            Text(text = stringResource(MR.strings.action_ok))
-                        }
-                    },
-                    title = { Text(text = stringResource(SYMR.strings.eh_boost_page_help)) },
-                    text = { Text(text = stringResource(SYMR.strings.eh_boost_page_help_message)) },
-                )
-
-                ReaderViewModel.Dialog.RetryAllHelp -> AlertDialog(
-                    onDismissRequest = onDismissRequest,
-                    confirmButton = {
-                        TextButton(onClick = onDismissRequest) {
-                            Text(text = stringResource(MR.strings.action_ok))
-                        }
-                    },
-                    title = { Text(text = stringResource(SYMR.strings.eh_retry_all_help)) },
-                    text = { Text(text = stringResource(SYMR.strings.eh_retry_all_help_message)) },
-                )
-                // SY <--
-                null -> {}
             }
         }
     }

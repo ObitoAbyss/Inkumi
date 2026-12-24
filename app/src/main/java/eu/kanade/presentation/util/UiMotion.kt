@@ -1,43 +1,41 @@
 package eu.kanade.presentation.util
 
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
+import tachiyomi.presentation.core.motion.InkumiMotion
 
 // KMK -->
 /**
  * Shared motion system for UI transitions.
  *
- * Centralizes durations and easings so screen, tab, sheet, and bar animations
- * stay consistent. Based on Material 3 motion guidance: emphasized easing
- * `cubic-bezier(0.2, 0, 0, 1)` for screen-level transitions, with longer
- * enter than exit so incoming content leads the transition.
+ * Delegates to [InkumiMotion] in `:presentation-core` so existing `:app` callers share the exact
+ * same durations and easings as shared components without duplicating constants.
  */
 object UiMotion {
     /** Material 3 emphasized easing. */
-    val EMPHASIZED: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    val EMPHASIZED: Easing get() = InkumiMotion.EMPHASIZED
 
     /** Material 3 emphasized decelerate (enter). */
-    val EMPHASIZED_DECELERATE: Easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+    val EMPHASIZED_DECELERATE: Easing get() = InkumiMotion.EMPHASIZED_DECELERATE
 
     /** Material 3 emphasized accelerate (exit). */
-    val EMPHASIZED_ACCELERATE: Easing = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
+    val EMPHASIZED_ACCELERATE: Easing get() = InkumiMotion.EMPHASIZED_ACCELERATE
 
-    /** Voyager push enter duration. */
-    const val SCREEN_ENTER = 300
+    /** Push enter duration. */
+    const val SCREEN_ENTER = InkumiMotion.SCREEN_ENTER
 
-    /** Voyager push/pop exit duration. */
-    const val SCREEN_EXIT = 250
+    /** Push/pop exit duration. */
+    const val SCREEN_EXIT = InkumiMotion.SCREEN_EXIT
 
     /** Bottom nav / rail tab switch duration (fade-through). */
-    const val TAB_DURATION = 220
+    const val TAB_DURATION = InkumiMotion.TAB_DURATION
 
     /** Sheet navigator fade-in duration. */
-    const val SHEET_FADE_IN = 220
+    const val SHEET_FADE_IN = InkumiMotion.SHEET_ENTER
 
     /** Sheet navigator fade-out duration. */
-    const val SHEET_FADE_OUT = 90
+    const val SHEET_FADE_OUT = InkumiMotion.SHEET_EXIT
 
     /** Bottom bar show/hide duration. */
-    const val NAV_BAR_DURATION = 220
+    const val NAV_BAR_DURATION = InkumiMotion.NAV_BAR_DURATION
 }
 // KMK <--

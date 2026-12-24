@@ -43,6 +43,7 @@ import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.viewer.JoystickScrollHelper
 import eu.kanade.tachiyomi.ui.reader.viewer.Viewer
 import eu.kanade.tachiyomi.ui.reader.viewer.ViewerNavigation.NavigationRegion
+import eu.kanade.tachiyomi.util.system.animatorDurationScale
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -363,7 +364,7 @@ class WebtoonViewer(
                 activity.lifecycleScope.launch { activity.viewModel.loadNextChapter() }
             }
             pullAnimator?.cancel()
-            if (abs(pulled) < 1f) {
+            if (abs(pulled) < 1f || activity.animatorDurationScale <= 0f) {
                 updatePullVisuals(0f)
                 return
             }

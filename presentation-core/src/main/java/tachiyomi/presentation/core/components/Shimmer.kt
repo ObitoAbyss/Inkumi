@@ -32,11 +32,20 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import tachiyomi.presentation.core.motion.rememberReducedMotion
 
 fun Modifier.shimmer(
     baseColor: Color = Color.Unspecified,
     highlightColor: Color = Color.Unspecified,
 ): Modifier = composed {
+    val resolvedBase = if (baseColor == Color.Unspecified) {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+    } else {
+        baseColor
+    }
+    if (rememberReducedMotion()) {
+        return@composed background(resolvedBase)
+    }
     val transition = rememberInfiniteTransition(label = "shimmer")
     val translate by transition.animateFloat(
         initialValue = 0f,
@@ -47,11 +56,6 @@ fun Modifier.shimmer(
         ),
         label = "shimmerTranslate",
     )
-    val resolvedBase = if (baseColor == Color.Unspecified) {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-    } else {
-        baseColor
-    }
     val resolvedHighlight = if (highlightColor == Color.Unspecified) {
         MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f)
     } else {

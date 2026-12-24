@@ -97,6 +97,7 @@ import org.readium.r2.streamer.parser.DefaultPublicationParser
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.presentation.core.components.PullArrowIcon
 import tachiyomi.presentation.core.components.PullArrowPill
+import tachiyomi.presentation.core.motion.isSystemReducedMotion
 import java.lang.ref.WeakReference
 import java.util.UUID
 import kotlin.math.abs
@@ -192,7 +193,7 @@ internal class ReadiumEpubViewer(
             }
         }
         pullAnimator?.cancel()
-        if (abs(pulled) < 1f) {
+        if (abs(pulled) < 1f || activity.isSystemReducedMotion()) {
             updatePullVisuals(0f, PullAxis.NONE)
             return
         }
@@ -803,7 +804,20 @@ internal class ReadiumEpubViewer(
         navigator = nav
         activeWebViewRef = null
         lastInjectedDocument = null
-        loadingSpinner.visibility = View.GONE
+        if (loadingSpinner.visibility == View.VISIBLE) {
+            if (activity.isSystemReducedMotion()) {
+                loadingSpinner.visibility = View.GONE
+            } else {
+                loadingSpinner.animate()
+                    .alpha(0f)
+                    .setDuration(150L)
+                    .withEndAction {
+                        loadingSpinner.visibility = View.GONE
+                        loadingSpinner.alpha = 1f
+                    }
+                    .start()
+            }
+        }
 
         if (nav == null) {
             showError("Could not initialize EPUB navigator")

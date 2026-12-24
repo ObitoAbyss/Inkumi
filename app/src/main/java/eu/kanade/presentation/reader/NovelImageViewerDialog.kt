@@ -3,6 +3,7 @@ package eu.kanade.presentation.reader
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -25,11 +26,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -39,10 +42,13 @@ import androidx.core.graphics.drawable.toDrawable
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView
 import eu.kanade.tachiyomi.util.system.readerBackgroundColor
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import mihon.app.di.appGraph
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.motion.InkumiMotion
+import tachiyomi.presentation.core.motion.rememberReducedMotion
 
 /**
  * The full-screen viewer for an illustration the reader long-pressed inside an open book.
@@ -78,9 +84,45 @@ fun NovelImageViewerDialog(
 ) {
     val view = LocalView.current
     val readerPreferences = view.context.appGraph.readerPreferences
+    val reducedMotion = rememberReducedMotion()
+    val scope = rememberCoroutineScope()
+    val reveal = remember { Animatable(if (reducedMotion) 1f else 0f) }
+    var isDismissing by remember { mutableStateOf(false) }
+    val dismissWithAnimation: () -> Unit = {
+        if (!isDismissing) {
+            isDismissing = true
+            if (reducedMotion) {
+                onDismissRequest()
+            } else {
+                scope.launch {
+                    reveal.animateTo(
+                        targetValue = 0f,
+                        animationSpec = InkumiMotion.floatSpec(
+                            durationMillis = InkumiMotion.SHEET_EXIT,
+                            easing = InkumiMotion.EMPHASIZED_ACCELERATE,
+                        ),
+                    )
+                    onDismissRequest()
+                }
+            }
+        }
+    }
+    LaunchedEffect(reducedMotion) {
+        if (reducedMotion) {
+            reveal.snapTo(1f)
+        } else {
+            reveal.animateTo(
+                targetValue = 1f,
+                animationSpec = InkumiMotion.floatSpec(
+                    durationMillis = InkumiMotion.SHORT_DURATION,
+                    easing = InkumiMotion.EMPHASIZED_DECELERATE,
+                ),
+            )
+        }
+    }
 
     Dialog(
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = dismissWithAnimation,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             // Edge to edge, like the cover preview and the reader behind it; the pill then pads
@@ -94,6 +136,14 @@ fun NovelImageViewerDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .graphicsLayer {
+                    alpha = reveal.value
+                    if (!reducedMotion) {
+                        val scale = 0.96f + 0.04f * reveal.value
+                        scaleX = scale
+                        scaleY = scale
+                    }
+                }
                 .background(
                     Color(view.context.readerBackgroundColor(readerPreferences.readerTheme().get())),
                 ),
@@ -118,7 +168,7 @@ fun NovelImageViewerDialog(
                         clipChildren = false
                         // A tap on the un-zoomed image leaves, as it does in the cover preview;
                         // while zoomed, the tap belongs to the zoom surface.
-                        onViewClicked = onDismissRequest
+                        onViewClicked = dismissWithAnimation
                     }
                 },
                 update = { imageView ->
@@ -173,7 +223,7 @@ fun NovelImageViewerDialog(
                             )
                         }
                     }
-                    IconButton(onClick = onDismissRequest) {
+                    IconButton(onClick = dismissWithAnimation) {
                         Icon(
                             imageVector = Icons.Outlined.Close,
                             contentDescription = stringResource(MR.strings.action_close),

@@ -1,5 +1,8 @@
 package eu.kanade.presentation.manga.components
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -22,12 +25,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -44,6 +51,8 @@ import tachiyomi.presentation.core.components.material.DISABLED_ALPHA
 import tachiyomi.presentation.core.components.material.TextButton
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.motion.InkumiMotion
+import tachiyomi.presentation.core.motion.rememberReducedMotion
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
@@ -214,22 +223,59 @@ private fun RowScope.MangaActionButton(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
 ) {
+    val reducedMotion = rememberReducedMotion()
+    val animatedColor by animateColorAsState(
+        targetValue = color,
+        animationSpec = InkumiMotion.tweenOrSnap(
+            durationMillis = InkumiMotion.MICRO_DURATION,
+            reducedMotion = reducedMotion,
+        ),
+        label = "mangaActionColor",
+    )
+    val iconScale = remember { Animatable(1f) }
+    var previousIcon by remember { mutableStateOf(icon) }
+    LaunchedEffect(icon, reducedMotion) {
+        if (icon != previousIcon) {
+            previousIcon = icon
+            if (reducedMotion) {
+                iconScale.snapTo(1f)
+            } else {
+                iconScale.snapTo(0.84f)
+                iconScale.animateTo(1f, animationSpec = InkumiMotion.microBounceSpring())
+            }
+        }
+    }
+
     TextButton(
         onClick = onClick,
         modifier = Modifier.weight(1f),
         onLongClick = onLongClick,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = color,
-                modifier = Modifier.size(20.dp),
-            )
+            Crossfade(
+                targetState = icon,
+                animationSpec = InkumiMotion.floatSpec(
+                    durationMillis = InkumiMotion.MICRO_DURATION,
+                    reducedMotion = reducedMotion,
+                ),
+                label = "mangaActionIcon",
+            ) { targetIcon ->
+                Icon(
+                    imageVector = targetIcon,
+                    contentDescription = null,
+                    tint = animatedColor,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .graphicsLayer {
+                            scaleX = iconScale.value
+                            scaleY = iconScale.value
+                        },
+                )
+            }
             Spacer(Modifier.height(4.dp))
             Text(
                 text = title,
-                color = color,
+                color = animatedColor,
                 fontSize = 12.sp,
                 textAlign = TextAlign.Center,
             )

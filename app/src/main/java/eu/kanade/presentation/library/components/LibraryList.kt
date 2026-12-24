@@ -13,6 +13,7 @@ import exh.util.isLewd
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.presentation.core.components.FastScrollLazyColumn
+import tachiyomi.presentation.core.motion.rememberReducedMotion
 import tachiyomi.presentation.core.util.plus
 
 @Composable
@@ -29,6 +30,7 @@ internal fun LibraryList(
     onLongClickSeriesFolder: (Long) -> Unit = {},
 ) {
     val isSearching = !searchQuery.isNullOrBlank()
+    val reducedMotion = rememberReducedMotion()
     FastScrollLazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = contentPadding + PaddingValues(vertical = 8.dp),
@@ -53,6 +55,11 @@ internal fun LibraryList(
                 }
             },
         ) { entry ->
+            val itemModifier = if (reducedMotion) {
+                Modifier
+            } else {
+                Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
+            }
             when (entry) {
                 is LibraryDisplayEntry.MangaItem -> {
                     val libraryItem = entry.item
@@ -97,6 +104,7 @@ internal fun LibraryList(
                         } else {
                             null
                         },
+                        modifier = itemModifier,
                     )
                 }
 
@@ -117,6 +125,7 @@ internal fun LibraryList(
                         } else {
                             null
                         },
+                        modifier = itemModifier,
                     )
                 }
             }
