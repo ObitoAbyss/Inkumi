@@ -46,8 +46,8 @@ val Project.Config: BuildConfig get() = object : BuildConfig {
     override val shikimoriRedirectUri: String = stringProp("shikimoriRedirectUri", "houri://shikimori-auth")
     override val mangaBakaClientId: String = stringProp("mangaBakaClientId", "CuaYouAFTwwKTccLrtfZUGyohgzizZgV")
     override val mangaBakaRedirectUri: String = stringProp("mangaBakaRedirectUri", "inkumi://mangabaka-auth")
-    override val hikkaClientReference: String = stringProp("hikkaClientReference", "7171aaf1-b90f-4d2a-a49e-5b04db56bd72")
-    override val hikkaClientSecret: String = stringProp("hikkaClientSecret", "ASCxVtxSXGRI3IGyBSLL30fFUpsYERzvSwY1d9fBJ-layAXc_b2uB7J6T48E3mfMnqFznfUW4CtFKP3YYtiA8ZrPsIc8mygoq8VPAoeSiDDmCrSiBoMxt-jCIPAhCGSi")
+    override val hikkaClientReference: String = stringProp("hikkaClientReference", "")
+    override val hikkaClientSecret: String = stringProp("hikkaClientSecret", "")
     override val comickClientId: String = stringProp("comickClientId", "AMhciAjHWsydFchqXgsZJjxiXrtxIcgG")
     override val comickRedirectUri: String = stringProp("comickRedirectUri", "app.inkumi:/comick-auth")
     // INKUMI <--

@@ -346,12 +346,18 @@ jobs:
 
       - name: Resolve Gradle flags
         id: gradle_flags
+        env:
+          HIKKA_CLIENT_REFERENCE: ${{ secrets.HIKKA_CLIENT_REFERENCE }}
+          HIKKA_CLIENT_SECRET: ${{ secrets.HIKKA_CLIENT_SECRET }}
         run: |
           flags="-Penable-updater"
           if [ -s app/google-services.json ]; then
             flags="-Pinclude-telemetry $flags"
           else
             echo "GOOGLE_SERVICES_JSON not set; building without -Pinclude-telemetry"
+          fi
+          if [ -n "${HIKKA_CLIENT_REFERENCE:-}" ] && [ -n "${HIKKA_CLIENT_SECRET:-}" ]; then
+            flags="$flags -PhikkaClientReference=$HIKKA_CLIENT_REFERENCE -PhikkaClientSecret=$HIKKA_CLIENT_SECRET"
           fi
           echo "FLAGS=$flags" >> "$GITHUB_OUTPUT"
 
