@@ -55,6 +55,15 @@
 -keep class eu.kanade.tachiyomi.data.novel.NovelPluginHostApi { *; }
 -keep class eu.kanade.tachiyomi.data.novel.NovelPluginRuntime$Bridge { *; }
 # KMK <--
+
+# INKUMI -->
+# Keep WebView @JavascriptInterface bridges (notably Readium's R2BasicWebView.onTap,
+# onDecorationActivated, onDrag*, onSelection*, handleFootnote, highlight methods).
+# Without this rule R8 strips them from preview/release APKs, breaking EPUB taps and UI.
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+# INKUMI <--
 -keep,allowoptimization class uy.kohesive.injekt.** { public protected *; }
 -keep,allowoptimization class com.squareup.zstd.** { public protected *; }
 
