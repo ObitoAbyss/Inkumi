@@ -2105,6 +2105,7 @@ class ReaderViewModel(
         ) : Event
         data class CopyImage(val uri: Uri) : Event
         data class ShareBookImage(val uri: Uri) : Event
+        data class ShareBookImageError(val error: Throwable) : Event
     }
 
     private companion object {

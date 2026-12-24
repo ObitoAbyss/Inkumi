@@ -519,7 +519,7 @@ fun ChapterPreviewScreen(
                                         onAspectRatioKnown = { ratio ->
                                             if (ratio > 0f && aspectRatios[ratioKey] == null) {
                                                 aspectRatios[ratioKey] = ratio
-                                                if (!userAdjustedSlider && !webtoonDetected &&
+                                                if (index < 3 && !userAdjustedSlider && !webtoonDetected &&
                                                     (1f / ratio) > WEBTOON_ASPECT_THRESHOLD
                                                 ) {
                                                     webtoonDetected = true

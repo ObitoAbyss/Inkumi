@@ -451,6 +451,9 @@ class ReaderActivity : BaseActivity() {
                             startActivity(Intent.createChooser(shareIntent, getString(MR.strings.action_share.resourceId)))
                         }
                     }
+                    is ReaderViewModel.Event.ShareBookImageError -> {
+                        toast(event.error.message ?: "Failed to share image")
+                    }
                     is ReaderViewModel.Event.SetCoverResult -> {
                         onSetAsCoverResult(event.result)
                     }
@@ -501,10 +504,15 @@ class ReaderActivity : BaseActivity() {
             val externalStoragePermissionNotGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
                 context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
                 PackageManager.PERMISSION_DENIED
+            var pendingSaveAction by remember { mutableStateOf<(() -> Unit)?>(null) }
             val permissionRequester = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.RequestPermission(),
-                onResult = {
-                    toast(KMR.strings.permission_writing_external_storage_succeed)
+                onResult = { granted ->
+                    if (granted) {
+                        toast(KMR.strings.permission_writing_external_storage_succeed)
+                        pendingSaveAction?.invoke()
+                    }
+                    pendingSaveAction = null
                 },
             )
             // KMK <--
@@ -588,6 +596,7 @@ class ReaderActivity : BaseActivity() {
                         onSave = { extra ->
                             // KMK -->
                             if (externalStoragePermissionNotGranted) {
+                                pendingSaveAction = { viewModel.saveImage(extra) }
                                 permissionRequester.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
                             } else {
                                 // KMK <--
@@ -598,6 +607,7 @@ class ReaderActivity : BaseActivity() {
                         onSaveCombined = {
                             // KMK -->
                             if (externalStoragePermissionNotGranted) {
+                                pendingSaveAction = { viewModel.saveImages() }
                                 permissionRequester.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
                             } else {
                                 // KMK <--
@@ -729,6 +739,7 @@ class ReaderActivity : BaseActivity() {
                             getImageBytes = viewModel::getBookImageBytes,
                             onSave = {
                                 if (externalStoragePermissionNotGranted) {
+                                    pendingSaveAction = { viewModel.saveBookImage(dialog.imageUrl) }
                                     permissionRequester.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
                                 } else {
                                     viewModel.saveBookImage(dialog.imageUrl)

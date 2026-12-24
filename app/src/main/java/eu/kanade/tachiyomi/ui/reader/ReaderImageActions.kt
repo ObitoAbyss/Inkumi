@@ -386,18 +386,17 @@ internal class ReaderImageActions(
     fun shareBookImage(imageUrl: String) {
         val currentManga = provideManga() ?: return
         val chapter = provideState().currentChapter?.chapter ?: return
-        val destDir = context.cacheImageDir
         scope.launchNonCancellable {
             try {
-                val bytes = getBookImageBytes(imageUrl) ?: return@launchNonCancellable
+                val bytes = getBookImageBytes(imageUrl)
+                    ?: throw IllegalStateException("Could not read image")
                 val baseName = imageUrl.substringBefore('?').substringBefore('#').substringAfterLast('/')
                     .substringBeforeLast('.')
                     .ifBlank { "illustration" }
                 val filename = DiskUtil.buildValidFilename(
-                    "${currentManga.title} - ${chapter.name} - $baseName",
+                    "${currentManga.title} - ${chapter.name} - $baseName - ${System.currentTimeMillis()}",
                     MAX_FILE_NAME_BYTES,
                 )
-                destDir.deleteRecursively()
                 val uri = imageSaver.save(
                     image = Image.Page(
                         inputStream = { ByteArrayInputStream(bytes) },
@@ -408,6 +407,7 @@ internal class ReaderImageActions(
                 sendEvent(ReaderViewModel.Event.ShareBookImage(uri))
             } catch (e: Throwable) {
                 logcat(LogPriority.ERROR, e)
+                sendEvent(ReaderViewModel.Event.ShareBookImageError(e))
             }
         }
     }
