@@ -12,7 +12,7 @@ class CustomShortcutIconSourceTest {
     fun `every built-in launcher icon is available as a shortcut preset`() {
         val presetIds = appIconDefinitions.map(AppIconDefinition::id)
 
-        presetIds.size shouldBe 7
+        presetIds.size shouldBe 6
         presetIds.forEach { presetId ->
             resolveCustomShortcutIconSource(
                 storedPresetId = presetId,
@@ -26,7 +26,7 @@ class CustomShortcutIconSourceTest {
     fun `valid preset takes precedence over a retained imported image`() {
         resolveCustomShortcutIconSource(
             storedPresetId = "paper",
-            availablePresetIds = listOf("default", "paper", "legacy_houri"),
+            availablePresetIds = listOf("default", "paper"),
             hasImportedIcon = true,
         ) shouldBe CustomShortcutIconSource.BuiltInPreset("paper")
     }

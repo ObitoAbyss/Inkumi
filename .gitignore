@@ -47,6 +47,11 @@ __pycache__/
 # bugsanitizer console runner
 errors.log
 
+# local compile logs
+/*_compile*.txt
+/compile*.txt
+/syntax_check.txt
+
 # local tooling
 .claude/settings.local.json
 *.backup

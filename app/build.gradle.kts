@@ -163,8 +163,9 @@ android {
             useLegacyPackaging = true
         }
         jniLibs {
-            // Compress native libs inside the APK (~20-25 MB smaller download size).
-            useLegacyPackaging = true
+            // Uncompressed native libs match minSdk 26 best practice: fast incremental builds,
+            // no ApkCreator hang, and no duplicate .so extraction on device.
+            useLegacyPackaging = false
             keepDebugSymbols += listOf(
                 "libandroidx.graphics.path",
                 "libarchive-jni",

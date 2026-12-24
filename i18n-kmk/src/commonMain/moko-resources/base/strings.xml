@@ -893,8 +893,8 @@
   <string name="pref_log_viewer_summary">Browse and share crash reports, log dumps, and the app logcat ring</string>
   <string name="pref_clear_logs">Clear logs</string>
   <!-- KMK: App identity (launcher icon + custom name) -->
-    <string name="pref_app_identity">App icon &amp; name</string>
-  <string name="pref_app_identity_summary">Choose a launcher icon, or pin a shortcut with built-in artwork, your own image, and a custom name</string>
+    <string name="pref_app_identity">App icon</string>
+  <string name="pref_app_identity_summary">Choose a launcher icon</string>
   <string name="pref_app_icon_section">Launcher icon</string>
   <string name="pref_app_icon_summary">Android shows one launcher entry at a time. Switching takes effect immediately; some launchers need a moment to redraw it.</string>
   <string name="pref_app_icon_default">Inkumi</string>
