@@ -10,6 +10,10 @@ object CategoryMapper {
         flags: Long,
         // KMK -->
         hidden: Long,
+        parentId: Long,
+        trackStatus: Long?,
+        updateInterval: Long?,
+        excludeFromAll: Long,
         // KMK <--
     ): Category {
         return Category(
@@ -19,6 +23,10 @@ object CategoryMapper {
             flags = flags,
             // KMK -->
             hidden = hidden == 1L,
+            parentId = parentId,
+            trackStatus = trackStatus?.toInt(),
+            updateInterval = updateInterval?.toInt(),
+            excludeFromAll = excludeFromAll == 1L,
             // KMK <--
         )
     }

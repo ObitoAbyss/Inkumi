@@ -59,6 +59,8 @@ import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.preference.getAndSet
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.category.interactor.GetCategories
+import tachiyomi.domain.category.interactor.GetCategoryUpdateInterval
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.chapter.model.Chapter
 import tachiyomi.domain.chapter.model.NoChaptersException
@@ -136,6 +138,7 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
     private val insertLibraryUpdateErrors: InsertLibraryUpdateErrors = Injekt.get()
     private val insertLibraryUpdateErrorMessages: InsertLibraryUpdateErrorMessages = Injekt.get()
     private val chapterRepository: ChapterRepository = Injekt.get()
+    private val getCategories: GetCategories = Injekt.get()
     // KMK <--
 
     private var mangaToUpdate: List<LibraryManga> = mutableListOf()
@@ -335,13 +338,46 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
         val restrictions = libraryPreferences.autoUpdateMangaRestrictions.get()
         val skippedUpdates = mutableListOf<Pair<Manga, String?>>()
         val (_, fetchWindowUpperBound) = fetchInterval.getWindow(ZonedDateTime.now())
+        // KMK --> Pre-fetch category update intervals once for scheduled auto-updates.
+        val isAutoUpdate = tags.contains(WORK_NAME_AUTO)
+        val nowMillis = System.currentTimeMillis()
+        val allCategories = if (isAutoUpdate) getCategories.await() else emptyList()
+        val categoryIntervals = allCategories
+            .mapNotNull { category -> category.updateInterval?.let { category.id to it } }
+            .toMap()
+        val categoryParents = allCategories
+            .filter { it.parentId != 0L }
+            .associate { it.id to it.parentId }
+        // KMK <--
 
         mangaToUpdate = listToUpdate
             // SY -->
             .distinctBy { it.manga.id }
             // SY <--
             .filter {
+                // KMK --> Respect per-category update interval (inherited from parent) on auto-updates.
+                val categoryIntervalDays = if (isAutoUpdate && categoryIntervals.isNotEmpty()) {
+                    GetCategoryUpdateInterval.intervalDaysFor(
+                        categoryIntervals,
+                        categoryParents,
+                        it.categories.toSet(),
+                    )
+                } else {
+                    null
+                }
+                // KMK <--
                 when {
+                    // KMK -->
+                    categoryIntervalDays != null &&
+                        it.manga.lastUpdate > 0L &&
+                        nowMillis - it.manga.lastUpdate < TimeUnit.DAYS.toMillis(categoryIntervalDays.toLong()) -> {
+                        skippedUpdates.add(
+                            it.manga to
+                                context.stringResource(MR.strings.skipped_reason_not_in_release_period),
+                        )
+                        false
+                    }
+                    // KMK <--
                     it.manga.updateStrategy == UpdateStrategy.ONLY_FETCH_ONCE && it.totalChapters > 0L -> {
                         skippedUpdates.add(
                             it.manga to

@@ -9,6 +9,10 @@ data class Category(
     val flags: Long,
     // KMK -->
     val hidden: Boolean,
+    val parentId: Long = 0L,
+    val trackStatus: Int? = null,
+    val updateInterval: Int? = null,
+    val excludeFromAll: Boolean = false,
     // KMK <--
 ) : Serializable {
 

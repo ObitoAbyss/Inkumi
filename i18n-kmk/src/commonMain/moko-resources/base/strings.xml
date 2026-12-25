@@ -370,4 +370,20 @@
     <string name="action_set_default_account">Set as default</string>
     <string name="tracker_account_label">Profile label</string>
     <string name="considering">Considering</string>
+    <!-- INKUMI: Category bundle (subcategories, sort, schedules, smart categories, reader mode) -->
+    <string name="category_settings">Category options</string>
+    <string name="category_parent">Parent category</string>
+    <string name="category_parent_none">Top-level (none)</string>
+    <string name="category_smart_status">Smart category (tracker status)</string>
+    <string name="category_smart_none">Disabled</string>
+    <string name="category_update_interval">Update schedule</string>
+    <string name="category_update_inherit">Inherit global / parent</string>
+    <string name="category_update_every_days">Every %1$d days</string>
+    <string name="category_reader_mode">Default reader mode</string>
+    <string name="category_reader_default">Use global / manga setting</string>
+    <string name="category_sort">Sort categories</string>
+    <string name="category_sort_asc">Sort A–Z</string>
+    <string name="category_sort_desc">Sort Z–A</string>
+    <string name="category_badge_smart">Smart: %1$s</string>
+    <string name="category_badge_interval">%1$dd</string>
 </resources>

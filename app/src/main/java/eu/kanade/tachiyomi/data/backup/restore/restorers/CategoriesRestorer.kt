@@ -36,6 +36,10 @@ class CategoriesRestorer(
                             it.flags,
                             // KMK -->
                             hidden = if (it.hidden) 1L else 0L,
+                            parentId = 0L,
+                            trackStatus = null,
+                            updateInterval = null,
+                            excludeFromAll = 0L,
                             // KMK <--
                         )
                         categoriesQueries.selectLastInsertedRowId()

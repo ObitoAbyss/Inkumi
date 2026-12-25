@@ -84,6 +84,8 @@ import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.decoder.ImageDecoder
+import tachiyomi.domain.category.interactor.GetCategories
+import tachiyomi.domain.category.service.CategoryReaderPreferences
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
 import tachiyomi.domain.chapter.interactor.GetMergedChaptersByMangaId
 import tachiyomi.domain.chapter.interactor.UpdateChapter
@@ -421,6 +423,15 @@ class ReaderViewModel @JvmOverloads constructor(
             try {
                 val manga = getManga.await(mangaId)
                 if (manga != null) {
+                    // KMK --> Resolve per-category/subcategory reader mode override once on IO.
+                    val allCategories = Injekt.get<GetCategories>().await()
+                    val mangaCategoryIds = Injekt.get<GetCategories>().await(manga.id).map { it.id }
+                    val parentMap = allCategories.associate { it.id to it.parentId }
+                    val overrideModeName = Injekt.get<CategoryReaderPreferences>()
+                        .resolveForManga(mangaCategoryIds, parentMap)
+                    categoryReadingModeFlag = overrideModeName
+                        ?.let { name -> ReadingMode.entries.firstOrNull { it.name == name }?.flagValue }
+                    // KMK <--
                     // SY -->
                     sourceManager.isInitialized.first { it }
                     val source = sourceManager.getOrStub(manga.source)
@@ -1002,6 +1013,10 @@ class ReaderViewModel @JvmOverloads constructor(
     }
     // SY <--
 
+    // KMK --> Cached per-category/subcategory reader mode override for the open manga.
+    private var categoryReadingModeFlag: Int? = null
+    // KMK <--
+
     /**
      * Returns the viewer position used by this manga or the default one.
      */
@@ -1011,6 +1026,9 @@ class ReaderViewModel @JvmOverloads constructor(
         val readingMode = ReadingMode.fromPreference(manga.readingMode.toInt())
         // SY -->
         return when {
+            resolveDefault && readingMode == ReadingMode.DEFAULT && categoryReadingModeFlag != null -> {
+                categoryReadingModeFlag!!
+            }
             resolveDefault && readingMode == ReadingMode.DEFAULT && readerPreferences.useAutoWebtoon.get() -> {
                 manga.defaultReaderType(manga.mangaType(sourceName = sourceManager.get(manga.source)?.name))
                     ?: default

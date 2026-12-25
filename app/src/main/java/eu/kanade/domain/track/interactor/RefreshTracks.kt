@@ -4,6 +4,7 @@ import android.app.Application
 import eu.kanade.domain.track.model.toDbTrack
 import eu.kanade.domain.track.model.toDomainTrack
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
+import eu.kanade.tachiyomi.data.track.TrackStatus
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.util.system.toast
@@ -12,6 +13,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.supervisorScope
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.withUIContext
+import tachiyomi.domain.category.interactor.SyncCategoriesWithTrackStatus
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.track.interactor.InsertTrack
 import tachiyomi.i18n.kmk.KMR
@@ -23,6 +25,9 @@ class RefreshTracks(
     private val trackerManager: TrackerManager,
     private val insertTrack: InsertTrack,
     private val syncChapterProgressWithTrack: SyncChapterProgressWithTrack,
+    // KMK -->
+    private val syncCategoriesWithTrackStatus: SyncCategoriesWithTrackStatus = Injekt.get(),
+    // KMK <--
 ) {
 
     /**
@@ -47,6 +52,10 @@ class RefreshTracks(
                             val updatedTrack = service!!.refresh(track.toDbTrack()).toDomainTrack()!!
                             insertTrack.await(updatedTrack)
                             // KMK -->
+                            syncCategoriesWithTrackStatus.await(
+                                mangaId,
+                                TrackStatus.parseTrackerStatus(trackerManager, updatedTrack.trackerId, updatedTrack.status)?.int,
+                            )
                             if (!enhancedTrackersOnly) {
                                 syncChapterProgressWithTrack.sync(mangaId, updatedTrack, service)
                             } else {

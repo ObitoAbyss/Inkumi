@@ -27,4 +27,14 @@ interface CategoryRepository {
     suspend fun updateAllFlags(flags: Long?)
 
     suspend fun delete(categoryId: Long)
+
+    // KMK -->
+    suspend fun getSubcategories(parentId: Long): List<Category>
+
+    suspend fun updateTrackStatus(categoryId: Long, trackStatus: Int?)
+
+    suspend fun updateUpdateInterval(categoryId: Long, updateInterval: Int?)
+
+    suspend fun resetOrphanedParents()
+    // KMK <--
 }

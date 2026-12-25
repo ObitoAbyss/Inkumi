@@ -17,7 +17,14 @@ import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.interactor.HideCategory
 import tachiyomi.domain.category.interactor.RenameCategory
 import tachiyomi.domain.category.interactor.ReorderCategory
+import tachiyomi.domain.category.interactor.SetCategoryParent
+import tachiyomi.domain.category.interactor.SetCategoryTrackStatus
+import tachiyomi.domain.category.interactor.SetCategoryUpdateInterval
 import tachiyomi.domain.category.model.Category
+import tachiyomi.domain.category.model.CategoryUpdate
+import tachiyomi.domain.category.repository.CategoryRepository
+import tachiyomi.domain.category.service.CategoryReaderPreferences
+import tachiyomi.domain.category.service.CategoryTreeHandler
 import tachiyomi.i18n.MR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -30,6 +37,11 @@ class CategoryScreenModel(
     private val renameCategory: RenameCategory = Injekt.get(),
     // KMK -->
     private val hideCategory: HideCategory = Injekt.get(),
+    private val setCategoryParent: SetCategoryParent = Injekt.get(),
+    private val setCategoryTrackStatus: SetCategoryTrackStatus = Injekt.get(),
+    private val setCategoryUpdateInterval: SetCategoryUpdateInterval = Injekt.get(),
+    private val categoryReaderPreferences: CategoryReaderPreferences = Injekt.get(),
+    private val categoryRepository: CategoryRepository = Injekt.get(),
     // KMK <--
 ) : StateScreenModel<CategoryScreenState>(CategoryScreenState.Loading) {
 
@@ -98,6 +110,47 @@ class CategoryScreenModel(
         }
     }
 
+    // KMK -->
+    fun getCategoryReaderMode(category: Category): String? =
+        categoryReaderPreferences.getReaderMode(category.id, category.parentId)
+
+    fun saveCategoryOptions(
+        category: Category,
+        parentId: Long,
+        trackStatus: Int?,
+        updateIntervalDays: Int?,
+        readerMode: String?,
+    ) {
+        screenModelScope.launch {
+            if (parentId != category.parentId) {
+                setCategoryParent.await(category.id, parentId)
+            }
+            if (trackStatus != category.trackStatus) {
+                setCategoryTrackStatus.await(category.id, trackStatus)
+            }
+            if (updateIntervalDays != category.updateInterval) {
+                setCategoryUpdateInterval.await(category.id, updateIntervalDays)
+            }
+            categoryReaderPreferences.setReaderMode(category.id, readerMode, parentId)
+        }
+    }
+
+    fun sortCategories(descending: Boolean) {
+        val current = (state.value as? CategoryScreenState.Success)?.categories ?: return
+        screenModelScope.launch {
+            val sorted = CategoryTreeHandler.flattenForDisplay(
+                categories = current,
+                alphabetical = true,
+                descending = descending,
+            )
+            val updates = sorted.mapIndexed { index, node ->
+                CategoryUpdate(id = node.category.id, order = index.toLong())
+            }
+            categoryRepository.updatePartial(updates)
+        }
+    }
+    // KMK <--
+
     fun showDialog(dialog: CategoryDialog) {
         mutableState.update {
             when (it) {
@@ -121,6 +174,9 @@ sealed interface CategoryDialog {
     data object Create : CategoryDialog
     data class Rename(val category: Category) : CategoryDialog
     data class Delete(val category: Category) : CategoryDialog
+    // KMK -->
+    data class Options(val category: Category) : CategoryDialog
+    // KMK <--
 }
 
 sealed interface CategoryEvent {

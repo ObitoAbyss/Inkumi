@@ -12,6 +12,7 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import eu.kanade.presentation.category.CategoryScreen
 import eu.kanade.presentation.category.components.CategoryCreateDialog
 import eu.kanade.presentation.category.components.CategoryDeleteDialog
+import eu.kanade.presentation.category.components.CategoryOptionsDialog
 import eu.kanade.presentation.category.components.CategoryRenameDialog
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.util.system.toast
@@ -44,6 +45,8 @@ class CategoryScreen : Screen() {
             onChangeOrder = screenModel::changeOrder,
             // KMK -->
             onClickHide = screenModel::hideCategory,
+            onClickOptions = { screenModel.showDialog(CategoryDialog.Options(it)) },
+            onSortAlphabetical = screenModel::sortCategories,
             // KMK <--
             navigateUp = navigator::pop,
         )
@@ -72,6 +75,25 @@ class CategoryScreen : Screen() {
                     category = dialog.category.name,
                 )
             }
+            // KMK -->
+            is CategoryDialog.Options -> {
+                CategoryOptionsDialog(
+                    category = dialog.category,
+                    allCategories = successState.categories,
+                    initialReaderMode = screenModel.getCategoryReaderMode(dialog.category),
+                    onDismissRequest = screenModel::dismissDialog,
+                    onSave = { parentId, trackStatus, updateIntervalDays, readerMode ->
+                        screenModel.saveCategoryOptions(
+                            category = dialog.category,
+                            parentId = parentId,
+                            trackStatus = trackStatus,
+                            updateIntervalDays = updateIntervalDays,
+                            readerMode = readerMode,
+                        )
+                    },
+                )
+            }
+            // KMK <--
         }
 
         LaunchedEffect(Unit) {

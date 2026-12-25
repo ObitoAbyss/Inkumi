@@ -8,10 +8,20 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.SortByAlpha
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Modifier
 import eu.kanade.presentation.category.components.CategoryFloatingActionButton
@@ -22,7 +32,9 @@ import kotlinx.collections.immutable.ImmutableList
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import tachiyomi.domain.category.model.Category
+import tachiyomi.domain.category.service.CategoryTreeHandler
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.components.material.topSmallPaddingValues
@@ -39,15 +51,50 @@ fun CategoryScreen(
     onChangeOrder: (Category, Int) -> Unit,
     // KMK -->
     onClickHide: (Category) -> Unit,
+    onClickOptions: (Category) -> Unit,
+    onSortAlphabetical: (Boolean) -> Unit,
     // KMK <--
     navigateUp: () -> Unit,
 ) {
     val lazyListState = rememberLazyListState()
+    var showSortMenu by remember { mutableStateOf(false) }
+
     Scaffold(
         topBar = { scrollBehavior ->
             AppBar(
                 title = stringResource(MR.strings.action_edit_categories),
                 navigateUp = navigateUp,
+                // KMK -->
+                actions = {
+                    if (!state.isEmpty) {
+                        IconButton(onClick = { showSortMenu = true }) {
+                            Icon(
+                                imageVector = Icons.Outlined.SortByAlpha,
+                                contentDescription = stringResource(KMR.strings.category_sort),
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showSortMenu,
+                            onDismissRequest = { showSortMenu = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(KMR.strings.category_sort_asc)) },
+                                onClick = {
+                                    showSortMenu = false
+                                    onSortAlphabetical(false)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(KMR.strings.category_sort_desc)) },
+                                onClick = {
+                                    showSortMenu = false
+                                    onSortAlphabetical(true)
+                                },
+                            )
+                        }
+                    }
+                },
+                // KMK <--
                 scrollBehavior = scrollBehavior,
             )
         },
@@ -75,6 +122,7 @@ fun CategoryScreen(
             onChangeOrder = onChangeOrder,
             // KMK -->
             onClickHide = onClickHide,
+            onClickOptions = onClickOptions,
             // KMK <--
         )
     }
@@ -90,19 +138,31 @@ private fun CategoryContent(
     onChangeOrder: (Category, Int) -> Unit,
     // KMK -->
     onClickHide: (Category) -> Unit,
+    onClickOptions: (Category) -> Unit,
     // KMK <--
 ) {
-    val categoriesState = remember { categories.toMutableStateList() }
+    // KMK -->
+    val displayNodes = remember(categories) {
+        CategoryTreeHandler.flattenForDisplay(categories)
+    }
+    val depthById = remember(displayNodes) {
+        displayNodes.associate { it.category.id to it.depth }
+    }
+    val orderedCategories = remember(displayNodes) {
+        displayNodes.map { it.category }
+    }
+    val categoriesState = remember { orderedCategories.toMutableStateList() }
+    // KMK <--
     val reorderableState = rememberReorderableLazyListState(lazyListState, paddingValues) { from, to ->
         val item = categoriesState.removeAt(from.index)
         categoriesState.add(to.index, item)
         onChangeOrder(item, to.index)
     }
 
-    LaunchedEffect(categories) {
+    LaunchedEffect(orderedCategories) {
         if (!reorderableState.isAnyItemDragging) {
             categoriesState.clear()
-            categoriesState.addAll(categories)
+            categoriesState.addAll(orderedCategories)
         }
     }
 
@@ -126,6 +186,8 @@ private fun CategoryContent(
                     onDelete = { onClickDelete(category) },
                     // KMK -->
                     onHide = { onClickHide(category) },
+                    onOptions = { onClickOptions(category) },
+                    depth = depthById[category.id] ?: 0,
                     // KMK <--
                 )
             }

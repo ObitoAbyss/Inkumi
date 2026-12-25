@@ -44,6 +44,10 @@ class CategoryRepositoryImpl(
                 flags = category.flags,
                 // KMK -->
                 hidden = if (category.hidden) 1L else 0L,
+                parentId = category.parentId,
+                trackStatus = category.trackStatus?.toLong(),
+                updateInterval = category.updateInterval?.toLong(),
+                excludeFromAll = if (category.excludeFromAll) 1L else 0L,
                 // KMK <--
             )
             categoriesQueries.selectLastInsertedRowId()
@@ -72,6 +76,8 @@ class CategoryRepositoryImpl(
             flags = update.flags,
             // KMK -->
             hidden = update.hidden?.let { if (it) 1L else 0L },
+            parentId = update.parentId,
+            excludeFromAll = update.excludeFromAll?.let { if (it) 1L else 0L },
             // KMK <--
             categoryId = update.id,
         )
@@ -84,10 +90,45 @@ class CategoryRepositoryImpl(
     }
 
     override suspend fun delete(categoryId: Long) {
-        handler.await {
+        handler.await(inTransaction = true) {
             categoriesQueries.delete(
+                categoryId = categoryId,
+            )
+            // KMK --> Re-parent any orphaned subcategories safely to root.
+            categoriesQueries.resetOrphanedParents()
+            // KMK <--
+        }
+    }
+
+    // KMK -->
+    override suspend fun getSubcategories(parentId: Long): List<Category> {
+        return handler.awaitList {
+            categoriesQueries.getSubcategories(parentId, CategoryMapper::mapCategory)
+        }
+    }
+
+    override suspend fun updateTrackStatus(categoryId: Long, trackStatus: Int?) {
+        handler.await {
+            categoriesQueries.updateTrackStatus(
+                trackStatus = trackStatus?.toLong(),
                 categoryId = categoryId,
             )
         }
     }
+
+    override suspend fun updateUpdateInterval(categoryId: Long, updateInterval: Int?) {
+        handler.await {
+            categoriesQueries.updateUpdateInterval(
+                updateInterval = updateInterval?.toLong(),
+                categoryId = categoryId,
+            )
+        }
+    }
+
+    override suspend fun resetOrphanedParents() {
+        handler.await {
+            categoriesQueries.resetOrphanedParents()
+        }
+    }
+    // KMK <--
 }

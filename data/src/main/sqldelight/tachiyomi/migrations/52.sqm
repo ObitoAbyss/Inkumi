@@ -1,0 +1,9 @@
+-- KMK -->
+-- Migration 52: add subcategories (parent_id), smart categories (track_status),
+-- per-category update schedules (update_interval), and exclude_from_all to categories.
+
+ALTER TABLE categories ADD COLUMN parent_id INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE categories ADD COLUMN track_status INTEGER;
+ALTER TABLE categories ADD COLUMN update_interval INTEGER;
+ALTER TABLE categories ADD COLUMN exclude_from_all INTEGER NOT NULL DEFAULT 0;
+-- KMK <--
