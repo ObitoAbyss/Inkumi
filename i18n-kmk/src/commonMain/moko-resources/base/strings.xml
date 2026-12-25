@@ -390,4 +390,8 @@
     <string name="create_subcategory_title">Create subcategory in %1$s</string>
     <string name="category_all_subcategories">All</string>
     <string name="category_exclude_from_all">Exclude from parent \"All\"</string>
+    <string name="pref_subcategory_update_scope">Subcategory refresh scope</string>
+    <string name="pref_subcategory_update_scope_whole_category">Entire category (default)</string>
+    <string name="pref_subcategory_update_scope_subcategory_only">Selected subcategory only</string>
+    <string name="pref_hide_subcategory_all_chip">Hide the \"All\" subcategory</string>
 </resources>

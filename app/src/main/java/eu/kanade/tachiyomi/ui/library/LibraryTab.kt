@@ -102,6 +102,8 @@ import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.library.model.LibraryGroup
 import tachiyomi.domain.library.model.LibraryManga
+import tachiyomi.domain.library.model.SubcategoryUpdateScope
+import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
@@ -116,6 +118,7 @@ import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.source.local.isLocal
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import tachiyomi.presentation.core.util.collectAsState as collectPreferenceAsState
 
 data object LibraryTab : Tab {
     private fun readResolve(): Any = LibraryTab
@@ -500,10 +503,14 @@ data object LibraryTab : Tab {
                                 onAddTitles = { screenModel.openAddTitlesToSeriesDialog(activeFolder) },
                             )
                         } else {
+                            val libraryPrefs = remember { Injekt.get<LibraryPreferences>() }
+                            val hideSubcategoryAllChip by libraryPrefs.hideSubcategoryAllChip.collectPreferenceAsState()
+                            val subcategoryUpdateScope by libraryPrefs.subcategoryUpdateScope.collectPreferenceAsState()
                             LibraryContent(
                                 categories = state.displayedCategories,
                                 // KMK -->
                                 activeCategoryIndex = state.coercedActiveCategoryIndex,
+                                hideSubcategoryAllChip = hideSubcategoryAllChip,
                                 // KMK <--
                                 searchQuery = state.searchQuery,
                                 selection = state.selection,
@@ -530,7 +537,19 @@ data object LibraryTab : Tab {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     screenModel.openSeriesActionsDialog(folder)
                                 },
-                                onRefresh = { onClickRefresh(state.activeCategory) },
+                                onRefresh = {
+                                    val targetCategory = state.activeCategory?.let { cat ->
+                                        if (
+                                            cat.parentId != 0L &&
+                                            subcategoryUpdateScope == SubcategoryUpdateScope.WHOLE_CATEGORY
+                                        ) {
+                                            state.displayedCategories.firstOrNull { it.id == cat.parentId } ?: cat
+                                        } else {
+                                            cat
+                                        }
+                                    }
+                                    onClickRefresh(targetCategory)
+                                },
                                 onGlobalSearchClicked = {
                                     navigator.push(GlobalSearchScreen(screenModel.state.value.searchQuery ?: ""))
                                 },

@@ -15,6 +15,8 @@ import androidx.core.content.ContextCompat
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.Navigator
 import cafe.adriel.voyager.navigator.currentOrThrow
+import eu.kanade.presentation.category.hierarchicalVisualName
+import eu.kanade.presentation.category.sortedByHierarchy
 import eu.kanade.presentation.category.visualName
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.widget.TriStateListDialog
@@ -29,6 +31,7 @@ import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.interactor.ResetCategoryFlags
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.model.GroupLibraryMode
+import tachiyomi.domain.library.model.SubcategoryUpdateScope
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.DEVICE_CHARGING
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.DEVICE_NETWORK_NOT_METERED
@@ -81,11 +84,13 @@ object SettingsLibraryScreen : SearchableSettings {
         val scope = rememberCoroutineScope()
         val userCategoriesCount = allCategories.filterNot(Category::isSystemCategory).size
 
-        // For default category
+        // KMK --> Sort categories as a tree in default category picker.
+        val sortedCategories = allCategories.sortedByHierarchy()
         val ids = listOf(libraryPreferences.defaultCategory.defaultValue()) +
-            allCategories.fastMap { it.id.toInt() }
+            sortedCategories.fastMap { it.id.toInt() }
         val labels = listOf(stringResource(MR.strings.default_category_summary)) +
-            allCategories.fastMap { it.visualName }
+            sortedCategories.fastMap { it.hierarchicalVisualName }
+        // KMK <--
 
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.categories),
@@ -116,6 +121,22 @@ object SettingsLibraryScreen : SearchableSettings {
                         true
                     },
                 ),
+                // KMK --> Subcategory display & refresh settings
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = libraryPreferences.hideSubcategoryAllChip,
+                    title = stringResource(KMR.strings.pref_hide_subcategory_all_chip),
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = libraryPreferences.subcategoryUpdateScope,
+                    entries = persistentMapOf(
+                        SubcategoryUpdateScope.WHOLE_CATEGORY to
+                            stringResource(KMR.strings.pref_subcategory_update_scope_whole_category),
+                        SubcategoryUpdateScope.SUBCATEGORY_ONLY to
+                            stringResource(KMR.strings.pref_subcategory_update_scope_subcategory_only),
+                    ),
+                    title = stringResource(KMR.strings.pref_subcategory_update_scope),
+                ),
+                // KMK <--
             ),
         )
     }
@@ -137,13 +158,14 @@ object SettingsLibraryScreen : SearchableSettings {
         val excluded by autoUpdateCategoriesExcludePref.collectAsState()
         var showCategoriesDialog by rememberSaveable { mutableStateOf(false) }
         if (showCategoriesDialog) {
+            val sortedForDialog = allCategories.sortedByHierarchy()
             TriStateListDialog(
                 title = stringResource(MR.strings.categories),
                 message = stringResource(MR.strings.pref_library_update_categories_details),
-                items = allCategories,
-                initialChecked = included.mapNotNull { id -> allCategories.find { it.id.toString() == id } },
-                initialInversed = excluded.mapNotNull { id -> allCategories.find { it.id.toString() == id } },
-                itemLabel = { it.visualName },
+                items = sortedForDialog,
+                initialChecked = included.mapNotNull { id -> sortedForDialog.find { it.id.toString() == id } },
+                initialInversed = excluded.mapNotNull { id -> sortedForDialog.find { it.id.toString() == id } },
+                itemLabel = { it.hierarchicalVisualName },
                 onDismissRequest = { showCategoriesDialog = false },
                 onValueChanged = { newIncluded, newExcluded ->
                     autoUpdateCategoriesPref.set(newIncluded.map { it.id.toString() }.toSet())

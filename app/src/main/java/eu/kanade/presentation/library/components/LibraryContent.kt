@@ -43,6 +43,7 @@ fun LibraryContent(
     categories: List<Category>,
     // KMK -->
     activeCategoryIndex: Int,
+    hideSubcategoryAllChip: Boolean = false,
     // KMK <--
     searchQuery: String?,
     selection: Set<Long>,
@@ -152,7 +153,17 @@ fun LibraryContent(
 
         // KMK --> Horizontal subcategory chip bar inside a parent category tab.
         if (activeTopCategory != null && activeSubs.isNotEmpty()) {
-            val selectedSubId = selectedSubByParent[activeTopCategory.id] ?: 0L
+            val defaultSubId = if (hideSubcategoryAllChip) activeSubs.first().id else 0L
+            val rawSelectedSubId = selectedSubByParent[activeTopCategory.id]
+            val selectedSubId = when {
+                rawSelectedSubId == null -> defaultSubId
+                hideSubcategoryAllChip && rawSelectedSubId == 0L -> defaultSubId
+                rawSelectedSubId != 0L && activeSubs.none { it.id == rawSelectedSubId } -> defaultSubId
+                else -> rawSelectedSubId
+            }
+            LaunchedEffect(activeTopCategory.id, selectedSubId) {
+                selectedSubByParent[activeTopCategory.id] = selectedSubId
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -160,15 +171,17 @@ fun LibraryContent(
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                FilterChip(
-                    selected = selectedSubId == 0L,
-                    onClick = {
-                        selectedSubByParent[activeTopCategory.id] = 0L
-                        val rawIdx = categories.indexOfFirst { it.id == activeTopCategory.id }
-                        if (rawIdx >= 0) onChangeCurrentPage(rawIdx)
-                    },
-                    label = { Text(stringResource(KMR.strings.category_all_subcategories)) },
-                )
+                if (!hideSubcategoryAllChip) {
+                    FilterChip(
+                        selected = selectedSubId == 0L,
+                        onClick = {
+                            selectedSubByParent[activeTopCategory.id] = 0L
+                            val rawIdx = categories.indexOfFirst { it.id == activeTopCategory.id }
+                            if (rawIdx >= 0) onChangeCurrentPage(rawIdx)
+                        },
+                        label = { Text(stringResource(KMR.strings.category_all_subcategories)) },
+                    )
+                }
                 activeSubs.forEach { sub ->
                     FilterChip(
                         selected = selectedSubId == sub.id,
