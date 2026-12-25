@@ -21,7 +21,9 @@ fun LogoHeader() {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(
-            painter = painterResource(R.drawable.ic_komikku),
+            // KMK -->
+            painter = painterResource(R.drawable.ic_inkumi),
+            // KMK <--
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier
