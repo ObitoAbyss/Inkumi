@@ -18,6 +18,8 @@ import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.flow.collectLatest
+import tachiyomi.i18n.kmk.KMR
+import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.LoadingScreen
 
 class CategoryScreen : Screen() {
@@ -46,6 +48,7 @@ class CategoryScreen : Screen() {
             // KMK -->
             onClickHide = screenModel::hideCategory,
             onClickOptions = { screenModel.showDialog(CategoryDialog.Options(it)) },
+            onClickCreateSubcategory = { screenModel.showDialog(CategoryDialog.CreateSubcategory(it)) },
             onSortAlphabetical = screenModel::sortCategories,
             // KMK <--
             navigateUp = navigator::pop,
@@ -76,19 +79,31 @@ class CategoryScreen : Screen() {
                 )
             }
             // KMK -->
+            is CategoryDialog.CreateSubcategory -> {
+                CategoryCreateDialog(
+                    onDismissRequest = screenModel::dismissDialog,
+                    onCreate = { name -> screenModel.createSubcategory(name, dialog.parent.id) },
+                    categories = successState.categories
+                        .filter { it.parentId == dialog.parent.id }
+                        .fastMap { it.name }
+                        .toImmutableList(),
+                    title = stringResource(KMR.strings.create_subcategory_title, dialog.parent.name),
+                )
+            }
             is CategoryDialog.Options -> {
                 CategoryOptionsDialog(
                     category = dialog.category,
                     allCategories = successState.categories,
                     initialReaderMode = screenModel.getCategoryReaderMode(dialog.category),
                     onDismissRequest = screenModel::dismissDialog,
-                    onSave = { parentId, trackStatus, updateIntervalDays, readerMode ->
+                    onSave = { parentId, trackStatus, updateIntervalDays, readerMode, excludeFromAll ->
                         screenModel.saveCategoryOptions(
                             category = dialog.category,
                             parentId = parentId,
                             trackStatus = trackStatus,
                             updateIntervalDays = updateIntervalDays,
                             readerMode = readerMode,
+                            excludeFromAll = excludeFromAll,
                         )
                     },
                 )

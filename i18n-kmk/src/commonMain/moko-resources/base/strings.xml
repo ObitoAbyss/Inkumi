@@ -386,4 +386,8 @@
     <string name="category_sort_desc">Sort Z–A</string>
     <string name="category_badge_smart">Smart: %1$s</string>
     <string name="category_badge_interval">%1$dd</string>
+    <string name="action_create_subcategory">Create subcategory</string>
+    <string name="create_subcategory_title">Create subcategory in %1$s</string>
+    <string name="category_all_subcategories">All</string>
+    <string name="category_exclude_from_all">Exclude from parent \"All\"</string>
 </resources>

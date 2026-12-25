@@ -73,6 +73,15 @@ class CategoryScreenModel(
     }
 
     // KMK -->
+    fun createSubcategory(name: String, parentId: Long) {
+        screenModelScope.launch {
+            when (createCategoryWithName.await(name, parentId = parentId)) {
+                is CreateCategoryWithName.Result.InternalError -> _events.send(CategoryEvent.InternalError)
+                else -> {}
+            }
+        }
+    }
+
     fun hideCategory(category: Category) {
         screenModelScope.launch {
             when (hideCategory.await(category)) {
@@ -120,10 +129,16 @@ class CategoryScreenModel(
         trackStatus: Int?,
         updateIntervalDays: Int?,
         readerMode: String?,
+        excludeFromAll: Boolean,
     ) {
         screenModelScope.launch {
             if (parentId != category.parentId) {
                 setCategoryParent.await(category.id, parentId)
+            }
+            if (excludeFromAll != category.excludeFromAll) {
+                categoryRepository.updatePartial(
+                    CategoryUpdate(id = category.id, excludeFromAll = excludeFromAll),
+                )
             }
             if (trackStatus != category.trackStatus) {
                 setCategoryTrackStatus.await(category.id, trackStatus)
@@ -175,6 +190,7 @@ sealed interface CategoryDialog {
     data class Rename(val category: Category) : CategoryDialog
     data class Delete(val category: Category) : CategoryDialog
     // KMK -->
+    data class CreateSubcategory(val parent: Category) : CategoryDialog
     data class Options(val category: Category) : CategoryDialog
     // KMK <--
 }

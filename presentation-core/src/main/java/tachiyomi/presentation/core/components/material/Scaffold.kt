@@ -44,11 +44,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.offset
@@ -155,9 +159,45 @@ fun Scaffold(
 ) {
     // Tachiyomi: Handle consumed window insets
     val remainingWindowInsets = remember { MutableWindowInsets() }
+    // KMK --> Guard against unattached TopAppBarScrollBehavior: rememberTopAppBarState()
+    // initializes heightOffsetLimit = -Float.MAX_VALUE. If no TopAppBar consumes this
+    // scrollBehavior, enterAlwaysScrollBehavior consumes 100% of vertical scroll deltas.
+    val safeNestedScrollConnection = remember(topBarScrollBehavior) {
+        object : NestedScrollConnection {
+            private fun isAttached(): Boolean {
+                val limit = topBarScrollBehavior.state.heightOffsetLimit
+                return limit <= 0f && limit > -Float.MAX_VALUE / 2f
+            }
+
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (!isAttached()) return Offset.Zero
+                return topBarScrollBehavior.nestedScrollConnection.onPreScroll(available, source)
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (!isAttached()) return Offset.Zero
+                return topBarScrollBehavior.nestedScrollConnection.onPostScroll(consumed, available, source)
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (!isAttached()) return Velocity.Zero
+                return topBarScrollBehavior.nestedScrollConnection.onPreFling(available)
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (!isAttached()) return Velocity.Zero
+                return topBarScrollBehavior.nestedScrollConnection.onPostFling(consumed, available)
+            }
+        }
+    }
+    // KMK <--
     androidx.compose.material3.Surface(
         modifier = Modifier
-            .nestedScroll(topBarScrollBehavior.nestedScrollConnection)
+            .nestedScroll(/* KMK --> */ safeNestedScrollConnection /* KMK <-- */)
             .onConsumedWindowInsetsChanged {
                 remainingWindowInsets.insets = contentWindowInsets.exclude(
                     it,

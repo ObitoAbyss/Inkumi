@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -11,6 +12,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -18,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,6 +56,7 @@ fun CategoryOptionsDialog(
         trackStatus: Int?,
         updateIntervalDays: Int?,
         readerMode: String?,
+        excludeFromAll: Boolean,
     ) -> Unit,
 ) {
     val descendants = remember(category.id, allCategories) {
@@ -66,6 +70,7 @@ fun CategoryOptionsDialog(
     var trackStatus by remember(category.id) { mutableStateOf(category.trackStatus) }
     var updateInterval by remember(category.id) { mutableStateOf(category.updateInterval) }
     var readerMode by remember(category.id) { mutableStateOf(initialReaderMode) }
+    var excludeFromAll by remember(category.id) { mutableStateOf(category.excludeFromAll) }
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
@@ -106,6 +111,24 @@ fun CategoryOptionsDialog(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             },
+                        )
+                    }
+                }
+
+                if (parentId != 0L) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = stringResource(KMR.strings.category_exclude_from_all),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Switch(
+                            checked = excludeFromAll,
+                            onCheckedChange = { excludeFromAll = it },
                         )
                     }
                 }
@@ -196,7 +219,7 @@ fun CategoryOptionsDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    onSave(parentId, trackStatus, updateInterval, readerMode)
+                    onSave(parentId, trackStatus, updateInterval, readerMode, excludeFromAll)
                     onDismissRequest()
                 },
             ) {

@@ -52,6 +52,7 @@ fun CategoryScreen(
     // KMK -->
     onClickHide: (Category) -> Unit,
     onClickOptions: (Category) -> Unit,
+    onClickCreateSubcategory: (Category) -> Unit,
     onSortAlphabetical: (Boolean) -> Unit,
     // KMK <--
     navigateUp: () -> Unit,
@@ -123,6 +124,7 @@ fun CategoryScreen(
             // KMK -->
             onClickHide = onClickHide,
             onClickOptions = onClickOptions,
+            onClickCreateSubcategory = onClickCreateSubcategory,
             // KMK <--
         )
     }
@@ -139,19 +141,39 @@ private fun CategoryContent(
     // KMK -->
     onClickHide: (Category) -> Unit,
     onClickOptions: (Category) -> Unit,
+    onClickCreateSubcategory: (Category) -> Unit,
     // KMK <--
 ) {
     // KMK -->
+    var collapsedParentIds by remember { mutableStateOf(emptySet<Long>()) }
+    val subCountByParentId = remember(categories) {
+        categories.filter { it.parentId != 0L }.groupingBy { it.parentId }.eachCount()
+    }
     val displayNodes = remember(categories) {
         CategoryTreeHandler.flattenForDisplay(categories)
     }
     val depthById = remember(displayNodes) {
         displayNodes.associate { it.category.id to it.depth }
     }
-    val orderedCategories = remember(displayNodes) {
-        displayNodes.map { it.category }
+    val visibleCategories = remember(displayNodes, collapsedParentIds, categories) {
+        val parentOf = categories.associate { it.id to it.parentId }
+        displayNodes
+            .map { it.category }
+            .filter { cat ->
+                var parent = parentOf[cat.id] ?: 0L
+                var hiddenByCollapse = false
+                var hops = 0
+                while (parent != 0L && hops++ <= parentOf.size) {
+                    if (parent in collapsedParentIds) {
+                        hiddenByCollapse = true
+                        break
+                    }
+                    parent = parentOf[parent] ?: 0L
+                }
+                !hiddenByCollapse
+            }
     }
-    val categoriesState = remember { orderedCategories.toMutableStateList() }
+    val categoriesState = remember { visibleCategories.toMutableStateList() }
     // KMK <--
     val reorderableState = rememberReorderableLazyListState(lazyListState, paddingValues) { from, to ->
         val item = categoriesState.removeAt(from.index)
@@ -159,10 +181,10 @@ private fun CategoryContent(
         onChangeOrder(item, to.index)
     }
 
-    LaunchedEffect(orderedCategories) {
+    LaunchedEffect(visibleCategories) {
         if (!reorderableState.isAnyItemDragging) {
             categoriesState.clear()
-            categoriesState.addAll(orderedCategories)
+            categoriesState.addAll(visibleCategories)
         }
     }
 
@@ -178,6 +200,8 @@ private fun CategoryContent(
             items = categoriesState,
             key = { category -> category.key },
         ) { category ->
+            val subCount = subCountByParentId[category.id] ?: 0
+            val isExpanded = category.id !in collapsedParentIds
             ReorderableItem(reorderableState, category.key) {
                 CategoryListItem(
                     modifier = Modifier.animateItem(),
@@ -187,7 +211,17 @@ private fun CategoryContent(
                     // KMK -->
                     onHide = { onClickHide(category) },
                     onOptions = { onClickOptions(category) },
+                    onCreateSubcategory = { onClickCreateSubcategory(category) }.takeIf { category.parentId == 0L },
                     depth = depthById[category.id] ?: 0,
+                    subcategoryCount = subCount,
+                    expanded = isExpanded,
+                    onToggleExpand = {
+                        collapsedParentIds = if (isExpanded) {
+                            collapsedParentIds + category.id
+                        } else {
+                            collapsedParentIds - category.id
+                        }
+                    }.takeIf { subCount > 0 },
                     // KMK <--
                 )
             }
