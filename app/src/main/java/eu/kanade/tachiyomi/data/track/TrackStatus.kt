@@ -2,9 +2,13 @@ package eu.kanade.tachiyomi.data.track
 
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.tachiyomi.data.track.anilist.Anilist
+import eu.kanade.tachiyomi.data.track.animeplanet.AnimePlanet
 import eu.kanade.tachiyomi.data.track.bangumi.Bangumi
+import eu.kanade.tachiyomi.data.track.comick.ComicK
+import eu.kanade.tachiyomi.data.track.hikka.Hikka
 import eu.kanade.tachiyomi.data.track.kitsu.Kitsu
 import eu.kanade.tachiyomi.data.track.komga.Komga
+import eu.kanade.tachiyomi.data.track.mangabaka.MangaBaka
 import eu.kanade.tachiyomi.data.track.mangaupdates.MangaUpdates
 import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeList
 import eu.kanade.tachiyomi.data.track.shikimori.Shikimori
@@ -65,6 +69,9 @@ enum class TrackStatus(val int: Int, val res: StringResource) {
                         Kitsu.ON_HOLD -> PAUSED
                         Kitsu.PLAN_TO_READ -> PLAN_TO_READ
                         Kitsu.DROPPED -> DROPPED
+                        // KMK -->
+                        Kitsu.REREADING -> REPEATING
+                        // KMK <--
                         else -> null
                     }
                 }
@@ -107,6 +114,51 @@ enum class TrackStatus(val int: Int, val res: StringResource) {
                         else -> null
                     }
                 }
+                // KMK -->
+                trackerManager.mangaBaka.id -> {
+                    when (status) {
+                        MangaBaka.READING -> READING
+                        MangaBaka.COMPLETED -> COMPLETED
+                        MangaBaka.PAUSED -> PAUSED
+                        MangaBaka.PLAN_TO_READ -> PLAN_TO_READ
+                        MangaBaka.DROPPED -> DROPPED
+                        MangaBaka.REREADING -> REPEATING
+                        else -> null
+                    }
+                }
+                trackerManager.animePlanet.id -> {
+                    when (status) {
+                        AnimePlanet.READING -> READING
+                        AnimePlanet.COMPLETED -> COMPLETED
+                        AnimePlanet.ON_HOLD -> PAUSED
+                        AnimePlanet.PLAN_TO_READ -> PLAN_TO_READ
+                        AnimePlanet.DROPPED -> DROPPED
+                        AnimePlanet.REREADING -> REPEATING
+                        else -> null
+                    }
+                }
+                trackerManager.hikka.id -> {
+                    when (status) {
+                        Hikka.READING -> READING
+                        Hikka.COMPLETED -> COMPLETED
+                        Hikka.ON_HOLD -> PAUSED
+                        Hikka.PLAN_TO_READ -> PLAN_TO_READ
+                        Hikka.DROPPED -> DROPPED
+                        Hikka.REREADING -> REPEATING
+                        else -> null
+                    }
+                }
+                trackerManager.comicK.id -> {
+                    when (status) {
+                        ComicK.READING -> READING
+                        ComicK.COMPLETED -> COMPLETED
+                        ComicK.ON_HOLD -> PAUSED
+                        ComicK.PLAN_TO_READ -> PLAN_TO_READ
+                        ComicK.DROPPED -> DROPPED
+                        else -> null
+                    }
+                }
+                // KMK <--
                 else -> null
             }
         }

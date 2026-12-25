@@ -50,6 +50,15 @@ class TrackPreferences(
 
     val anilistScoreType: Preference<String> = preferenceStore.getString("anilist_score_type", Anilist.POINT_10)
 
+    // KMK -->
+    val mangabakaScoreType: Preference<String> = preferenceStore.getString("mangabaka_score_type", "STEP_10")
+
+    fun trackerAccountsJson(trackerId: Long) = preferenceStore.getString(
+        Preference.privateKey("pref_tracker_accounts_v1_$trackerId"),
+        "",
+    )
+    // KMK <--
+
     val autoUpdateTrack: Preference<Boolean> = preferenceStore.getBoolean("pref_auto_update_manga_sync_key", true)
 
     val trackOnAddingToLibrary: Preference<Boolean> = preferenceStore.getBoolean("track_on_adding_to_library", true)

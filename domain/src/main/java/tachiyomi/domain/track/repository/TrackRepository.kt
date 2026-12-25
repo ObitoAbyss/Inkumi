@@ -21,6 +21,10 @@ interface TrackRepository {
 
     suspend fun delete(mangaId: Long, trackerId: Long)
 
+    // KMK -->
+    suspend fun deleteByAccount(mangaId: Long, trackerId: Long, accountId: String)
+    // KMK <--
+
     suspend fun insert(track: Track)
 
     suspend fun insertAll(tracks: List<Track>)

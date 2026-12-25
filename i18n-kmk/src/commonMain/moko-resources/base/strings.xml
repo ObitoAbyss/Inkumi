@@ -362,4 +362,12 @@
     <string name="epub_page_progress">Page %1$d / %2$d</string>
     <string name="epub_prev_section">Previous section</string>
     <string name="epub_next_section">Next section</string>
+    <!-- INKUMI: Multi-account tracking -->
+    <string name="pref_tracker_accounts">Multi-account tracker profiles</string>
+    <string name="pref_tracker_accounts_summary">Save and switch multiple accounts across trackers</string>
+    <string name="tracker_accounts_empty">No extra tracker accounts linked yet</string>
+    <string name="action_add_tracker_account">Add account</string>
+    <string name="action_set_default_account">Set as default</string>
+    <string name="tracker_account_label">Profile label</string>
+    <string name="considering">Considering</string>
 </resources>

@@ -1,0 +1,44 @@
+-- KMK -->
+-- Migration 51: add multi-account tracking (`account_id`) and reread counter (`reread_count`)
+-- to `manga_sync` for all trackers. Rebuilds table to extend the unique key to
+-- (manga_id, sync_id, account_id) while preserving every existing row with account_id = ''.
+
+CREATE TABLE manga_sync_new(
+    _id INTEGER NOT NULL PRIMARY KEY,
+    manga_id INTEGER NOT NULL,
+    sync_id INTEGER NOT NULL,
+    remote_id INTEGER NOT NULL,
+    library_id INTEGER,
+    title TEXT NOT NULL,
+    last_chapter_read REAL NOT NULL,
+    total_chapters INTEGER NOT NULL,
+    status INTEGER NOT NULL,
+    score REAL NOT NULL,
+    remote_url TEXT NOT NULL,
+    start_date INTEGER NOT NULL,
+    finish_date INTEGER NOT NULL,
+    private INTEGER AS Boolean DEFAULT 0 NOT NULL,
+    account_id TEXT NOT NULL DEFAULT '',
+    reread_count INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (manga_id, sync_id, account_id) ON CONFLICT REPLACE,
+    FOREIGN KEY(manga_id) REFERENCES mangas (_id)
+    ON DELETE CASCADE
+);
+
+INSERT INTO manga_sync_new(
+    _id, manga_id, sync_id, remote_id, library_id, title, last_chapter_read,
+    total_chapters, status, score, remote_url, start_date, finish_date, private,
+    account_id, reread_count
+)
+SELECT
+    _id, manga_id, sync_id, remote_id, library_id, title, last_chapter_read,
+    total_chapters, status, score, remote_url, start_date, finish_date, private,
+    '', 0
+FROM manga_sync;
+
+DROP TABLE manga_sync;
+
+ALTER TABLE manga_sync_new RENAME TO manga_sync;
+
+CREATE INDEX idx_manga_sync_sync_id_remote_id ON manga_sync(sync_id, remote_id, manga_id);
+-- KMK <--

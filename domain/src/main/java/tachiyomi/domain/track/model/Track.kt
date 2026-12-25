@@ -17,4 +17,8 @@ data class Track(
     val startDate: Long,
     val finishDate: Long,
     val private: Boolean,
+    // KMK -->
+    val accountId: String = "",
+    val rereadCount: Long = 0L,
+    // KMK <--
 ) : Serializable

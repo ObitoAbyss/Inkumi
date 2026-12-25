@@ -1,10 +1,14 @@
 package eu.kanade.tachiyomi.data.track
 
 import eu.kanade.tachiyomi.data.track.anilist.Anilist
+import eu.kanade.tachiyomi.data.track.animeplanet.AnimePlanet
 import eu.kanade.tachiyomi.data.track.bangumi.Bangumi
+import eu.kanade.tachiyomi.data.track.comick.ComicK
+import eu.kanade.tachiyomi.data.track.hikka.Hikka
 import eu.kanade.tachiyomi.data.track.kavita.Kavita
 import eu.kanade.tachiyomi.data.track.kitsu.Kitsu
 import eu.kanade.tachiyomi.data.track.komga.Komga
+import eu.kanade.tachiyomi.data.track.mangabaka.MangaBaka
 import eu.kanade.tachiyomi.data.track.mangaupdates.MangaUpdates
 import eu.kanade.tachiyomi.data.track.mdlist.MdList
 import eu.kanade.tachiyomi.data.track.myanimelist.MyAnimeList
@@ -18,6 +22,12 @@ class TrackerManager {
         const val ANILIST = 2L
         const val KITSU = 3L
         const val KAVITA = 8L
+        // KMK -->
+        const val HIKKA = 10L
+        const val MANGABAKA = 11L
+        const val ANIMEPLANET = 61L
+        const val COMICK = 63L
+        // KMK <--
 
         // SY --> Mangadex from Neko
         const val MDLIST = 60L
@@ -35,9 +45,32 @@ class TrackerManager {
     val mangaUpdates = MangaUpdates(7L)
     val kavita = Kavita(KAVITA)
     val suwayomi = Suwayomi(9L)
+    // KMK -->
+    val hikka = Hikka(HIKKA)
+    val mangaBaka = MangaBaka(MANGABAKA)
+    val animePlanet = AnimePlanet(ANIMEPLANET)
+    val comicK = ComicK(COMICK)
+    // KMK <--
 
     val trackers =
-        listOf(mdList, myAnimeList, aniList, kitsu, shikimori, bangumi, komga, mangaUpdates, kavita, suwayomi)
+        listOf(
+            mdList,
+            myAnimeList,
+            aniList,
+            kitsu,
+            shikimori,
+            bangumi,
+            komga,
+            mangaUpdates,
+            kavita,
+            suwayomi,
+            // KMK -->
+            hikka,
+            mangaBaka,
+            animePlanet,
+            comicK,
+            // KMK <--
+        )
 
     fun loggedInTrackers() = trackers.filter { it.isLoggedIn }
 

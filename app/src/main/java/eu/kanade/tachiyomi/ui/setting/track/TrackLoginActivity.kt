@@ -27,6 +27,11 @@ class TrackLoginActivity : BaseOAuthLoginActivity() {
                     "bangumi-auth" -> handleBangumi(data["code"])
                     "myanimelist-auth" -> handleMyAnimeList(data["code"])
                     "shikimori-auth" -> handleShikimori(data["code"])
+                    // KMK -->
+                    "hikka-auth" -> handleHikka(data["reference"])
+                    "mangabaka-auth" -> handleMangaBaka(data["code"], data["state"])
+                    "comick-auth" -> handleComick(data["code"], data["state"])
+                    // KMK <--
                 }
             } finally {
                 returnToSettings()
@@ -65,4 +70,30 @@ class TrackLoginActivity : BaseOAuthLoginActivity() {
             trackerManager.shikimori.logout()
         }
     }
+
+    // KMK -->
+    private suspend fun handleHikka(reference: String?) {
+        if (reference != null) {
+            trackerManager.hikka.login(reference)
+        } else {
+            trackerManager.hikka.logout()
+        }
+    }
+
+    private suspend fun handleMangaBaka(code: String?, state: String?) {
+        if (code != null && (state == null || trackerManager.mangaBaka.verifyOAuthState(state))) {
+            trackerManager.mangaBaka.login(code)
+        } else {
+            trackerManager.mangaBaka.logout()
+        }
+    }
+
+    private suspend fun handleComick(code: String?, state: String?) {
+        if (code != null) {
+            trackerManager.comicK.login(code, state.orEmpty())
+        } else {
+            trackerManager.comicK.logout()
+        }
+    }
+    // KMK <--
 }

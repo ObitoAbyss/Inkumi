@@ -11,6 +11,9 @@ fun Track.copyPersonalFrom(other: Track): Track {
         startDate = other.startDate,
         finishDate = other.finishDate,
         private = other.private,
+        // KMK -->
+        rereadCount = other.rereadCount,
+        // KMK <--
     )
 }
 
@@ -28,6 +31,10 @@ fun Track.toDbTrack(): DbTrack = DbTrack.create(trackerId).also {
     it.started_reading_date = startDate
     it.finished_reading_date = finishDate
     it.private = private
+    // KMK -->
+    it.account_id = accountId
+    it.reread_count = rereadCount
+    // KMK <--
 }
 
 fun DbTrack.toDomainTrack(idRequired: Boolean = true): Track? {
@@ -47,5 +54,9 @@ fun DbTrack.toDomainTrack(idRequired: Boolean = true): Track? {
         startDate = started_reading_date,
         finishDate = finished_reading_date,
         private = private,
+        // KMK -->
+        accountId = account_id,
+        rereadCount = reread_count,
+        // KMK <--
     )
 }

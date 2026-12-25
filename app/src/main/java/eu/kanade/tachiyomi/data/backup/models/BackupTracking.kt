@@ -69,6 +69,10 @@ val backupTrackMapper = {
         startDate: Long,
         finishDate: Long,
         private: Boolean,
+        // KMK -->
+        _: String,
+        _: Long,
+    // KMK <--
     ->
     BackupTracking(
         syncId = syncId.toInt(),

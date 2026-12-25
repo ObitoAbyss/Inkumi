@@ -31,4 +31,10 @@ class TrackImpl : Track {
     override var tracking_url: String = ""
 
     override var private: Boolean = false
+
+    // KMK -->
+    override var account_id: String = ""
+
+    override var reread_count: Long = 0L
+    // KMK <--
 }

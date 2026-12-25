@@ -24,6 +24,9 @@ class Kitsu(id: Long) : BaseTracker(id, "Kitsu"), DeletableTracker {
         const val ON_HOLD = 3L
         const val DROPPED = 4L
         const val PLAN_TO_READ = 5L
+        // KMK -->
+        const val REREADING = 6L
+        // KMK <--
     }
 
     override val supportsReadingDates: Boolean = true
@@ -39,7 +42,7 @@ class Kitsu(id: Long) : BaseTracker(id, "Kitsu"), DeletableTracker {
     override fun getLogo() = R.drawable.brand_kitsu
 
     override fun getStatusList(): List<Long> {
-        return listOf(READING, COMPLETED, ON_HOLD, DROPPED, PLAN_TO_READ)
+        return listOf(READING, COMPLETED, ON_HOLD, DROPPED, PLAN_TO_READ, REREADING)
     }
 
     override fun getStatus(status: Long): StringResource? = when (status) {
@@ -48,12 +51,13 @@ class Kitsu(id: Long) : BaseTracker(id, "Kitsu"), DeletableTracker {
         COMPLETED -> MR.strings.completed
         ON_HOLD -> MR.strings.on_hold
         DROPPED -> MR.strings.dropped
+        REREADING -> MR.strings.repeating
         else -> null
     }
 
     override fun getReadingStatus(): Long = READING
 
-    override fun getRereadingStatus(): Long = -1
+    override fun getRereadingStatus(): Long = REREADING
 
     override fun getCompletionStatus(): Long = COMPLETED
 

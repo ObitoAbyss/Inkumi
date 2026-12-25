@@ -523,6 +523,10 @@ class MangaRestorer(
                         track.startDate,
                         track.finishDate,
                         track.private,
+                        // KMK -->
+                        track.accountId,
+                        track.rereadCount,
+                        // KMK <--
                         track.id,
                     )
                 }

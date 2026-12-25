@@ -18,6 +18,10 @@ object TrackMapper {
         startDate: Long,
         finishDate: Long,
         private: Boolean,
+        // KMK -->
+        accountId: String,
+        rereadCount: Long,
+        // KMK <--
     ): Track = Track(
         id = id,
         mangaId = mangaId,
@@ -33,5 +37,9 @@ object TrackMapper {
         startDate = startDate,
         finishDate = finishDate,
         private = private,
+        // KMK -->
+        accountId = accountId,
+        rereadCount = rereadCount,
+        // KMK <--
     )
 }

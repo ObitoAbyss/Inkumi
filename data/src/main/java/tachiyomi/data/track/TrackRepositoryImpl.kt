@@ -54,6 +54,18 @@ class TrackRepositoryImpl(
         }
     }
 
+    // KMK -->
+    override suspend fun deleteByAccount(mangaId: Long, trackerId: Long, accountId: String) {
+        handler.await {
+            manga_syncQueries.deleteByAccount(
+                mangaId = mangaId,
+                syncId = trackerId,
+                accountId = accountId,
+            )
+        }
+    }
+    // KMK <--
+
     override suspend fun insert(track: Track) {
         insertValues(track)
     }
@@ -79,6 +91,10 @@ class TrackRepositoryImpl(
                     startDate = mangaTrack.startDate,
                     finishDate = mangaTrack.finishDate,
                     private = mangaTrack.private,
+                    // KMK -->
+                    accountId = mangaTrack.accountId,
+                    rereadCount = mangaTrack.rereadCount,
+                    // KMK <--
                 )
             }
         }

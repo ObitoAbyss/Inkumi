@@ -311,7 +311,22 @@
                 <data android:host="bangumi-auth" />
                 <data android:host="myanimelist-auth" />
                 <data android:host="shikimori-auth" />
+                <!-- KMK -->
+                <data android:host="hikka-auth" />
+                <data android:host="mangabaka-auth" />
+                <!-- KMK -->
             </intent-filter>
+            <!-- KMK -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="app.inkumi" android:pathPrefix="/comick-auth" />
+                <data android:scheme="app.inkumi.dev" android:pathPrefix="/comick-auth" />
+                <data android:scheme="app.inkumi.beta" android:pathPrefix="/comick-auth" />
+                <data android:scheme="app.inkumi.rt" android:pathPrefix="/comick-auth" />
+            </intent-filter>
+            <!-- KMK -->
         </activity>
         <activity
             android:name=".ui.setting.track.GoogleDriveLoginActivity"
@@ -334,6 +349,12 @@
             android:name="exh.ui.login.EhLoginActivity"
             android:label="EHentaiLogin"
             android:exported="false"/>
+
+        <!-- KMK -->
+        <activity
+            android:name=".ui.setting.track.AnimePlanetLoginActivity"
+            android:exported="false" />
+        <!-- KMK -->
 
         <service
             android:name=".data.connections.discord.DiscordRPCService"

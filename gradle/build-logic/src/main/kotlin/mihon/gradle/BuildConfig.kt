@@ -12,6 +12,12 @@ interface BuildConfig {
     val shikimoriClientId: String
     val shikimoriClientSecret: String
     val shikimoriRedirectUri: String
+    // INKUMI -->
+    val hikkaClientReference: String
+    val hikkaClientSecret: String
+    val mangabakaClientId: String
+    val comickClientId: String
+    // INKUMI <--
 }
 
 private fun Project.stringProp(name: String, default: String): String =
@@ -28,5 +34,9 @@ val Project.Config: BuildConfig get() = object : BuildConfig {
     override val shikimoriClientId: String = stringProp("shikimoriClientId", "41ae5104001f11ad406e4d77f18ebc92a23ca65ae58b81f4a7ca0565372b4e5a")
     override val shikimoriClientSecret: String = stringProp("shikimoriClientSecret", "")
     override val shikimoriRedirectUri: String = stringProp("shikimoriRedirectUri", "inkumi://shikimori-auth")
+    override val hikkaClientReference: String = stringProp("hikkaClientReference", "")
+    override val hikkaClientSecret: String = stringProp("hikkaClientSecret", "")
+    override val mangabakaClientId: String = stringProp("mangabakaClientId", "")
+    override val comickClientId: String = stringProp("comickClientId", "")
     // INKUMI <--
 }

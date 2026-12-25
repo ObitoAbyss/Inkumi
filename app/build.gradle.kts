@@ -44,6 +44,10 @@ android {
         buildConfigField("String", "SHIKIMORI_CLIENT_ID", "\"${Config.shikimoriClientId}\"")
         buildConfigField("String", "SHIKIMORI_CLIENT_SECRET", "\"${Config.shikimoriClientSecret}\"")
         buildConfigField("String", "SHIKIMORI_REDIRECT_URI", "\"${Config.shikimoriRedirectUri}\"")
+        buildConfigField("String", "HIKKA_CLIENT_REFERENCE", "\"${Config.hikkaClientReference}\"")
+        buildConfigField("String", "HIKKA_CLIENT_SECRET", "\"${Config.hikkaClientSecret}\"")
+        buildConfigField("String", "MANGABAKA_CLIENT_ID", "\"${Config.mangabakaClientId}\"")
+        buildConfigField("String", "COMICK_CLIENT_ID", "\"${Config.comickClientId}\"")
         buildConfigField(
             "String",
             "GOOGLE_DRIVE_CLIENT_ID",

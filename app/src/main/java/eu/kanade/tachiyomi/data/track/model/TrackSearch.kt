@@ -32,6 +32,12 @@ class TrackSearch : Track {
 
     override var private: Boolean = false
 
+    // KMK -->
+    override var account_id: String = ""
+
+    override var reread_count: Long = 0L
+    // KMK <--
+
     override lateinit var tracking_url: String
 
     var authors: List<String> = emptyList()
