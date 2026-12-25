@@ -70,6 +70,26 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    val releaseKeystoreFile = rootProject.file("inkumi-release.jks")
+    val inkumiKeyAlias = project.findProperty("inkumiKeyAlias") as String?
+    val inkumiStorePassword = project.findProperty("inkumiStorePassword") as String?
+    val inkumiKeyPassword = project.findProperty("inkumiKeyPassword") as String?
+    val hasReleaseSigning = releaseKeystoreFile.isFile &&
+        !inkumiKeyAlias.isNullOrBlank() &&
+        !inkumiStorePassword.isNullOrBlank() &&
+        !inkumiKeyPassword.isNullOrBlank()
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseKeystoreFile
+                storePassword = inkumiStorePassword
+                keyAlias = inkumiKeyAlias
+                keyPassword = inkumiKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         val debug by getting {
             applicationIdSuffix = ".dev"
@@ -79,6 +99,10 @@ android {
         val release by getting {
             isMinifyEnabled = Config.enableCodeShrink
             isShrinkResources = Config.enableCodeShrink
+
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
 
             proguardFiles("proguard-android-optimize.txt", "proguard-rules.pro")
 
