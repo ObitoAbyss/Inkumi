@@ -81,6 +81,13 @@ class ReaderPreferences(
         true,
     )
 
+    // INKUMI -->
+    val pullToSwitchChapter: Preference<Boolean> = preferenceStore.getBoolean(
+        "pref_pull_to_switch_chapter",
+        false,
+    )
+    // INKUMI <--
+
     val cropBorders: Preference<Boolean> = preferenceStore.getBoolean("crop_borders", false)
 
     val navigateToPan: Preference<Boolean> = preferenceStore.getBoolean("navigate_pan", true)

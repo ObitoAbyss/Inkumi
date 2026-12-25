@@ -319,6 +319,12 @@ private fun WebtoonViewerSettings(
         label = stringResource(MR.strings.pref_webtoon_disable_zoom_out),
         pref = screenModel.preferences.webtoonDisableZoomOut,
     )
+    // INKUMI -->
+    CheckboxItem(
+        label = stringResource(KMR.strings.pref_pull_to_switch_chapter),
+        pref = screenModel.preferences.pullToSwitchChapter,
+    )
+    // INKUMI <--
 }
 
 // SY -->

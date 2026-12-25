@@ -443,6 +443,13 @@ object SettingsReaderScreen : SearchableSettings {
                     preference = readerPreferences.cropBordersWebtoon,
                     title = stringResource(MR.strings.pref_crop_borders),
                 ),
+                // INKUMI -->
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = readerPreferences.pullToSwitchChapter,
+                    title = stringResource(KMR.strings.pref_pull_to_switch_chapter),
+                    subtitle = stringResource(KMR.strings.pref_pull_to_switch_chapter_summary),
+                ),
+                // INKUMI <--
                 Preference.PreferenceItem.SwitchPreference(
                     preference = dualPageSplitPref,
                     title = stringResource(MR.strings.pref_dual_page_split),
