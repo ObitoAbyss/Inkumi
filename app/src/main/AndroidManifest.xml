@@ -271,6 +271,13 @@
                 android:resource="@xml/s_pen_actions" />
         </activity>
 
+        <!-- KMK -->
+        <activity
+            android:name=".ui.reader.epub.LocalEpubActivity"
+            android:exported="false"
+            android:launchMode="singleTask" />
+        <!-- KMK -->
+
         <activity
             android:name=".ui.security.UnlockActivity"
             android:exported="false"

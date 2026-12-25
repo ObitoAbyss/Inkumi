@@ -63,6 +63,7 @@ import com.google.android.material.transition.platform.MaterialContainerTransfor
 import com.hippo.unifile.UniFile
 import eu.kanade.core.util.ifSourcesLoaded
 import eu.kanade.domain.base.BasePreferences
+import eu.kanade.domain.chapter.model.toSChapter
 import eu.kanade.domain.connections.service.ConnectionsPreferences
 import eu.kanade.domain.manga.model.readingMode
 import eu.kanade.domain.ui.UiPreferences
@@ -91,6 +92,7 @@ import eu.kanade.tachiyomi.ui.main.MainActivity
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.AddToLibraryFirst
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.Error
 import eu.kanade.tachiyomi.ui.reader.ReaderViewModel.SetAsCoverResult.Success
+import eu.kanade.tachiyomi.ui.reader.epub.LocalEpubActivity
 import eu.kanade.tachiyomi.ui.reader.loader.HttpPageLoader
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
@@ -133,6 +135,7 @@ import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.launchNonCancellable
+import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.UrlUtils
 import tachiyomi.core.common.util.system.logcat
@@ -242,6 +245,26 @@ class ReaderActivity : BaseActivity() {
             NotificationReceiver.dismissNotification(this, manga.hashCode(), Notifications.ID_NEW_CHAPTERS)
 
             lifecycleScope.launchNonCancellable {
+                // KMK --> Redirect local EPUB files straight to the dedicated Readium 3.4.0 reader.
+                val isLocalEpub = withIOContext {
+                    val getManga = Injekt.get<tachiyomi.domain.manga.interactor.GetManga>()
+                    val getChapter = Injekt.get<tachiyomi.domain.chapter.interactor.GetChapter>()
+                    val sourceManager = Injekt.get<tachiyomi.domain.source.service.SourceManager>()
+                    val m = getManga.await(manga) ?: return@withIOContext false
+                    val c = getChapter.await(chapter) ?: return@withIOContext false
+                    val localSource = sourceManager.get(m.source) as? tachiyomi.source.local.LocalSource
+                        ?: return@withIOContext false
+                    runCatching { localSource.getFormat(c.toSChapter()) is tachiyomi.source.local.io.Format.Epub }
+                        .getOrDefault(false)
+                }
+                if (isLocalEpub) {
+                    withUIContext {
+                        startActivity(LocalEpubActivity.newIntent(this@ReaderActivity, manga, chapter))
+                        finish()
+                    }
+                    return@launchNonCancellable
+                }
+                // KMK <--
                 val initResult = viewModel.init(manga, chapter/* SY --> */, page/* SY <-- */)
                 if (!initResult.getOrDefault(false)) {
                     val exception = initResult.exceptionOrNull() ?: IllegalStateException("Unknown err")

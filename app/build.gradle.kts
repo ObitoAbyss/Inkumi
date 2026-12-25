@@ -341,7 +341,12 @@ dependencies {
     // UI libraries
     implementation(libs.material)
     implementation(libs.flexibleAdapter)
-    implementation(libs.photoView)
+    // KMK -->
+    // Readium Kotlin Toolkit for local EPUB reading (bundles PhotoView classes inside readium-navigator-3.4.0.aar)
+    implementation(libs.readium.shared)
+    implementation(libs.readium.streamer)
+    implementation(libs.readium.navigator)
+    // KMK <--
     implementation(libs.directionalViewPager) {
         exclude(group = "androidx.viewpager", module = "viewpager")
     }
