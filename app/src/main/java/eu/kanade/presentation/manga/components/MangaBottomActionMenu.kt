@@ -267,6 +267,8 @@ fun LibraryBottomActionMenu(
     // KMK -->
     onMergeClicked: () -> Unit,
     onSelectionUpdateClicked: () -> Unit,
+    onGroupIntoSeriesClicked: (() -> Unit)? = null,
+    onRemoveFromSeriesClicked: (() -> Unit)? = null,
     // KMK <--
     // SY -->
     onClickCleanTitles: (() -> Unit)?,
@@ -383,6 +385,24 @@ fun LibraryBottomActionMenu(
                         offset = BottomBarMenuDpOffset,
                     ) {
                         // KMK -->
+                        if (onGroupIntoSeriesClicked != null) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(KMR.strings.action_group_into_series)) },
+                                onClick = {
+                                    overflowMenuOpen = false
+                                    onGroupIntoSeriesClicked()
+                                },
+                            )
+                        }
+                        if (onRemoveFromSeriesClicked != null) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(KMR.strings.action_remove_from_series)) },
+                                onClick = {
+                                    overflowMenuOpen = false
+                                    onRemoveFromSeriesClicked()
+                                },
+                            )
+                        }
                         if (!isTabletUi) {
                             if (onDownloadClicked != null) {
                                 DropdownMenuItem(

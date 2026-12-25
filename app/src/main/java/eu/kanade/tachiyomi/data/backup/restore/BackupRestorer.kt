@@ -10,6 +10,7 @@ import eu.kanade.tachiyomi.data.backup.models.BackupFeed
 import eu.kanade.tachiyomi.data.backup.models.BackupManga
 import eu.kanade.tachiyomi.data.backup.models.BackupPreference
 import eu.kanade.tachiyomi.data.backup.models.BackupSavedSearch
+import eu.kanade.tachiyomi.data.backup.models.BackupSeriesGroup
 import eu.kanade.tachiyomi.data.backup.models.BackupSourcePreferences
 import eu.kanade.tachiyomi.data.backup.restore.restorers.CategoriesRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.ExtensionStoreRestorer
@@ -17,6 +18,7 @@ import eu.kanade.tachiyomi.data.backup.restore.restorers.FeedRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.MangaRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.PreferenceRestorer
 import eu.kanade.tachiyomi.data.backup.restore.restorers.SavedSearchRestorer
+import eu.kanade.tachiyomi.data.backup.restore.restorers.SeriesGroupsRestorer
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.util.system.createFileInCacheDir
 import kotlinx.coroutines.CoroutineScope
@@ -45,6 +47,7 @@ class BackupRestorer(
     // SY <--
     // KMK -->
     private val feedRestorer: FeedRestorer = FeedRestorer(),
+    private val seriesGroupsRestorer: SeriesGroupsRestorer = SeriesGroupsRestorer(),
     // KMK <--
 ) {
 
@@ -124,7 +127,18 @@ class BackupRestorer(
                 restoreSourcePreferences(backup.backupSourcePreferences)
             }
             if (options.libraryEntries) {
-                restoreManga(backup.backupManga, if (options.categories) backup.backupCategories else emptyList())
+                val mangaJob = restoreManga(
+                    backup.backupManga,
+                    if (options.categories) backup.backupCategories else emptyList(),
+                )
+                // KMK -->
+                if (backup.backupSeriesGroups.isNotEmpty()) {
+                    launch {
+                        mangaJob.join()
+                        restoreSeriesGroups(backup.backupSeriesGroups)
+                    }
+                }
+                // KMK <--
             }
             if (options.extensionStores) {
                 restoreExtensionStores(backup.backupExtensionStores)
@@ -180,6 +194,15 @@ class BackupRestorer(
         }
     }
     // SY <--
+
+    private suspend fun restoreSeriesGroups(backupSeriesGroups: List<BackupSeriesGroup>) {
+        if (backupSeriesGroups.isEmpty()) return
+        try {
+            seriesGroupsRestorer(backupSeriesGroups)
+        } catch (e: Exception) {
+            errors.add(Date() to e.message.toString())
+        }
+    }
 
     private fun CoroutineScope.restoreManga(
         backupMangas: List<BackupManga>,

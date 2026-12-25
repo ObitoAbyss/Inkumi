@@ -4,6 +4,7 @@ import eu.kanade.domain.extension.interactor.RefreshExtensionStores
 import tachiyomi.data.libraryUpdateError.LibraryUpdateErrorRepositoryImpl
 import tachiyomi.data.libraryUpdateError.LibraryUpdateErrorWithRelationsRepositoryImpl
 import tachiyomi.data.libraryUpdateErrorMessage.LibraryUpdateErrorMessageRepositoryImpl
+import tachiyomi.data.series.SeriesGroupRepositoryImpl
 import tachiyomi.domain.libraryUpdateError.interactor.DeleteLibraryUpdateErrors
 import tachiyomi.domain.libraryUpdateError.interactor.GetLibraryUpdateErrorWithRelations
 import tachiyomi.domain.libraryUpdateError.interactor.GetLibraryUpdateErrors
@@ -14,6 +15,10 @@ import tachiyomi.domain.libraryUpdateErrorMessage.interactor.DeleteLibraryUpdate
 import tachiyomi.domain.libraryUpdateErrorMessage.interactor.GetLibraryUpdateErrorMessages
 import tachiyomi.domain.libraryUpdateErrorMessage.interactor.InsertLibraryUpdateErrorMessages
 import tachiyomi.domain.libraryUpdateErrorMessage.repository.LibraryUpdateErrorMessageRepository
+import tachiyomi.domain.series.interactor.AssignMangaToSeries
+import tachiyomi.domain.series.interactor.GetSeriesGroups
+import tachiyomi.domain.series.interactor.ManageSeriesGroup
+import tachiyomi.domain.series.repository.SeriesGroupRepository
 import uy.kohesive.injekt.api.InjektModule
 import uy.kohesive.injekt.api.InjektRegistrar
 import uy.kohesive.injekt.api.addFactory
@@ -39,5 +44,10 @@ class KMKDomainModule : InjektModule {
         addFactory { InsertLibraryUpdateErrors(get()) }
 
         addFactory { RefreshExtensionStores(get(), get()) }
+
+        addSingletonFactory<SeriesGroupRepository> { SeriesGroupRepositoryImpl(get()) }
+        addFactory { GetSeriesGroups(get()) }
+        addFactory { AssignMangaToSeries(get()) }
+        addFactory { ManageSeriesGroup(get()) }
     }
 }

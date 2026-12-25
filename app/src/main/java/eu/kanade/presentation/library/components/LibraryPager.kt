@@ -19,7 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import eu.kanade.core.preference.PreferenceMutableState
-import eu.kanade.tachiyomi.ui.library.LibraryItem
+import eu.kanade.tachiyomi.ui.library.LibraryDisplayEntry
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.library.model.LibraryManga
@@ -38,9 +38,13 @@ fun LibraryPager(
     getCategoryForPage: (Int) -> Category,
     getDisplayMode: (Int) -> PreferenceMutableState<LibraryDisplayMode>,
     getColumnsForOrientation: (Boolean) -> PreferenceMutableState<Int>,
-    getItemsForCategory: (Category) -> List<LibraryItem>,
+    getItemsForCategory: (Category) -> List<LibraryDisplayEntry>,
     onClickManga: (Category, LibraryManga) -> Unit,
     onLongClickManga: (Category, LibraryManga) -> Unit,
+    // KMK -->
+    onClickFolder: (Category, LibraryDisplayEntry.SeriesFolder) -> Unit,
+    onLongClickFolder: (Category, LibraryDisplayEntry.SeriesFolder) -> Unit,
+    // KMK <--
     onClickContinueReading: ((LibraryManga) -> Unit)?,
 ) {
     HorizontalPager(
@@ -77,6 +81,10 @@ fun LibraryPager(
 
         val onClickManga: (LibraryManga) -> Unit = { onClickManga(category, it) }
         val onLongClickManga: (LibraryManga) -> Unit = { onLongClickManga(category, it) }
+        // KMK -->
+        val onClickFolder: (LibraryDisplayEntry.SeriesFolder) -> Unit = { onClickFolder(category, it) }
+        val onLongClickFolder: (LibraryDisplayEntry.SeriesFolder) -> Unit = { onLongClickFolder(category, it) }
+        // KMK <--
 
         when (displayMode) {
             LibraryDisplayMode.List -> {
@@ -86,6 +94,8 @@ fun LibraryPager(
                     selection = selection,
                     onClick = onClickManga,
                     onLongClick = onLongClickManga,
+                    onClickFolder = onClickFolder,
+                    onLongClickFolder = onLongClickFolder,
                     onClickContinueReading = onClickContinueReading,
                     searchQuery = searchQuery,
                     onGlobalSearchClicked = onGlobalSearchClicked,
@@ -100,6 +110,8 @@ fun LibraryPager(
                     selection = selection,
                     onClick = onClickManga,
                     onLongClick = onLongClickManga,
+                    onClickFolder = onClickFolder,
+                    onLongClickFolder = onLongClickFolder,
                     onClickContinueReading = onClickContinueReading,
                     searchQuery = searchQuery,
                     onGlobalSearchClicked = onGlobalSearchClicked,
@@ -113,6 +125,8 @@ fun LibraryPager(
                     selection = selection,
                     onClick = onClickManga,
                     onLongClick = onLongClickManga,
+                    onClickFolder = onClickFolder,
+                    onLongClickFolder = onLongClickFolder,
                     onClickContinueReading = onClickContinueReading,
                     searchQuery = searchQuery,
                     onGlobalSearchClicked = onGlobalSearchClicked,
@@ -127,6 +141,8 @@ fun LibraryPager(
                     selection = selection,
                     onClick = onClickManga,
                     onLongClick = onLongClickManga,
+                    onClickFolder = onClickFolder,
+                    onLongClickFolder = onLongClickFolder,
                     onClickContinueReading = onClickContinueReading,
                     searchQuery = searchQuery,
                     onGlobalSearchClicked = onGlobalSearchClicked,

@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.ui.library
 
 import android.app.Application
 import android.content.Context
+import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.util.fastAll
 import androidx.compose.ui.util.fastAny
@@ -25,6 +26,7 @@ import eu.kanade.presentation.library.components.LibraryToolbarTitle
 import eu.kanade.presentation.manga.DownloadAction
 import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.data.cache.CoverCache
+import eu.kanade.tachiyomi.data.cache.SeriesCoverCache
 import eu.kanade.tachiyomi.data.download.DownloadCache
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
@@ -62,6 +64,7 @@ import exh.util.nullIfBlank
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.PersistentList
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableSet
@@ -116,8 +119,14 @@ import tachiyomi.domain.manga.interactor.GetSearchTitles
 import tachiyomi.domain.manga.interactor.SetCustomMangaInfo
 import tachiyomi.domain.manga.model.CustomMangaInfo
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.domain.manga.model.MangaUpdate
 import tachiyomi.domain.manga.model.applyFilter
+import tachiyomi.domain.series.interactor.AssignMangaToSeries
+import tachiyomi.domain.series.interactor.GetSeriesGroups
+import tachiyomi.domain.series.interactor.ManageSeriesGroup
+import tachiyomi.domain.series.model.SeriesGroupWithMembers
+import tachiyomi.domain.series.repository.SeriesGroupRepository
 import tachiyomi.domain.source.model.StubSource
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.domain.track.interactor.GetTracks
@@ -164,6 +173,10 @@ class LibraryScreenModel(
     // SY <--
     // KMK -->
     private val smartSearchMerge: SmartSearchMerge = Injekt.get(),
+    private val getSeriesGroups: GetSeriesGroups = Injekt.get(),
+    private val assignMangaToSeries: AssignMangaToSeries = Injekt.get(),
+    private val manageSeriesGroup: ManageSeriesGroup = Injekt.get(),
+    private val seriesCoverCache: SeriesCoverCache = Injekt.get(),
     // KMK <--
 ) : StateScreenModel<LibraryScreenModel.State>(State()) {
 
@@ -395,6 +408,28 @@ class LibraryScreenModel(
         // SY <--
 
         // KMK -->
+        screenModelScope.launchIO {
+            getSeriesGroups.subscribe().collectLatest { groups ->
+                val coverPaths = buildMap {
+                    groups.forEach { entry ->
+                        seriesCoverCache.getCoverFile(entry.group.id)?.let { file ->
+                            put(entry.group.id, file.absolutePath)
+                        }
+                    }
+                }
+                mutableState.update { state ->
+                    val nextOpenId = state.openSeriesId?.takeIf { openId ->
+                        groups.any { it.group.id == openId }
+                    }
+                    state.copy(
+                        seriesGroups = groups.toImmutableList(),
+                        seriesCoverPaths = coverPaths,
+                        openSeriesId = nextOpenId,
+                    )
+                }
+            }
+        }
+
         combine(
             libraryPreferences.filterCategories.changes(),
             libraryPreferences.filterCategoriesInclude.changes(),
@@ -1152,6 +1187,10 @@ class LibraryScreenModel(
                         )
                     }
                 updateManga.awaitAll(toDelete)
+                // KMK -->
+                val deletedGroupIds = manageSeriesGroup.removeMembers(toDelete.map { it.id })
+                seriesCoverCache.deleteCovers(deletedGroupIds)
+                // KMK <--
             }
 
             if (deleteChapters) {
@@ -1245,8 +1284,18 @@ class LibraryScreenModel(
                 .distinctBy { it.libraryManga.manga.source }
                 .fastMapNotNull { sourceManager.get(it.libraryManga.manga.source) }
                 .associateBy { it.id }
+            // KMK -->
+            val seriesNameByMangaId = state.value.seriesNameByMangaId
+            // KMK <--
             unfiltered.asFlow().cancellable().filter { item ->
                 val mangaId = item.libraryManga.manga.id
+                // KMK -->
+                if (query.startsWith("series:", true)) {
+                    val needle = query.substringAfter("series:").trim().lowercase()
+                    val name = seriesNameByMangaId[mangaId]?.lowercase() ?: return@filter false
+                    return@filter needle.isEmpty() || name.contains(needle)
+                }
+                // KMK <--
                 if (query.startsWith("id:", true)) {
                     return@filter mangaId == query.substringAfter("id:").toLongOrNull()
                 }
@@ -1448,7 +1497,13 @@ class LibraryScreenModel(
         lastSelection = null
         mutableState.update { state ->
             val newSelection = state.selection.mutate { list ->
-                state.getItemsForCategoryId(state.activeCategory?.id).fastMap { it.id }.let(list::addAll)
+                // KMK -->
+                val ids = state.openSeriesFolder?.memberIds
+                    ?: SeriesFolderPolicy.selectableEntryIds(
+                        state.activeCategory?.let { state.getFoldedEntriesForCategory(it) }.orEmpty(),
+                    )
+                list.addAll(ids)
+                // KMK <--
             }
             state.copy(selection = newSelection)
         }
@@ -1458,7 +1513,12 @@ class LibraryScreenModel(
         lastSelection = null
         mutableState.update { state ->
             val newSelection = state.selection.mutate { list ->
-                val itemIds = state.getItemsForCategoryId(state.activeCategory?.id).fastMap { it.id }
+                // KMK -->
+                val itemIds = state.openSeriesFolder?.memberIds
+                    ?: SeriesFolderPolicy.selectableEntryIds(
+                        state.activeCategory?.let { state.getFoldedEntriesForCategory(it) }.orEmpty(),
+                    )
+                // KMK <--
                 val (toRemove, toAdd) = itemIds.partition { it in list }
                 list.removeAll(toRemove.toSet())
                 list.addAll(toAdd)
@@ -1527,6 +1587,204 @@ class LibraryScreenModel(
         mutableState.update { it.copy(dialog = null) }
     }
 
+    // KMK --> Series folder actions
+    fun openSeries(seriesId: Long) {
+        clearSelection()
+        mutableState.update { it.copy(openSeriesId = seriesId) }
+    }
+
+    fun closeSeries() {
+        clearSelection()
+        mutableState.update { it.copy(openSeriesId = null) }
+    }
+
+    fun toggleFolderSelection(folder: LibraryDisplayEntry.SeriesFolder) {
+        lastSelection = null
+        mutableState.update { state ->
+            state.copy(
+                selection = SeriesFolderPolicy.toggleFolderSelection(state.selection, folder.memberIds),
+            )
+        }
+    }
+
+    fun openGroupIntoSeriesDialog(mangaIds: List<Long>) {
+        mutableState.update { it.copy(dialog = Dialog.GroupIntoSeries(mangaIds)) }
+    }
+
+    fun openSeriesActionsDialog(folder: LibraryDisplayEntry.SeriesFolder) {
+        mutableState.update { it.copy(dialog = Dialog.SeriesActions(folder)) }
+    }
+
+    fun openRenameSeriesDialog(folder: LibraryDisplayEntry.SeriesFolder) {
+        mutableState.update { it.copy(dialog = Dialog.RenameSeries(folder.seriesId, folder.name)) }
+    }
+
+    fun openSeriesCoverDialog(folder: LibraryDisplayEntry.SeriesFolder) {
+        mutableState.update { it.copy(dialog = Dialog.SeriesCover(folder)) }
+    }
+
+    fun openSeriesCoverUrlDialog(folder: LibraryDisplayEntry.SeriesFolder) {
+        val currentUrl = (folder.coverChoice as? SeriesFolderPolicy.CoverChoice.CustomUrl)?.url
+        mutableState.update { it.copy(dialog = Dialog.SeriesCoverUrl(folder.seriesId, currentUrl)) }
+    }
+
+    fun openReorderSeriesDialog(folder: LibraryDisplayEntry.SeriesFolder) {
+        mutableState.update { it.copy(dialog = Dialog.ReorderSeries(folder)) }
+    }
+
+    fun openAddTitlesToSeriesDialog(folder: LibraryDisplayEntry.SeriesFolder) {
+        mutableState.update { it.copy(dialog = Dialog.AddTitlesToSeries(folder.seriesId, folder.name)) }
+    }
+
+    fun openDisbandSeriesDialog(folder: LibraryDisplayEntry.SeriesFolder) {
+        mutableState.update { it.copy(dialog = Dialog.DisbandSeries(folder.seriesId, folder.name)) }
+    }
+
+    fun groupIntoSeries(name: String, mangaIds: List<Long>) {
+        screenModelScope.launchIO {
+            val result = assignMangaToSeries.await(name, mangaIds)
+            if (result is AssignMangaToSeries.Result.Success) {
+                seriesCoverCache.deleteCovers(result.deletedEmptyGroupIds)
+                clearSelection()
+            }
+        }
+    }
+
+    fun removeFromSeries(mangaIds: List<Long>) {
+        screenModelScope.launchIO {
+            val deletedGroupIds = manageSeriesGroup.removeMembers(mangaIds)
+            seriesCoverCache.deleteCovers(deletedGroupIds)
+            clearSelection()
+        }
+    }
+
+    suspend fun renameSeries(seriesId: Long, newName: String): SeriesGroupRepository.RenameResult {
+        return manageSeriesGroup.rename(seriesId, newName)
+    }
+
+    fun setSeriesCoverFromUri(seriesId: Long, uri: Uri) {
+        screenModelScope.launchIO {
+            val updatedAt = System.currentTimeMillis()
+            val saved = runCatching {
+                preferences.context.contentResolver.openInputStream(uri)?.use { stream ->
+                    seriesCoverCache.setCover(seriesId, stream)
+                    true
+                } ?: false
+            }.getOrDefault(false)
+            if (saved) {
+                manageSeriesGroup.setCover(
+                    seriesId = seriesId,
+                    coverUpdatedAt = updatedAt,
+                    coverMangaId = null,
+                    coverUrl = null,
+                )
+                val path = seriesCoverCache.getCoverFile(seriesId)?.absolutePath
+                if (path != null) {
+                    mutableState.update { s ->
+                        s.copy(seriesCoverPaths = s.seriesCoverPaths + (seriesId to path))
+                    }
+                }
+            }
+        }
+    }
+
+    fun setSeriesCoverUrl(seriesId: Long, rawUrl: String): Boolean {
+        val normalized = SeriesFolderPolicy.normalizeCoverUrl(rawUrl) ?: return false
+        screenModelScope.launchIO {
+            seriesCoverCache.deleteCover(seriesId)
+            manageSeriesGroup.setCover(
+                seriesId = seriesId,
+                coverUpdatedAt = System.currentTimeMillis(),
+                coverMangaId = null,
+                coverUrl = normalized,
+            )
+            mutableState.update { s ->
+                s.copy(seriesCoverPaths = s.seriesCoverPaths - seriesId)
+            }
+        }
+        return true
+    }
+
+    fun setSeriesCoverFromManga(seriesId: Long, mangaId: Long) {
+        screenModelScope.launchIO {
+            seriesCoverCache.deleteCover(seriesId)
+            manageSeriesGroup.setCover(
+                seriesId = seriesId,
+                coverUpdatedAt = System.currentTimeMillis(),
+                coverMangaId = mangaId,
+                coverUrl = null,
+            )
+            mutableState.update { s ->
+                s.copy(seriesCoverPaths = s.seriesCoverPaths - seriesId)
+            }
+        }
+    }
+
+    fun resetSeriesCover(seriesId: Long) {
+        screenModelScope.launchIO {
+            seriesCoverCache.deleteCover(seriesId)
+            manageSeriesGroup.setCover(
+                seriesId = seriesId,
+                coverUpdatedAt = 0L,
+                coverMangaId = null,
+                coverUrl = null,
+            )
+            mutableState.update { s ->
+                s.copy(seriesCoverPaths = s.seriesCoverPaths - seriesId)
+            }
+        }
+    }
+
+    fun reorderSeries(seriesId: Long, orderedMangaIds: List<Long>) {
+        screenModelScope.launchIO {
+            manageSeriesGroup.reorderMembers(seriesId, orderedMangaIds)
+        }
+    }
+
+    fun setSeriesMembers(seriesId: Long, mangaIds: List<Long>) {
+        screenModelScope.launchIO {
+            val deletedGroupIds = manageSeriesGroup.setMembers(seriesId, mangaIds)
+            seriesCoverCache.deleteCovers(deletedGroupIds)
+        }
+    }
+
+    fun disbandSeries(seriesId: Long) {
+        screenModelScope.launchIO {
+            seriesCoverCache.deleteCover(seriesId)
+            manageSeriesGroup.deleteGroup(seriesId)
+            mutableState.update { state ->
+                state.copy(
+                    openSeriesId = state.openSeriesId?.takeUnless { it == seriesId },
+                    seriesCoverPaths = state.seriesCoverPaths - seriesId,
+                )
+            }
+        }
+    }
+
+    fun updateSeriesManga(seriesId: Long): Boolean {
+        val group = state.value.seriesGroups.firstOrNull { it.group.id == seriesId } ?: return false
+        val mangaIds = group.members.map { it.mangaId }
+        if (mangaIds.isEmpty()) return false
+        return LibraryUpdateJob.startNow(
+            context = preferences.context,
+            mangaIds = mangaIds,
+        )
+    }
+
+    fun downloadSeriesUnread(seriesId: Long) {
+        val folder = state.value.buildSeriesFolder(seriesId) ?: return
+        screenModelScope.launchIO {
+            folder.members.forEach { member ->
+                val manga = member.libraryManga.manga
+                val chapters = getChaptersByMangaId.await(manga.id).filter { !it.read }
+                if (chapters.isNotEmpty()) {
+                    downloadManager.downloadChapters(manga, chapters)
+                }
+            }
+        }
+    }
+    // KMK <--
+
     sealed interface Dialog {
         data object SettingsSheet : Dialog
         data class ChangeCategory(
@@ -1536,6 +1794,14 @@ class LibraryScreenModel(
         data class DeleteManga(val manga: List<Manga>) : Dialog
         // KMK -->
         data class ResetInfoManga(val manga: List<Manga>) : Dialog
+        data class GroupIntoSeries(val mangaIds: List<Long>) : Dialog
+        data class SeriesActions(val folder: LibraryDisplayEntry.SeriesFolder) : Dialog
+        data class RenameSeries(val seriesId: Long, val currentName: String) : Dialog
+        data class SeriesCover(val folder: LibraryDisplayEntry.SeriesFolder) : Dialog
+        data class SeriesCoverUrl(val seriesId: Long, val initialUrl: String?) : Dialog
+        data class ReorderSeries(val folder: LibraryDisplayEntry.SeriesFolder) : Dialog
+        data class AddTitlesToSeries(val seriesId: Long, val seriesName: String) : Dialog
+        data class DisbandSeries(val seriesId: Long, val seriesName: String) : Dialog
         // KMK <--
 
         // SY -->
@@ -1766,6 +2032,9 @@ class LibraryScreenModel(
         val filterCategory: Boolean = false,
         val includedCategories: ImmutableSet<Long> = persistentSetOf(),
         val excludedCategories: ImmutableSet<Long> = persistentSetOf(),
+        val seriesGroups: ImmutableList<SeriesGroupWithMembers> = persistentListOf(),
+        val seriesCoverPaths: Map<Long, String> = emptyMap(),
+        val openSeriesId: Long? = null,
         // KMK <--
     ) {
         /**
@@ -1789,6 +2058,111 @@ class LibraryScreenModel(
         val selectionMode = selection.isNotEmpty()
 
         val selectedManga by lazy { selection.mapNotNull { libraryData.favoritesById[it]?.libraryManga?.manga } }
+
+        // KMK -->
+        val seriesById: Map<Long, SeriesGroupWithMembers> by lazy {
+            seriesGroups.associateBy { it.group.id }
+        }
+
+        val seriesByMangaId: Map<Long, SeriesGroupWithMembers> by lazy {
+            buildMap {
+                seriesGroups.forEach { entry ->
+                    entry.members.forEach { member -> put(member.mangaId, entry) }
+                }
+            }
+        }
+
+        val seriesNameByMangaId: Map<Long, String> by lazy {
+            seriesByMangaId.mapValues { it.value.group.name }
+        }
+
+        val selectedInAnySeries: Boolean by lazy {
+            selection.any { it in seriesByMangaId }
+        }
+
+        val openSeriesFolder: LibraryDisplayEntry.SeriesFolder? by lazy {
+            openSeriesId?.let { buildSeriesFolder(it) }
+        }
+
+        val openSeriesEntries: List<LibraryDisplayEntry> by lazy {
+            openSeriesFolder?.members.orEmpty().map { LibraryDisplayEntry.MangaItem(it) }
+        }
+
+        fun buildSeriesFolder(seriesId: Long): LibraryDisplayEntry.SeriesFolder? {
+            val entry = seriesById[seriesId] ?: return null
+            val activeIds = libraryData.favoritesById.keys
+            val orderedIds = SeriesFolderPolicy.orderedActiveMemberIds(entry, activeIds)
+            val members = orderedIds.fastMapNotNull { libraryData.favoritesById[it] }
+            val snapshots = members.map {
+                SeriesFolderPolicy.MemberSnapshot(
+                    mangaId = it.id,
+                    unreadCount = it.unreadCount,
+                    downloadCount = it.downloadCount,
+                )
+            }
+            val coverChoice = SeriesFolderPolicy.resolveCoverChoice(
+                group = entry.group,
+                orderedMembers = snapshots,
+                customCoverPath = seriesCoverPaths[seriesId],
+            )
+            val coverManga = (coverChoice as? SeriesFolderPolicy.CoverChoice.MemberManga)?.let { choice ->
+                members.firstOrNull { it.id == choice.mangaId }?.libraryManga?.manga?.toMangaCover()
+            }
+            val previewCovers = members.take(4).map { it.libraryManga.manga.toMangaCover() }
+            val continueId = SeriesFolderPolicy.continueReadingMangaId(snapshots)
+            return LibraryDisplayEntry.SeriesFolder(
+                seriesId = seriesId,
+                name = entry.group.name,
+                members = members,
+                coverChoice = coverChoice,
+                coverManga = coverManga,
+                previewCovers = previewCovers,
+                totalUnreadCount = SeriesFolderPolicy.totalUnreadCount(snapshots),
+                totalDownloadCount = SeriesFolderPolicy.totalDownloadCount(snapshots),
+                continueReadingItem = continueId?.let { id -> members.firstOrNull { it.id == id } },
+            )
+        }
+
+        private fun Manga.toMangaCover(): MangaCover = MangaCover(
+            mangaId = id,
+            sourceId = source,
+            isMangaFavorite = favorite,
+            ogUrl = thumbnailUrl,
+            lastModified = coverLastModified,
+        )
+
+        fun getFoldedEntriesForCategory(category: Category): List<SeriesFolderPolicy.FoldedEntry> {
+            val orderedIds = groupedFavorites[category].orEmpty()
+            val activeIds = orderedIds.toSet()
+            val activeMembersBySeries = seriesGroups.associate { entry ->
+                entry.group.id to SeriesFolderPolicy.orderedActiveMemberIds(entry, activeIds)
+            }
+            return SeriesFolderPolicy.foldCategoryItems(
+                orderedCategoryMangaIds = orderedIds,
+                seriesByMangaId = seriesByMangaId,
+                activeMembersBySeriesId = activeMembersBySeries,
+                isSearching = !searchQuery.isNullOrBlank(),
+            )
+        }
+
+        fun getDisplayEntriesForCategory(category: Category): List<LibraryDisplayEntry> {
+            val isSearching = !searchQuery.isNullOrBlank()
+            return getFoldedEntriesForCategory(category).mapNotNull { entry ->
+                when (entry) {
+                    is SeriesFolderPolicy.FoldedEntry.MangaEntry -> {
+                        val item = libraryData.favoritesById[entry.mangaId] ?: return@mapNotNull null
+                        LibraryDisplayEntry.MangaItem(
+                            item = item,
+                            seriesName = if (isSearching) seriesNameByMangaId[entry.mangaId] else null,
+                        )
+                    }
+                    is SeriesFolderPolicy.FoldedEntry.FolderEntry -> {
+                        buildSeriesFolder(entry.seriesId)
+                    }
+                }
+            }
+        }
+        // KMK <--
 
         // SY -->
         val showCleanTitles: Boolean by lazy {

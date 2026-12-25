@@ -16,7 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import eu.kanade.core.preference.PreferenceMutableState
-import eu.kanade.tachiyomi.ui.library.LibraryItem
+import eu.kanade.tachiyomi.ui.library.LibraryDisplayEntry
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import tachiyomi.domain.category.model.Category
@@ -42,12 +42,16 @@ fun LibraryContent(
     onContinueReadingClicked: ((LibraryManga) -> Unit)?,
     onToggleSelection: (Category, LibraryManga) -> Unit,
     onToggleRangeSelection: (Category, LibraryManga) -> Unit,
+    // KMK -->
+    onClickFolder: (Category, LibraryDisplayEntry.SeriesFolder) -> Unit,
+    onLongClickFolder: (Category, LibraryDisplayEntry.SeriesFolder) -> Unit,
+    // KMK <--
     onRefresh: () -> Boolean,
     onGlobalSearchClicked: () -> Unit,
     getItemCountForCategory: (Category) -> Int?,
     getDisplayMode: (Int) -> PreferenceMutableState<LibraryDisplayMode>,
     getColumnsForOrientation: (Boolean) -> PreferenceMutableState<Int>,
-    getItemsForCategory: (Category) -> List<LibraryItem>,
+    getItemsForCategory: (Category) -> List<LibraryDisplayEntry>,
 ) {
     Column(
         modifier = Modifier.padding(
@@ -120,6 +124,10 @@ fun LibraryContent(
                     }
                 },
                 onLongClickManga = onToggleRangeSelection,
+                // KMK -->
+                onClickFolder = onClickFolder,
+                onLongClickFolder = onLongClickFolder,
+                // KMK <--
                 onClickContinueReading = onContinueReadingClicked,
             )
         }

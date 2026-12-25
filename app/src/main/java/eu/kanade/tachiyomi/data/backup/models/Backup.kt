@@ -17,5 +17,7 @@ data class Backup(
     // KMK -->
     // Global Popular/Latest feeds
     @ProtoNumber(610) var backupFeeds: List<BackupFeed> = emptyList(),
+    // Custom series folders
+    @ProtoNumber(611) var backupSeriesGroups: List<BackupSeriesGroup> = emptyList(),
     // KMK <--
 )
