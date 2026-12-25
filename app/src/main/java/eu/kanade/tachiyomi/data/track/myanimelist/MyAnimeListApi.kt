@@ -314,7 +314,7 @@ class MyAnimeListApi(
 
     companion object {
         // Registered under KMK's MAL account
-        private const val CLIENT_ID = "2be14959235191ece14eebdc2eea0466"
+        private val CLIENT_ID: String get() = eu.kanade.tachiyomi.BuildConfig.MAL_CLIENT_ID
 
         private const val BASE_OAUTH_URL = "https://myanimelist.net/v1/oauth2"
         private const val BASE_API_URL = "https://api.myanimelist.net/v2"

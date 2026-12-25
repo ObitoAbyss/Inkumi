@@ -525,7 +525,7 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
 
     companion object {
         // Registered under KMK's MAL account
-        private const val CLIENT_ID = "16801"
+        private val CLIENT_ID: String get() = eu.kanade.tachiyomi.BuildConfig.ANILIST_CLIENT_ID
         private const val API_URL = "https://graphql.anilist.co/"
         private const val BASE_URL = "https://anilist.co/api/v2/"
         private const val BASE_MANGA_URL = "https://anilist.co/manga/"

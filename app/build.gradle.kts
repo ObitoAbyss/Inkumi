@@ -28,18 +28,57 @@ android {
     namespace = "eu.kanade.tachiyomi"
 
     defaultConfig {
-        applicationId = "app.komikku"
+        applicationId = "app.inkumi"
 
-        versionCode = 82
-        versionName = "1.14.2"
+        versionCode = 1
+        versionName = "0.1.0"
 
         buildConfigField("String", "COMMIT_COUNT", "\"${getLatestCommitCount()}\"")
         buildConfigField("String", "COMMIT_SHA", "\"${getLatestCommitSha()}\"")
         buildConfigField("String", "BUILD_TIME", "\"${getBuildTime(useLatestCommitTime = false)}\"")
         buildConfigField("boolean", "TELEMETRY_INCLUDED", "${Config.includeTelemetry}")
         buildConfigField("boolean", "UPDATER_ENABLED", "${Config.enableUpdater}")
+        // INKUMI -->
+        buildConfigField("String", "ANILIST_CLIENT_ID", "\"${Config.anilistClientId}\"")
+        buildConfigField("String", "MAL_CLIENT_ID", "\"${Config.malClientId}\"")
+        buildConfigField("String", "SHIKIMORI_CLIENT_ID", "\"${Config.shikimoriClientId}\"")
+        buildConfigField("String", "SHIKIMORI_CLIENT_SECRET", "\"${Config.shikimoriClientSecret}\"")
+        buildConfigField("String", "SHIKIMORI_REDIRECT_URI", "\"${Config.shikimoriRedirectUri}\"")
+        buildConfigField(
+            "String",
+            "GOOGLE_DRIVE_CLIENT_ID",
+            "\"338374070943-socvervhedtd22k69vm50l38fk4rgmgv.apps.googleusercontent.com\"",
+        )
+        buildConfigField(
+            "String",
+            "GOOGLE_DRIVE_REDIRECT",
+            "\"com.googleusercontent.apps.338374070943-socvervhedtd22k69vm50l38fk4rgmgv:/oauth2redirect\"",
+        )
+        manifestPlaceholders["googleDriveRedirectScheme"] =
+            "com.googleusercontent.apps.338374070943-socvervhedtd22k69vm50l38fk4rgmgv"
+        // INKUMI <--
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    val releaseKeystoreFile = rootProject.file("inkumi-release.jks")
+    val inkumiKeyAlias = project.findProperty("inkumiKeyAlias") as String?
+    val inkumiStorePassword = project.findProperty("inkumiStorePassword") as String?
+    val inkumiKeyPassword = project.findProperty("inkumiKeyPassword") as String?
+    val hasReleaseSigning = releaseKeystoreFile.isFile &&
+        !inkumiKeyAlias.isNullOrBlank() &&
+        !inkumiStorePassword.isNullOrBlank() &&
+        !inkumiKeyPassword.isNullOrBlank()
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseKeystoreFile
+                storePassword = inkumiStorePassword
+                keyAlias = inkumiKeyAlias
+                keyPassword = inkumiKeyPassword
+            }
+        }
     }
 
     buildTypes {
@@ -51,6 +90,10 @@ android {
         val release = getByName("release") {
             isMinifyEnabled = Config.enableCodeShrink
             isShrinkResources = Config.enableCodeShrink
+
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
 
             proguardFiles("proguard-android-optimize.txt", "proguard-rules.pro")
 
@@ -86,6 +129,20 @@ android {
             matchingFallbacks.addAll(commonMatchingFallbacks)
 
             buildConfigField("String", "BUILD_TIME", "\"${getBuildTime(useLatestCommitTime = false)}\"")
+            // INKUMI -->
+            buildConfigField(
+                "String",
+                "GOOGLE_DRIVE_CLIENT_ID",
+                "\"338374070943-c9kikjon2ekf303kkt6ibrn9h0otjs26.apps.googleusercontent.com\"",
+            )
+            buildConfigField(
+                "String",
+                "GOOGLE_DRIVE_REDIRECT",
+                "\"com.googleusercontent.apps.338374070943-c9kikjon2ekf303kkt6ibrn9h0otjs26:/oauth2redirect\"",
+            )
+            manifestPlaceholders["googleDriveRedirectScheme"] =
+                "com.googleusercontent.apps.338374070943-c9kikjon2ekf303kkt6ibrn9h0otjs26"
+            // INKUMI <--
         }
         create("benchmark") {
             initWith(release)
@@ -118,7 +175,11 @@ android {
     }
 
     packaging {
+        dex {
+            useLegacyPackaging = true
+        }
         jniLibs {
+            useLegacyPackaging = false
             keepDebugSymbols += listOf(
                 "libandroidx.graphics.path",
                 "libarchive-jni",

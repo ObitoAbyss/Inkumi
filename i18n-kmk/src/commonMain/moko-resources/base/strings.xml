@@ -244,4 +244,17 @@
     <string name="pref_discord_show_download_button_summary">Displays a button to download the app</string>
     <string name="pref_discord_show_discord_button">Show Discord Button</string>
     <string name="pref_discord_show_discord_button_summary">Displays a button to join the Discord server</string>
+    <!-- INKUMI: Launcher icon picker (6 Inkumi variants only) -->
+    <string name="pref_app_identity">App icon</string>
+    <string name="pref_app_identity_summary">Choose a launcher icon</string>
+    <string name="pref_app_icon_section">Launcher icon</string>
+    <string name="pref_app_icon_summary">Android shows one launcher entry at a time. Switching takes effect immediately; some launchers need a moment to redraw it.</string>
+    <string name="pref_app_icon_default">Inkumi</string>
+    <string name="pref_app_icon_midnight">Midnight</string>
+    <string name="pref_app_icon_sakura">Sakura</string>
+    <string name="pref_app_icon_ocean">Ocean</string>
+    <string name="pref_app_icon_ember">Ember</string>
+    <string name="pref_app_icon_paper">Paper</string>
+    <string name="pref_app_icon_applied">Launcher icon updated</string>
+    <string name="pref_app_icon_failed">Could not change the launcher icon</string>
 </resources>
