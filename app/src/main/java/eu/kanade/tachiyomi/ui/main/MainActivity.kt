@@ -13,6 +13,11 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -54,6 +59,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.contains
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
@@ -80,6 +86,7 @@ import eu.kanade.presentation.components.SyncingBannerBackgroundColor
 import eu.kanade.presentation.components.UpdatingBannerBackgroundColor
 import eu.kanade.presentation.more.settings.screen.ConfigureExhDialog
 import eu.kanade.presentation.more.settings.screen.about.WhatsNewDialog
+import eu.kanade.presentation.util.LocalSharedTransitionScope
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.BackupRestoreStatus
 import eu.kanade.tachiyomi.data.LibraryUpdateStatus
@@ -135,6 +142,7 @@ import mihon.core.navigation.util.AssistContentManager
 import mihon.core.navigation.util.LocalAssistContentManager
 import mihon.core.navigation.util.LocalBackStack
 import mihon.core.navigation.util.LocalTopLevelBackStack
+import mihon.core.navigation.util.SharedElementHeroKey
 import mihon.core.navigation.util.popUntilRoot
 import mihon.core.navigation.util.rememberOverlaySheetSceneStrategy
 import mihon.core.navigation.util.rememberTopLevelBackStack
@@ -413,60 +421,88 @@ class MainActivity : BaseActivity() {
                             backStack.add(HomeRoute)
                         }
                         // KMK <--
-                        NavDisplay(
-                            backStack = backStack,
-                            // KMK --> nav3 dispatches onBack from a callback whose enabled state can
-                            // be stale by one frame: a second press in the same frame as the pop
-                            // that emptied previousEntries, or a press racing a programmatic
-                            // popUntilRoot, still reaches this lambda (NavigationBackHandler's own
-                            // onBackCompleted comment admits it and prefers that over an
-                            // IndexOutOfBounds). Popping HomeRoute here was the last remaining way
-                            // this stack emptied and crashed NavDisplay with "backstack cannot be
-                            // empty". HomeRoute is the floor: at size 1 back belongs to the system.
-                            onBack = {
-                                if (backStack.size > 1) backStack.removeLastOrNull()
-                            },
-                            // KMK <--
-                            sceneStrategies = listOf(twoPaneStrategy, overlaySheetSceneStrategy),
-                            transitionSpec = {
-                                materialSharedAxisXIn(
-                                    forward = true,
-                                    slideDistance = slideDistance,
-                                ) togetherWith materialSharedAxisXOut(
-                                    forward = true,
-                                    slideDistance = slideDistance,
+                        @OptIn(ExperimentalSharedTransitionApi::class)
+                        SharedTransitionLayout {
+                            CompositionLocalProvider(
+                                LocalSharedTransitionScope provides this,
+                            ) {
+                                NavDisplay(
+                                    backStack = backStack,
+                                    // KMK --> nav3 dispatches onBack from a callback whose enabled state can
+                                    // be stale by one frame: a second press in the same frame as the pop
+                                    // that emptied previousEntries, or a press racing a programmatic
+                                    // popUntilRoot, still reaches this lambda (NavigationBackHandler's own
+                                    // onBackCompleted comment admits it and prefers that over an
+                                    // IndexOutOfBounds). Popping HomeRoute here was the last remaining way
+                                    // this stack emptied and crashed NavDisplay with "backstack cannot be
+                                    // empty". HomeRoute is the floor: at size 1 back belongs to the system.
+                                    onBack = {
+                                        if (backStack.size > 1) backStack.removeLastOrNull()
+                                    },
+                                    // KMK <--
+                                    sceneStrategies = listOf(twoPaneStrategy, overlaySheetSceneStrategy),
+                                    transitionSpec = {
+                                        val isHero = targetState.entries.lastOrNull()
+                                            ?.metadata
+                                            ?.contains(SharedElementHeroKey) == true
+                                        if (isHero) {
+                                            fadeIn(tween(220)) togetherWith fadeOut(tween(180))
+                                        } else {
+                                            materialSharedAxisXIn(
+                                                forward = true,
+                                                slideDistance = slideDistance,
+                                            ) togetherWith materialSharedAxisXOut(
+                                                forward = true,
+                                                slideDistance = slideDistance,
+                                            )
+                                        }
+                                    },
+                                    popTransitionSpec = {
+                                        val isHero = initialState.entries.lastOrNull()
+                                            ?.metadata
+                                            ?.contains(SharedElementHeroKey) == true
+                                        if (isHero) {
+                                            fadeIn(tween(220)) togetherWith fadeOut(tween(180))
+                                        } else {
+                                            materialSharedAxisXIn(
+                                                forward = false,
+                                                slideDistance = slideDistance,
+                                            ) togetherWith materialSharedAxisXOut(
+                                                forward = false,
+                                                slideDistance = slideDistance,
+                                            )
+                                        }
+                                    },
+                                    predictivePopTransitionSpec = {
+                                        val isHero = initialState.entries.lastOrNull()
+                                            ?.metadata
+                                            ?.contains(SharedElementHeroKey) == true
+                                        if (isHero) {
+                                            fadeIn(tween(220)) togetherWith fadeOut(tween(180))
+                                        } else {
+                                            materialSharedAxisXIn(
+                                                forward = false,
+                                                slideDistance = slideDistance,
+                                            ) togetherWith materialSharedAxisXOut(
+                                                forward = false,
+                                                slideDistance = slideDistance,
+                                            )
+                                        }
+                                    },
+                                    entryDecorators = listOf(
+                                        rememberSaveableStateHolderNavEntryDecorator(),
+                                        rememberViewModelStoreNavEntryDecorator(),
+                                        resultEventBusNavEntryDecorator,
+                                    ),
+                                    entryProvider = entryProvider {
+                                        appEntries()
+                                    },
+                                    modifier = Modifier
+                                        .padding(contentPadding)
+                                        .consumeWindowInsets(contentPadding),
                                 )
-                            },
-                            popTransitionSpec = {
-                                materialSharedAxisXIn(
-                                    forward = false,
-                                    slideDistance = slideDistance,
-                                ) togetherWith materialSharedAxisXOut(
-                                    forward = false,
-                                    slideDistance = slideDistance,
-                                )
-                            },
-                            predictivePopTransitionSpec = {
-                                materialSharedAxisXIn(
-                                    forward = false,
-                                    slideDistance = slideDistance,
-                                ) togetherWith materialSharedAxisXOut(
-                                    forward = false,
-                                    slideDistance = slideDistance,
-                                )
-                            },
-                            entryDecorators = listOf(
-                                rememberSaveableStateHolderNavEntryDecorator(),
-                                rememberViewModelStoreNavEntryDecorator(),
-                                resultEventBusNavEntryDecorator,
-                            ),
-                            entryProvider = entryProvider {
-                                appEntries()
-                            },
-                            modifier = Modifier
-                                .padding(contentPadding)
-                                .consumeWindowInsets(contentPadding),
-                        )
+                            }
+                        }
 
                         // Draw navigation bar scrim when needed
                         if (remember { isNavigationBarNeedsScrim() }) {

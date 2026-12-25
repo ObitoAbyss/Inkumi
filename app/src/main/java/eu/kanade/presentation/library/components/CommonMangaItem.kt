@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.manga.components.MangaCoverHide
 import eu.kanade.presentation.manga.components.RatioSwitchToPanorama
+import eu.kanade.presentation.util.mangaCoverSharedElement
 import exh.debug.DebugToggles
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
@@ -98,6 +99,7 @@ fun MangaCompactGridItem(
     libraryColored: Boolean = true,
     isLewd: Boolean = false,
     // KMK <--
+    sharedElementKey: String? = null,
 ) {
     // KMK --> modular: censor state via CompositionLocal, not per-item globalAppGraph collector (was 202 collectors)
     val censorEnabled = LocalCensorEnabled.current
@@ -126,6 +128,7 @@ fun MangaCompactGridItem(
                     MangaCover.Book(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .mangaCoverSharedElement(sharedElementKey)
                             .then(if (shouldCensor) Modifier.blur(16.dp) else Modifier),
                         data = coverData,
                         // KMK -->
@@ -234,6 +237,7 @@ fun MangaComfortableGridItem(
     fitToPanoramaCover: Boolean = false,
     isLewd: Boolean = false,
     // KMK <--
+    sharedElementKey: String? = null,
 ) {
     val censorEnabled = LocalCensorEnabled.current
     val shouldCensor = censorEnabled && isLewd
@@ -261,6 +265,7 @@ fun MangaComfortableGridItem(
                             MangaCover.Panorama(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .mangaCoverSharedElement(sharedElementKey)
                                     .then(if (shouldCensor) Modifier.blur(16.dp) else Modifier),
                                 data = coverData,
                                 alpha = if (isSelected) GRID_SELECTED_COVER_ALPHA else coverAlpha,
@@ -275,6 +280,7 @@ fun MangaComfortableGridItem(
                             MangaCover.Book(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .mangaCoverSharedElement(sharedElementKey)
                                     .then(if (shouldCensor) Modifier.blur(16.dp) else Modifier),
                                 data = coverData,
                                 alpha = if (isSelected) GRID_SELECTED_COVER_ALPHA else coverAlpha,
@@ -444,6 +450,7 @@ fun MangaListItem(
     libraryColored: Boolean = true,
     isLewd: Boolean = false,
     // KMK <--
+    sharedElementKey: String? = null,
 ) {
     val censorEnabled = LocalCensorEnabled.current
     val shouldCensor = censorEnabled && isLewd
@@ -472,6 +479,7 @@ fun MangaListItem(
             MangaCover.Square(
                 modifier = Modifier
                     .fillMaxHeight()
+                    .mangaCoverSharedElement(sharedElementKey)
                     .then(if (shouldCensor) Modifier.blur(16.dp) else Modifier),
                 data = coverData,
                 alpha = coverAlpha,
