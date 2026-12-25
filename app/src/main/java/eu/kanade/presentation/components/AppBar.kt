@@ -36,6 +36,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -140,6 +141,15 @@ fun AppBar(
 
     scrollBehavior: TopAppBarScrollBehavior? = null,
 ) {
+    // KMK --> Reveal and keep the top bar pinned while selection/action mode is active.
+    LaunchedEffect(isActionMode, scrollBehavior) {
+        if (isActionMode && scrollBehavior != null) {
+            scrollBehavior.state.heightOffset = 0f
+            scrollBehavior.state.heightOffsetLimit = 0f
+        }
+    }
+    // KMK <--
+
     Column(
         modifier = modifier,
     ) {
@@ -178,7 +188,7 @@ fun AppBar(
                     elevation = if (isActionMode) 3.dp else 0.dp,
                 ),
             ),
-            scrollBehavior = scrollBehavior,
+            scrollBehavior = scrollBehavior?.takeIf { !isActionMode },
         )
     }
 }
@@ -324,6 +334,15 @@ fun SearchToolbar(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
     val focusRequester = remember { FocusRequester() }
+    val isSearching = searchQuery != null
+    // KMK --> Reveal and keep the top bar pinned while actively searching.
+    LaunchedEffect(isSearching, scrollBehavior) {
+        if (isSearching && scrollBehavior != null) {
+            scrollBehavior.state.heightOffset = 0f
+            scrollBehavior.state.heightOffsetLimit = 0f
+        }
+    }
+    // KMK <--
     // KMK -->
     // Komikku's helper also ignores late echoes of what this field sent, so a screen model catching up
     // late can't overwrite what the user typed in the meantime (see SearchTextFieldState.kt)
@@ -474,7 +493,7 @@ fun SearchToolbar(
             key("actions") { actions() }
         },
         isActionMode = false,
-        scrollBehavior = scrollBehavior,
+        scrollBehavior = scrollBehavior?.takeIf { !isSearching },
     )
 }
 

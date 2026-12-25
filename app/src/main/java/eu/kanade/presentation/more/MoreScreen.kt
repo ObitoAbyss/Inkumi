@@ -17,7 +17,6 @@ import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.GetApp
-import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.QueryStats
@@ -36,6 +35,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
+import eu.kanade.domain.ui.model.NavTabId
+import eu.kanade.presentation.components.icon
 import eu.kanade.presentation.more.settings.widget.SwitchPreferenceWidget
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
@@ -64,10 +65,9 @@ fun MoreScreen(
     onDownloadedOnlyChange: (Boolean) -> Unit,
     incognitoMode: Boolean,
     onIncognitoModeChange: (Boolean) -> Unit,
-    // SY -->
-    showNavUpdates: Boolean,
-    showNavHistory: Boolean,
-    // SY <--
+    // KMK -->
+    hiddenNavTabs: List<NavTabId>,
+    // KMK <--
     onClickDownloadQueue: () -> Unit,
     onClickCategories: () -> Unit,
     onClickStats: () -> Unit,
@@ -75,9 +75,8 @@ fun MoreScreen(
     onClickSettings: () -> Unit,
     onClickAbout: () -> Unit,
     onClickBatchAdd: () -> Unit,
-    onClickUpdates: () -> Unit,
-    onClickHistory: () -> Unit,
     // KMK -->
+    onClickNavTab: (NavTabId) -> Unit,
     onClickLibraryUpdateErrors: () -> Unit,
     // KMK <--
 ) {
@@ -121,26 +120,17 @@ fun MoreScreen(
 
             item { HorizontalDivider() }
 
-            // SY -->
-            if (!showNavUpdates) {
-                item {
+            // KMK -->
+            hiddenNavTabs.forEach { tab ->
+                item(key = "hidden-tab-${tab.storageKey}") {
                     TextPreferenceWidget(
-                        title = stringResource(MR.strings.label_recent_updates),
-                        icon = Icons.Outlined.NewReleases,
-                        onPreferenceClick = onClickUpdates,
+                        title = stringResource(tab.titleRes),
+                        icon = tab.icon(),
+                        onPreferenceClick = { onClickNavTab(tab) },
                     )
                 }
             }
-            if (!showNavHistory) {
-                item {
-                    TextPreferenceWidget(
-                        title = stringResource(MR.strings.label_recent_manga),
-                        icon = Icons.Outlined.History,
-                        onPreferenceClick = onClickHistory,
-                    )
-                }
-            }
-            // SY <--
+            // KMK <--
 
             item {
                 val downloadQueueState = downloadQueueStateProvider()
@@ -258,7 +248,13 @@ fun Sponsor() {
         horizontalArrangement = Arrangement.Center,
     ) {
         TextButton(
-            onClick = { context.openInBrowser(Constants.SPONSOR) },
+            onClick = {
+                // KMK --> Keep placeholder ready until Inkumi's sponsorship URL is configured.
+                if (Constants.SPONSOR.isNotBlank()) {
+                    context.openInBrowser(Constants.SPONSOR)
+                }
+                // KMK <--
+            },
             modifier = Modifier
                 .border(
                     width = 2.dp,
@@ -271,12 +267,16 @@ fun Sponsor() {
             ) {
                 Icon(
                     imageVector = Icons.Filled.Favorite,
-                    contentDescription = stringResource(KMR.strings.sponsor_me),
+                    // KMK -->
+                    contentDescription = stringResource(KMR.strings.support_inkumi),
+                    // KMK <--
                     tint = MaterialTheme.colorScheme.primary,
                 )
                 Spacer(Modifier.width(4.dp))
                 Text(
-                    text = stringResource(KMR.strings.sponsor_me),
+                    // KMK -->
+                    text = stringResource(KMR.strings.support_inkumi),
+                    // KMK <--
                     color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.labelLarge,
                 )

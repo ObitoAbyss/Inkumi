@@ -35,10 +35,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
+import androidx.compose.material3.TopAppBarState
 import androidx.compose.material3.contentColorFor
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -101,13 +104,44 @@ import kotlin.math.max
  * properly offset top and bottom bars. If using [Modifier.verticalScroll], apply this modifier to
  * the child of the scroll, and not on the scroll itself.
  */
+// KMK -->
+@ExperimentalMaterial3Api
+@Composable
+fun rememberDefaultTopBarScrollBehavior(
+    state: TopAppBarState = rememberTopAppBarState(),
+    canScroll: () -> Boolean = { true },
+): TopAppBarScrollBehavior {
+    val autoHide = LocalAutoHideTopBarOnScroll.current
+    LaunchedEffect(autoHide, state) {
+        if (!autoHide) {
+            state.heightOffset = 0f
+        }
+    }
+    return if (autoHide) {
+        TopAppBarDefaults.enterAlwaysScrollBehavior(
+            state = state,
+            canScroll = canScroll,
+        )
+    } else {
+        TopAppBarDefaults.pinnedScrollBehavior(
+            state = state,
+            canScroll = canScroll,
+        )
+    }
+}
+
+@ExperimentalMaterial3Api
+@Composable
+fun rememberPinnedTopBarScrollBehavior(
+    state: TopAppBarState = rememberTopAppBarState(),
+): TopAppBarScrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(state = state)
+// KMK <--
+
 @ExperimentalMaterial3Api
 @Composable
 fun Scaffold(
     modifier: Modifier = Modifier,
-    topBarScrollBehavior: TopAppBarScrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(
-        rememberTopAppBarState(),
-    ),
+    topBarScrollBehavior: TopAppBarScrollBehavior = /* KMK --> */rememberDefaultTopBarScrollBehavior()/* KMK <-- */,
     topBar: @Composable (TopAppBarScrollBehavior) -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
     startBar: @Composable () -> Unit = {},
@@ -351,5 +385,11 @@ internal class FabPlacement(
 
 // FAB spacing above the bottom bar / bottom of the Scaffold
 private val FabSpacing = 16.dp
+
+// KMK -->
+val LocalFloatingNavBottomPadding = compositionLocalOf { 0.dp }
+
+val LocalAutoHideTopBarOnScroll = compositionLocalOf { false }
+// KMK <--
 
 private enum class ScaffoldLayoutContent { TopBar, MainContent, Snackbar, Fab, BottomBar, StartBar }

@@ -3,13 +3,22 @@ package eu.kanade.tachiyomi.ui.home
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -21,15 +30,26 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.util.fastFilter
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
 import cafe.adriel.voyager.navigator.LocalNavigator
 import cafe.adriel.voyager.navigator.currentOrThrow
@@ -38,6 +58,10 @@ import cafe.adriel.voyager.navigator.tab.TabNavigator
 import eu.kanade.core.preference.asState
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.domain.ui.model.NavBarStyle
+import eu.kanade.domain.ui.model.NavLabelMode
+import eu.kanade.domain.ui.model.NavTabId
+import eu.kanade.domain.ui.model.NavTabPolicy
 import eu.kanade.presentation.util.Screen
 import eu.kanade.presentation.util.isTabletUi
 import eu.kanade.tachiyomi.ui.browse.BrowseTab
@@ -58,9 +82,13 @@ import soup.compose.material.motion.animation.materialFadeThroughIn
 import soup.compose.material.motion.animation.materialFadeThroughOut
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.material.FloatingNavigationBar
+import tachiyomi.presentation.core.components.material.FloatingNavigationBarItem
+import tachiyomi.presentation.core.components.material.LocalFloatingNavBottomPadding
 import tachiyomi.presentation.core.components.material.NavigationBar
 import tachiyomi.presentation.core.components.material.NavigationRail
 import tachiyomi.presentation.core.components.material.Scaffold
+import tachiyomi.presentation.core.components.material.rememberPinnedTopBarScrollBehavior
 import tachiyomi.presentation.core.i18n.pluralStringResource
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -77,15 +105,20 @@ object HomeScreen : Screen() {
     private const val TabFadeDuration = 200
 
     @Suppress("ConstPropertyName")
+    private const val NavBarAnimDuration = 220
+
+    @Suppress("ConstPropertyName")
     private const val TabNavigatorKey = "HomeTabs"
 
-    private val TABS = listOf(
-        LibraryTab,
-        UpdatesTab,
-        HistoryTab,
-        BrowseTab,
-        MoreTab,
-    )
+    // KMK -->
+    private fun NavTabId.toVoyagerTab(): eu.kanade.presentation.util.Tab = when (this) {
+        NavTabId.LIBRARY -> LibraryTab
+        NavTabId.UPDATES -> UpdatesTab
+        NavTabId.HISTORY -> HistoryTab
+        NavTabId.BROWSE -> BrowseTab
+        NavTabId.MORE -> MoreTab
+    }
+    // KMK <--
 
     @Composable
     override fun Content() {
@@ -93,85 +126,197 @@ object HomeScreen : Screen() {
 
         // SY -->
         val scope = rememberCoroutineScope()
-        val alwaysShowLabel by remember {
-            Injekt.get<UiPreferences>().bottomBarLabels.asState(scope)
+        val uiPreferences = remember { Injekt.get<UiPreferences>() }
+        // KMK -->
+        remember(uiPreferences) {
+            uiPreferences.ensureNavBarMigrated()
         }
+        val navBarStyle by remember {
+            uiPreferences.navBarStyle.asState(scope)
+        }
+        val labelMode by remember {
+            uiPreferences.navBarLabelMode.asState(scope)
+        }
+        val autoHideOnScroll by remember {
+            uiPreferences.navBarAutoHideOnScroll.asState(scope)
+        }
+        val orderedTabs by uiPreferences.navTabOrderFlow().collectAsState(initial = uiPreferences.getOrderedNavTabs())
+        val hiddenTabs by uiPreferences.hiddenNavTabsFlow().collectAsState(initial = uiPreferences.getHiddenNavTabs())
+        val visibleTabs = remember(orderedTabs, hiddenTabs) {
+            NavTabPolicy.visibleTabs(orderedTabs, hiddenTabs).map { it.toVoyagerTab() }
+        }
+        val initialTab = remember {
+            uiPreferences.resolveStartNavTab().toVoyagerTab()
+        }
+        val tabletUi = isTabletUi()
+        val density = LocalDensity.current
+        val layoutDirection = LocalLayoutDirection.current
+        val isFloatingPhoneNav = navBarStyle == NavBarStyle.FLOATING && !tabletUi
+        // KMK <--
         // SY <--
 
         TabNavigator(
-            tab = LibraryTab,
+            tab = initialTab,
             key = TabNavigatorKey,
         ) { tabNavigator ->
+            val bottomNavVisible by produceState(initialValue = true) {
+                showBottomNavEvent.receiveAsFlow().collectLatest { value = it }
+            }
+            // KMK -->
+            var hiddenByScroll by remember { mutableStateOf(false) }
+            LaunchedEffect(tabNavigator.current.key, isFloatingPhoneNav, autoHideOnScroll, bottomNavVisible) {
+                hiddenByScroll = false
+            }
+            val effectiveBottomNavVisible =
+                bottomNavVisible && !(isFloatingPhoneNav && autoHideOnScroll && hiddenByScroll)
+
+            var floatingBarHeightPx by remember { mutableIntStateOf(0) }
+            val floatingBottomInset = if (isFloatingPhoneNav && bottomNavVisible) {
+                with(density) { floatingBarHeightPx.toDp() }
+            } else {
+                0.dp
+            }
+
+            val autoHideConnection = remember(isFloatingPhoneNav, autoHideOnScroll) {
+                object : NestedScrollConnection {
+                    private var accumulatedDy = 0f
+
+                    override fun onPostScroll(
+                        consumed: Offset,
+                        available: Offset,
+                        source: NestedScrollSource,
+                    ): Offset {
+                        if (!isFloatingPhoneNav || !autoHideOnScroll) return Offset.Zero
+                        val dy = consumed.y
+                        if (dy == 0f) {
+                            if (available.y > 16f) {
+                                accumulatedDy = 0f
+                                hiddenByScroll = false
+                            }
+                            return Offset.Zero
+                        }
+                        if ((accumulatedDy > 0f && dy < 0f) || (accumulatedDy < 0f && dy > 0f)) {
+                            accumulatedDy = 0f
+                        }
+                        accumulatedDy += dy
+                        if (accumulatedDy < -36f) {
+                            hiddenByScroll = true
+                            accumulatedDy = 0f
+                        } else if (accumulatedDy > 24f) {
+                            hiddenByScroll = false
+                            accumulatedDy = 0f
+                        }
+                        return Offset.Zero
+                    }
+                }
+            }
+            // KMK <--
+
             // Provide usable navigator to content screen
             CompositionLocalProvider(LocalNavigator provides navigator) {
                 Scaffold(
+                    // KMK -->
+                    topBarScrollBehavior = rememberPinnedTopBarScrollBehavior(),
+                    // KMK <--
                     startBar = {
-                        if (isTabletUi()) {
+                        if (tabletUi) {
                             NavigationRail {
-                                TABS
-                                    // SY -->
-                                    .fastFilter { it.isEnabled() }
-                                    // SY <--
-                                    .fastForEach {
-                                        NavigationRailItem(it/* SY --> */, alwaysShowLabel/* SY <-- */)
-                                    }
-                            }
-                        }
-                    },
-                    bottomBar = {
-                        if (!isTabletUi()) {
-                            val bottomNavVisible by produceState(initialValue = true) {
-                                showBottomNavEvent.receiveAsFlow().collectLatest { value = it }
-                            }
-                            AnimatedVisibility(
-                                visible = bottomNavVisible,
-                                enter = expandVertically(),
-                                exit = shrinkVertically(),
-                            ) {
-                                NavigationBar {
-                                    TABS
-                                        // SY -->
-                                        .fastFilter { it.isEnabled() }
-                                        // SY <--
-                                        .fastForEach {
-                                            NavigationBarItem(it/* SY --> */, alwaysShowLabel/* SY <-- */)
-                                        }
+                                visibleTabs.fastForEach {
+                                    NavigationRailItem(it, labelMode)
                                 }
                             }
                         }
                     },
+                    bottomBar = {
+                        if (!tabletUi) {
+                            // KMK -->
+                            if (isFloatingPhoneNav) {
+                                AnimatedVisibility(
+                                    visible = effectiveBottomNavVisible,
+                                    enter = slideInVertically(tween(NavBarAnimDuration)) { it } +
+                                        fadeIn(tween(NavBarAnimDuration)),
+                                    exit = slideOutVertically(tween(NavBarAnimDuration)) { it } +
+                                        fadeOut(tween(NavBarAnimDuration)),
+                                ) {
+                                    FloatingNavigationBar(
+                                        outerModifier = Modifier.onSizeChanged {
+                                            if (it.height > 0) floatingBarHeightPx = it.height
+                                        },
+                                        hasLabels = labelMode != NavLabelMode.NEVER,
+                                    ) {
+                                        visibleTabs.fastForEach {
+                                            HomeFloatingNavigationBarItem(it, labelMode)
+                                        }
+                                    }
+                                }
+                            } else {
+                                AnimatedVisibility(
+                                    visible = bottomNavVisible,
+                                    enter = expandVertically(tween(NavBarAnimDuration)),
+                                    exit = shrinkVertically(tween(NavBarAnimDuration)),
+                                ) {
+                                    NavigationBar {
+                                        visibleTabs.fastForEach {
+                                            NavigationBarItem(it, labelMode)
+                                        }
+                                    }
+                                }
+                            }
+                            // KMK <--
+                        }
+                    },
                     contentWindowInsets = WindowInsets(0),
                 ) { contentPadding ->
-                    Box(
-                        modifier = Modifier
-                            .padding(contentPadding)
-                            .consumeWindowInsets(contentPadding),
+                    // KMK -->
+                    val boxPadding = if (isFloatingPhoneNav) {
+                        PaddingValues(
+                            start = contentPadding.calculateStartPadding(layoutDirection),
+                            top = contentPadding.calculateTopPadding(),
+                            end = contentPadding.calculateEndPadding(layoutDirection),
+                        )
+                    } else {
+                        contentPadding
+                    }
+                    CompositionLocalProvider(
+                        LocalFloatingNavBottomPadding provides floatingBottomInset,
                     ) {
-                        AnimatedContent(
-                            targetState = tabNavigator.current,
-                            transitionSpec = {
-                                materialFadeThroughIn(initialScale = 1f, durationMillis = TabFadeDuration) togetherWith
-                                    materialFadeThroughOut(durationMillis = TabFadeDuration)
-                            },
-                            label = "tabContent",
-                            contentKey = { it.key },
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(boxPadding)
+                                .consumeWindowInsets(boxPadding)
+                                .nestedScroll(autoHideConnection),
                         ) {
-                            tabNavigator.saveableState(key = "currentTab", it) {
-                                it.Content()
+                            AnimatedContent(
+                                targetState = tabNavigator.current,
+                                transitionSpec = {
+                                    materialFadeThroughIn(initialScale = 1f, durationMillis = TabFadeDuration) togetherWith
+                                        materialFadeThroughOut(durationMillis = TabFadeDuration)
+                                },
+                                label = "tabContent",
+                                contentKey = { it.key },
+                            ) {
+                                tabNavigator.saveableState(key = "currentTab", it) {
+                                    it.Content()
+                                }
                             }
                         }
                     }
+                    // KMK <--
                 }
             }
 
-            val goToLibraryTab = { tabNavigator.current = LibraryTab }
+            // KMK -->
+            val fallbackHomeTab = if (LibraryTab in visibleTabs) LibraryTab else visibleTabs.firstOrNull() ?: LibraryTab
+            val goToHomeTab = { tabNavigator.current = fallbackHomeTab }
 
-            BackHandler(enabled = tabNavigator.current != LibraryTab, onBack = goToLibraryTab)
+            BackHandler(enabled = tabNavigator.current != fallbackHomeTab, onBack = goToHomeTab)
+            // KMK <--
 
             LaunchedEffect(Unit) {
                 launch {
                     librarySearchEvent.receiveAsFlow().collectLatest {
-                        goToLibraryTab()
+                        tabNavigator.current = LibraryTab
                         LibraryTab.search(it)
                     }
                 }
@@ -210,11 +355,54 @@ object HomeScreen : Screen() {
         }
     }
 
+    // KMK -->
+    @Composable
+    private fun RowScope.HomeFloatingNavigationBarItem(
+        tab: eu.kanade.presentation.util.Tab,
+        labelMode: NavLabelMode,
+    ) {
+        val tabNavigator = LocalTabNavigator.current
+        val navigator = LocalNavigator.currentOrThrow
+        val scope = rememberCoroutineScope()
+        val selected = tabNavigator.current::class == tab::class
+        val showLabel = when (labelMode) {
+            NavLabelMode.ALWAYS -> true
+            NavLabelMode.SELECTED_ONLY -> selected
+            NavLabelMode.NEVER -> false
+        }
+        FloatingNavigationBarItem(
+            selected = selected,
+            onClick = {
+                if (!selected) {
+                    tabNavigator.current = tab
+                } else {
+                    scope.launch { tab.onReselect(navigator) }
+                }
+            },
+            icon = { NavigationIconItem(tab) },
+            label = if (labelMode == NavLabelMode.NEVER) {
+                null
+            } else {
+                {
+                    Text(
+                        text = tab.options.title,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            },
+            showLabel = showLabel,
+        )
+    }
+    // KMK <--
+
     @Composable
     private fun RowScope.NavigationBarItem(
         tab: eu.kanade.presentation.util.Tab,
         // SY -->
-        alwaysShowLabel: Boolean,
+        labelMode: NavLabelMode,
         // SY <--
     ) {
         val tabNavigator = LocalTabNavigator.current
@@ -231,15 +419,19 @@ object HomeScreen : Screen() {
                 }
             },
             icon = { NavigationIconItem(tab) },
-            label = {
-                Text(
-                    text = tab.options.title,
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            label = if (labelMode == NavLabelMode.NEVER) {
+                null
+            } else {
+                {
+                    Text(
+                        text = tab.options.title,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             },
-            alwaysShowLabel = /* SY --> */alwaysShowLabel, /* SY <-- */
+            alwaysShowLabel = /* SY --> */labelMode == NavLabelMode.ALWAYS, /* SY <-- */
         )
     }
 
@@ -247,7 +439,7 @@ object HomeScreen : Screen() {
     fun NavigationRailItem(
         tab: eu.kanade.presentation.util.Tab,
         // SY -->
-        alwaysShowLabel: Boolean,
+        labelMode: NavLabelMode,
         // SY <--
     ) {
         val tabNavigator = LocalTabNavigator.current
@@ -264,15 +456,19 @@ object HomeScreen : Screen() {
                 }
             },
             icon = { NavigationIconItem(tab) },
-            label = {
-                Text(
-                    text = tab.options.title,
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            label = if (labelMode == NavLabelMode.NEVER) {
+                null
+            } else {
+                {
+                    Text(
+                        text = tab.options.title,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             },
-            alwaysShowLabel = /* SY --> */alwaysShowLabel, /* SY <-- */
+            alwaysShowLabel = /* SY --> */labelMode == NavLabelMode.ALWAYS, /* SY <-- */
         )
     }
 

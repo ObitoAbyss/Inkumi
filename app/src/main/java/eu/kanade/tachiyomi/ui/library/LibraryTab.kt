@@ -77,6 +77,7 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
+import tachiyomi.presentation.core.components.material.LocalAutoHideTopBarOnScroll
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
@@ -189,8 +190,10 @@ data object LibraryTab : Tab {
                         Injekt.get<DownloadCache>().invalidateCache()
                         context.toast(MR.strings.download_cache_invalidated)
                     },
-                    // For scroll overlay when no tab
-                    scrollBehavior = scrollBehavior.takeIf { !state.showCategoryTabs },
+                    // KMK -->
+                    // For scroll overlay when no tab, or when auto-hide header on scroll is enabled
+                    scrollBehavior = scrollBehavior.takeIf { LocalAutoHideTopBarOnScroll.current || !state.showCategoryTabs },
+                    // KMK <--
                 )
             },
             bottomBar = {

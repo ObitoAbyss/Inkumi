@@ -5,6 +5,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -16,6 +17,10 @@ import com.materialkolor.PaletteStyle
 import eu.kanade.core.preference.asState
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.AppTheme
+import eu.kanade.domain.ui.model.NavBarStyle
+import eu.kanade.domain.ui.model.NavLabelMode
+import eu.kanade.domain.ui.model.NavTabId
+import eu.kanade.domain.ui.model.NavTabPolicy
 import eu.kanade.domain.ui.model.TabletUiMode
 import eu.kanade.domain.ui.model.ThemeMode
 import eu.kanade.domain.ui.model.setAppCompatDelegateThemeMode
@@ -23,6 +28,7 @@ import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.screen.appearance.AppCustomThemeColorPickerScreen
 import eu.kanade.presentation.more.settings.screen.appearance.AppIconScreen
 import eu.kanade.presentation.more.settings.screen.appearance.AppLanguageScreen
+import eu.kanade.presentation.more.settings.screen.appearance.SettingsNavbarTabsScreen
 import eu.kanade.presentation.more.settings.widget.AppThemeModePreferenceWidget
 import eu.kanade.presentation.more.settings.widget.AppThemePreferenceWidget
 import eu.kanade.tachiyomi.util.system.toast
@@ -280,6 +286,13 @@ object SettingsAppearanceScreen : SearchableSettings {
                     preference = uiPreferences.imagesInDescription,
                     title = stringResource(MR.strings.pref_display_images_description),
                 ),
+                // KMK -->
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = uiPreferences.headerAutoHideOnScroll,
+                    title = stringResource(KMR.strings.pref_header_auto_hide_scroll),
+                    subtitle = stringResource(KMR.strings.pref_header_auto_hide_scroll_summary),
+                ),
+                // KMK <--
             ),
         )
     }
@@ -343,23 +356,67 @@ object SettingsAppearanceScreen : SearchableSettings {
 
     @Composable
     fun getNavbarGroup(uiPreferences: UiPreferences): Preference.PreferenceGroup {
+        // KMK -->
+        val navigator = LocalNavigator.currentOrThrow
+        remember(uiPreferences) {
+            uiPreferences.ensureNavBarMigrated()
+        }
+        val orderedTabs by uiPreferences.navTabOrderFlow().collectAsState(initial = uiPreferences.getOrderedNavTabs())
+        val hiddenTabs by uiPreferences.hiddenNavTabsFlow().collectAsState(initial = uiPreferences.getHiddenNavTabs())
+        val visibleTabs = remember(orderedTabs, hiddenTabs) {
+            NavTabPolicy.visibleTabs(orderedTabs, hiddenTabs)
+        }
+        val navBarStyle by uiPreferences.navBarStyle.collectAsState()
+        val tabsSummary = visibleTabs
+            .map { stringResource(it.titleRes) }
+            .joinToString(" · ")
+
         return Preference.PreferenceGroup(
             stringResource(SYMR.strings.pref_category_navbar),
             preferenceItems = persistentListOf(
-                Preference.PreferenceItem.SwitchPreference(
-                    preference = uiPreferences.showNavUpdates,
-                    title = stringResource(SYMR.strings.pref_hide_updates_button),
+                Preference.PreferenceItem.ListPreference(
+                    preference = uiPreferences.navBarStyle,
+                    entries = NavBarStyle.entries
+                        .associateWith { stringResource(it.titleRes) }
+                        .toImmutableMap(),
+                    title = stringResource(KMR.strings.pref_navbar_style),
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = uiPreferences.navBarLabelMode,
+                    entries = NavLabelMode.entries
+                        .associateWith { stringResource(it.titleRes) }
+                        .toImmutableMap(),
+                    title = stringResource(KMR.strings.pref_navbar_labels),
+                    onValueChanged = { mode ->
+                        uiPreferences.bottomBarLabels.set(mode == NavLabelMode.ALWAYS)
+                        true
+                    },
                 ),
                 Preference.PreferenceItem.SwitchPreference(
-                    preference = uiPreferences.showNavHistory,
-                    title = stringResource(SYMR.strings.pref_hide_history_button),
+                    preference = uiPreferences.navBarAutoHideOnScroll,
+                    title = stringResource(KMR.strings.pref_navbar_auto_hide_scroll),
+                    subtitle = stringResource(KMR.strings.pref_navbar_auto_hide_scroll_summary),
+                    enabled = navBarStyle == NavBarStyle.FLOATING,
                 ),
-                Preference.PreferenceItem.SwitchPreference(
-                    preference = uiPreferences.bottomBarLabels,
-                    title = stringResource(SYMR.strings.pref_show_bottom_bar_labels),
+                Preference.PreferenceItem.ListPreference(
+                    preference = uiPreferences.navBarStartTab,
+                    entries = visibleTabs
+                        .ifEmpty { NavTabId.defaultOrder }
+                        .associateWith { stringResource(it.titleRes) }
+                        .toImmutableMap(),
+                    title = stringResource(KMR.strings.pref_navbar_start_tab),
+                    subtitleProvider = { value, entries ->
+                        entries[value] ?: stringResource(NavTabPolicy.resolveStartTab(value, visibleTabs).titleRes)
+                    },
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(KMR.strings.pref_navbar_customize_tabs),
+                    subtitle = tabsSummary,
+                    onClick = { navigator.push(SettingsNavbarTabsScreen()) },
                 ),
             ),
         )
+        // KMK <--
     }
     // SY <--
 }

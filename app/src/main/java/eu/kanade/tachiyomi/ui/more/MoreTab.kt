@@ -20,25 +20,30 @@ import cafe.adriel.voyager.navigator.tab.TabOptions
 import eu.kanade.core.preference.asState
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.domain.ui.model.NavTabId
 import eu.kanade.presentation.more.MoreScreen
 import eu.kanade.presentation.util.Tab
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
 import eu.kanade.tachiyomi.data.connections.discord.DiscordScreen
 import eu.kanade.tachiyomi.data.download.DownloadManager
+import eu.kanade.tachiyomi.ui.browse.BrowseTab
 import eu.kanade.tachiyomi.ui.category.CategoryScreen
 import eu.kanade.tachiyomi.ui.download.DownloadQueueScreen
 import eu.kanade.tachiyomi.ui.history.HistoryTab
+import eu.kanade.tachiyomi.ui.library.LibraryTab
 import eu.kanade.tachiyomi.ui.libraryUpdateError.LibraryUpdateErrorScreen
 import eu.kanade.tachiyomi.ui.setting.SettingsScreen
 import eu.kanade.tachiyomi.ui.stats.StatsScreen
 import eu.kanade.tachiyomi.ui.updates.UpdatesTab
 import exh.ui.batchadd.BatchAddScreen
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -71,16 +76,18 @@ data object MoreTab : Tab {
         val navigator = LocalNavigator.currentOrThrow
         val screenModel = rememberScreenModel { MoreScreenModel() }
         val downloadQueueState by screenModel.downloadQueueState.collectAsState()
+        // KMK -->
+        val hiddenNavTabs by screenModel.hiddenNavTabs.collectAsState()
+        // KMK <--
         MoreScreen(
             downloadQueueStateProvider = { downloadQueueState },
             downloadedOnly = screenModel.downloadedOnly,
             onDownloadedOnlyChange = { screenModel.downloadedOnly = it },
             incognitoMode = screenModel.incognitoMode,
             onIncognitoModeChange = { screenModel.incognitoMode = it },
-            // SY -->
-            showNavUpdates = screenModel.showNavUpdates,
-            showNavHistory = screenModel.showNavHistory,
-            // SY <--
+            // KMK -->
+            hiddenNavTabs = hiddenNavTabs,
+            // KMK <--
             onClickDownloadQueue = { navigator.push(DownloadQueueScreen) },
             onClickCategories = { navigator.push(CategoryScreen()) },
             onClickStats = { navigator.push(StatsScreen()) },
@@ -89,10 +96,20 @@ data object MoreTab : Tab {
             onClickAbout = { navigator.push(SettingsScreen(SettingsScreen.Destination.About)) },
             // SY -->
             onClickBatchAdd = { navigator.push(BatchAddScreen()) },
-            onClickUpdates = { navigator.push(UpdatesTab) },
-            onClickHistory = { navigator.push(HistoryTab) },
             // SY <--
             // KMK -->
+            onClickNavTab = { tab ->
+                val target = when (tab) {
+                    NavTabId.LIBRARY -> LibraryTab
+                    NavTabId.UPDATES -> UpdatesTab
+                    NavTabId.HISTORY -> HistoryTab
+                    NavTabId.BROWSE -> BrowseTab
+                    NavTabId.MORE -> null
+                }
+                if (target != null) {
+                    navigator.push(target)
+                }
+            },
             onClickLibraryUpdateErrors = { navigator.push(LibraryUpdateErrorScreen()) },
             // KMK <--
         )
@@ -118,10 +135,19 @@ private class MoreScreenModel(
     var downloadedOnly by preferences.downloadedOnly.asState(screenModelScope)
     var incognitoMode by preferences.incognitoMode.asState(screenModelScope)
 
-    // SY -->
-    val showNavUpdates by uiPreferences.showNavUpdates.asState(screenModelScope)
-    val showNavHistory by uiPreferences.showNavHistory.asState(screenModelScope)
-    // SY <--
+    // KMK -->
+    val hiddenNavTabs: StateFlow<List<NavTabId>> = combine(
+        uiPreferences.navTabOrderFlow(),
+        uiPreferences.hiddenNavTabsFlow(),
+    ) { order, hidden ->
+        order.filter { it in hidden && !it.lockedVisible }
+    }.stateIn(
+        scope = screenModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = uiPreferences.getOrderedNavTabs()
+            .filter { it in uiPreferences.getHiddenNavTabs() && !it.lockedVisible },
+    )
+    // KMK <--
 
     private var _downloadQueueState: MutableStateFlow<DownloadQueueState> = MutableStateFlow(DownloadQueueState.Stopped)
     val downloadQueueState: StateFlow<DownloadQueueState> = _downloadQueueState.asStateFlow()

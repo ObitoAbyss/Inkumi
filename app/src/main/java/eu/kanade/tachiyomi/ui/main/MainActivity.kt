@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -59,6 +60,7 @@ import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.connections.service.ConnectionsPreferences
 import eu.kanade.domain.source.interactor.GetIncognitoState
 import eu.kanade.domain.sync.SyncPreferences
+import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.components.AppStateBanners
 import eu.kanade.presentation.components.DownloadedOnlyBannerBackgroundColor
 import eu.kanade.presentation.components.IncognitoModeBannerBackgroundColor
@@ -134,6 +136,7 @@ import tachiyomi.domain.release.interactor.GetApplicationRelease
 import tachiyomi.domain.release.model.Release
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
+import tachiyomi.presentation.core.components.material.LocalAutoHideTopBarOnScroll
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.util.collectAsState
 import uy.kohesive.injekt.Injekt
@@ -145,6 +148,9 @@ class MainActivity : BaseActivity() {
 
     private val libraryPreferences: LibraryPreferences by injectLazy()
     private val preferences: BasePreferences by injectLazy()
+    // KMK -->
+    private val uiPreferences: UiPreferences by injectLazy()
+    // KMK <--
 
     // SY -->
     private val exhPreferences: ExhPreferences by injectLazy()
@@ -241,6 +247,7 @@ class MainActivity : BaseActivity() {
             val restoringProgress by backupRestoreStatus.progress.collectAsState()
             val syncingProgress by syncStatus.progress.collectAsState()
             val updatingProgress by libraryUpdateStatus.progress.collectAsState()
+            val autoHideHeaderOnScroll by uiPreferences.headerAutoHideOnScroll.collectAsState()
             // KMK <--
 
             val isSystemInDarkTheme = isSystemInDarkTheme()
@@ -285,143 +292,149 @@ class MainActivity : BaseActivity() {
             previewLastVersion.set(previewCurrentVersion)
             // KMK <--
 
-            Navigator(
-                screen = HomeScreen,
-                disposeBehavior = NavigatorDisposeBehavior(disposeNestedNavigators = false, disposeSteps = true),
-            ) { navigator ->
-                LaunchedEffect(navigator) {
-                    this@MainActivity.navigator = navigator
+            // KMK -->
+            CompositionLocalProvider(
+                LocalAutoHideTopBarOnScroll provides autoHideHeaderOnScroll,
+            ) {
+                Navigator(
+                    screen = HomeScreen,
+                    disposeBehavior = NavigatorDisposeBehavior(disposeNestedNavigators = false, disposeSteps = true),
+                ) { navigator ->
+                    LaunchedEffect(navigator) {
+                        this@MainActivity.navigator = navigator
 
-                    if (isLaunch) {
-                        // Set start screen
-                        handleIntentAction(intent, navigator)
+                        if (isLaunch) {
+                            // Set start screen
+                            handleIntentAction(intent, navigator)
 
-                        // Reset Incognito Mode on relaunch
-                        preferences.incognitoMode.set(false)
+                            // Reset Incognito Mode on relaunch
+                            preferences.incognitoMode.set(false)
 
-                        // SY -->
-                        initWhenIdle {
-                            // Upload settings
-                            if (exhPreferences.enableExhentai.get() &&
-                                exhPreferences.exhShowSettingsUploadWarning.get()
-                            ) {
-                                runExhConfigureDialog = true
+                            // SY -->
+                            initWhenIdle {
+                                // Upload settings
+                                if (exhPreferences.enableExhentai.get() &&
+                                    exhPreferences.exhShowSettingsUploadWarning.get()
+                                ) {
+                                    runExhConfigureDialog = true
+                                }
+                                // Scheduler uploader job if required
+
+                                EHentaiUpdateWorker.scheduleBackground(this@MainActivity)
                             }
-                            // Scheduler uploader job if required
-
-                            EHentaiUpdateWorker.scheduleBackground(this@MainActivity)
+                            // SY <--
                         }
-                        // SY <--
                     }
-                }
-                LaunchedEffect(navigator.lastItem) {
-                    (
-                        (navigator.lastItem as? BrowseSourceScreen)?.sourceId
-                            // KMK -->
-                            ?: (navigator.lastItem as? SourceFeedScreen)?.sourceId
-                        // KMK <--
-                        )
-                        .let(getIncognitoState::subscribe)
-                        .collectLatest { incognito = it }
-                }
-
-                val scaffoldInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal)
-                Scaffold(
-                    topBar = {
-                        AppStateBanners(
-                            downloadedOnlyMode = downloadOnly,
-                            incognitoMode = incognito,
-                            indexing = indexing,
-                            // KMK -->
-                            restoring = restoring,
-                            syncing = syncing,
-                            updating = updating,
-                            progress = updatingProgress.takeIf { updating }
-                                ?: syncingProgress.takeIf { syncing }
-                                ?: restoringProgress.takeIf { restoring },
+                    LaunchedEffect(navigator.lastItem) {
+                        (
+                            (navigator.lastItem as? BrowseSourceScreen)?.sourceId
+                                // KMK -->
+                                ?: (navigator.lastItem as? SourceFeedScreen)?.sourceId
                             // KMK <--
-                            modifier = Modifier.windowInsetsPadding(scaffoldInsets),
-                        )
-                    },
-                    contentWindowInsets = scaffoldInsets,
-                ) { contentPadding ->
-                    // Consume insets already used by app state banners
-                    Box {
-                        // Shows current screen
-                        DefaultNavigatorScreenTransition(
-                            navigator = navigator,
-                            modifier = Modifier
-                                .padding(contentPadding)
-                                .consumeWindowInsets(contentPadding),
-                        )
-
-                        // Draw navigation bar scrim when needed
-                        if (remember { isNavigationBarNeedsScrim() }) {
-                            Spacer(
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .fillMaxWidth()
-                                    .windowInsetsBottomHeight(WindowInsets.navigationBars)
-                                    .alpha(0.8f)
-                                    .background(MaterialTheme.colorScheme.surfaceContainer),
                             )
+                            .let(getIncognitoState::subscribe)
+                            .collectLatest { incognito = it }
+                    }
+
+                    val scaffoldInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal)
+                    Scaffold(
+                        topBar = {
+                            AppStateBanners(
+                                downloadedOnlyMode = downloadOnly,
+                                incognitoMode = incognito,
+                                indexing = indexing,
+                                // KMK -->
+                                restoring = restoring,
+                                syncing = syncing,
+                                updating = updating,
+                                progress = updatingProgress.takeIf { updating }
+                                    ?: syncingProgress.takeIf { syncing }
+                                    ?: restoringProgress.takeIf { restoring },
+                                // KMK <--
+                                modifier = Modifier.windowInsetsPadding(scaffoldInsets),
+                            )
+                        },
+                        contentWindowInsets = scaffoldInsets,
+                    ) { contentPadding ->
+                        // Consume insets already used by app state banners
+                        Box {
+                            // Shows current screen
+                            DefaultNavigatorScreenTransition(
+                                navigator = navigator,
+                                modifier = Modifier
+                                    .padding(contentPadding)
+                                    .consumeWindowInsets(contentPadding),
+                            )
+
+                            // Draw navigation bar scrim when needed
+                            if (remember { isNavigationBarNeedsScrim() }) {
+                                Spacer(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .fillMaxWidth()
+                                        .windowInsetsBottomHeight(WindowInsets.navigationBars)
+                                        .alpha(0.8f)
+                                        .background(MaterialTheme.colorScheme.surfaceContainer),
+                                )
+                            }
                         }
                     }
-                }
 
-                // Pop source-related screens when incognito mode is turned off
-                LaunchedEffect(Unit) {
-                    preferences.incognitoMode.changes()
-                        .drop(1)
-                        .filter { !it }
-                        .onEach {
-                            val currentScreen = navigator.lastItem
-                            if (currentScreen is BrowseSourceScreen ||
-                                (currentScreen is MangaScreen && currentScreen.fromSource)
-                            ) {
-                                navigator.popUntilRoot()
-                            }
-                        }
-                        .launchIn(this)
-
-                    // AM (DISCORD) -->
-                    connectionsPreferences.enableDiscordRPC.changes()
-                        .drop(1)
-                        .onEach {
-                            if (it) {
-                                DiscordRPCService.start(this@MainActivity.applicationContext)
-                            } else {
-                                DiscordRPCService.stop(this@MainActivity.applicationContext, 0L)
-                            }
-                        }.launchIn(this)
-
-                    connectionsPreferences.discordRPCStatus.changes()
-                        .drop(1)
-                        .onEach {
-                            with(DiscordRPCService) {
-                                discordScope.launchIO {
-                                    restart(this@MainActivity.applicationContext)
+                    // Pop source-related screens when incognito mode is turned off
+                    LaunchedEffect(Unit) {
+                        preferences.incognitoMode.changes()
+                            .drop(1)
+                            .filter { !it }
+                            .onEach {
+                                val currentScreen = navigator.lastItem
+                                if (currentScreen is BrowseSourceScreen ||
+                                    (currentScreen is MangaScreen && currentScreen.fromSource)
+                                ) {
+                                    navigator.popUntilRoot()
                                 }
                             }
-                        }.launchIn(this)
-                    // <-- AM (DISCORD)
-                }
+                            .launchIn(this)
 
-                HandleOnNewIntent(context = context, navigator = navigator)
+                        // AM (DISCORD) -->
+                        connectionsPreferences.enableDiscordRPC.changes()
+                            .drop(1)
+                            .onEach {
+                                if (it) {
+                                    DiscordRPCService.start(this@MainActivity.applicationContext)
+                                } else {
+                                    DiscordRPCService.stop(this@MainActivity.applicationContext, 0L)
+                                }
+                            }.launchIn(this)
 
-                // KMK -->
-                RearmJobs()
-                // KMK <--
-                CheckForUpdates(
+                        connectionsPreferences.discordRPCStatus.changes()
+                            .drop(1)
+                            .onEach {
+                                with(DiscordRPCService) {
+                                    discordScope.launchIO {
+                                        restart(this@MainActivity.applicationContext)
+                                    }
+                                }
+                            }.launchIn(this)
+                        // <-- AM (DISCORD)
+                    }
+
+                    HandleOnNewIntent(context = context, navigator = navigator)
+
                     // KMK -->
-                    // Upstream skips CheckForUpdates on recreation; it stays composed here so a saved
-                    // pendingUpdate is still shown, and only the checks run on launch
-                    isLaunch = isLaunch,
-                    isShowingWhatsNew = { showChangelog || isCheckingWhatsNew },
+                    RearmJobs()
                     // KMK <--
-                )
-                ShowOnboarding()
+                    CheckForUpdates(
+                        // KMK -->
+                        // Upstream skips CheckForUpdates on recreation; it stays composed here so a saved
+                        // pendingUpdate is still shown, and only the checks run on launch
+                        isLaunch = isLaunch,
+                        isShowingWhatsNew = { showChangelog || isCheckingWhatsNew },
+                        // KMK <--
+                    )
+                    ShowOnboarding()
+                }
             }
+            // KMK <--
 
             // SY -->
             if (hasDebugOverlay) {
