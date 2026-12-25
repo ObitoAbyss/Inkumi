@@ -188,6 +188,8 @@ jobs:
         env:
           HIKKA_CLIENT_REFERENCE: ${{ secrets.HIKKA_CLIENT_REFERENCE }}
           HIKKA_CLIENT_SECRET: ${{ secrets.HIKKA_CLIENT_SECRET }}
+          SHIKIMORI_CLIENT_ID: ${{ secrets.SHIKIMORI_CLIENT_ID }}
+          SHIKIMORI_CLIENT_SECRET: ${{ secrets.SHIKIMORI_CLIENT_SECRET }}
         run: |
           flags="-Penable-updater"
           if [ -s app/google-services.json ]; then
@@ -197,6 +199,9 @@ jobs:
           fi
           if [ -n "${HIKKA_CLIENT_REFERENCE:-}" ] && [ -n "${HIKKA_CLIENT_SECRET:-}" ]; then
             flags="$flags -PhikkaClientReference=$HIKKA_CLIENT_REFERENCE -PhikkaClientSecret=$HIKKA_CLIENT_SECRET"
+          fi
+          if [ -n "${SHIKIMORI_CLIENT_ID:-}" ] && [ -n "${SHIKIMORI_CLIENT_SECRET:-}" ]; then
+            flags="$flags -PshikimoriClientId=$SHIKIMORI_CLIENT_ID -PshikimoriClientSecret=$SHIKIMORI_CLIENT_SECRET"
           fi
           echo "FLAGS=$flags" >> "$GITHUB_OUTPUT"
 
