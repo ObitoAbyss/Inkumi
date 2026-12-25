@@ -75,7 +75,10 @@ class UiPreferences(
 
     val mergeInOverflow: Preference<Boolean> = preferenceStore.getBoolean("merge_in_overflow", true)
 
-    val previewsRowCount: Preference<Int> = preferenceStore.getInt("pref_previews_row_count", 4)
+    val legacyPagePreviewsEnabled: Preference<Boolean> =
+        preferenceStore.getBoolean("pref_legacy_page_previews_enabled", false)
+
+    val previewsRowCount: Preference<Int> = preferenceStore.getInt("pref_previews_row_count", 0)
 
     val useNewSourceNavigation: Preference<Boolean> = preferenceStore.getBoolean("use_new_source_navigation", true)
 

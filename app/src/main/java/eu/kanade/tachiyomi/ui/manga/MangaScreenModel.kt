@@ -492,7 +492,11 @@ class MangaScreenModel(
                     },
                     alwaysShowReadingProgress =
                     readerPreferences.preserveReadingPosition.get() && manga.isEhBasedManga(),
-                    previewsRowCount = uiPreferences.previewsRowCount.get(),
+                    previewsRowCount = if (uiPreferences.legacyPagePreviewsEnabled.get()) {
+                        uiPreferences.previewsRowCount.get()
+                    } else {
+                        0
+                    },
                     // SY <--
                 )
             }

@@ -287,6 +287,7 @@ object SettingsAppearanceScreen : SearchableSettings {
     // SY -->
     @Composable
     fun getForkGroup(uiPreferences: UiPreferences): Preference.PreferenceGroup {
+        val legacyPreviewsEnabled by uiPreferences.legacyPagePreviewsEnabled.collectAsState()
         val previewsRowCount by uiPreferences.previewsRowCount.collectAsState()
 
         return Preference.PreferenceGroup(
@@ -313,19 +314,27 @@ object SettingsAppearanceScreen : SearchableSettings {
                     title = stringResource(SYMR.strings.put_merge_in_overflow),
                     subtitle = stringResource(SYMR.strings.put_merge_in_overflow_summary),
                 ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = uiPreferences.legacyPagePreviewsEnabled,
+                    title = stringResource(KMR.strings.pref_legacy_page_previews),
+                    subtitle = stringResource(KMR.strings.pref_legacy_page_previews_summary),
+                    onValueChanged = { enabled ->
+                        if (enabled && uiPreferences.previewsRowCount.get() <= 0) {
+                            uiPreferences.previewsRowCount.set(4)
+                        }
+                        true
+                    },
+                ),
                 Preference.PreferenceItem.SliderPreference(
                     value = previewsRowCount,
-                    valueRange = 0..10,
+                    valueRange = 1..10,
                     title = stringResource(SYMR.strings.pref_previews_row_count),
-                    valueString = if (previewsRowCount > 0) {
-                        pluralStringResource(
-                            SYMR.plurals.row_count,
-                            previewsRowCount,
-                            previewsRowCount,
-                        )
-                    } else {
-                        stringResource(MR.strings.disabled)
-                    },
+                    enabled = legacyPreviewsEnabled,
+                    valueString = pluralStringResource(
+                        SYMR.plurals.row_count,
+                        previewsRowCount.coerceAtLeast(1),
+                        previewsRowCount.coerceAtLeast(1),
+                    ),
                     onValueChanged = { uiPreferences.previewsRowCount.set(it) },
                 ),
             ),
