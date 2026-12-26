@@ -38,9 +38,9 @@ val Project.Config: BuildConfig get() = object : BuildConfig {
     // KMK --> Inkumi's own MyAnimeList application client id; forks or CI builds can override
     // via -PmalClientId=... (issue #72).
     override val malClientId: String = stringProp("malClientId", "7f894083413c5361016fafb32fc3d9fc")
-    override val bangumiClientId: String = stringProp("bangumiClientId", "bgm31586666817a5d03b")
-    override val bangumiClientSecret: String = stringProp("bangumiClientSecret", "3dad27cf8edcac6f55361d7971d219e1")
-    override val bangumiRedirectUri: String = stringProp("bangumiRedirectUri", "houri://bangumi-auth")
+    override val bangumiClientId: String = stringProp("bangumiClientId", "bgm81476b2fe87bec3c8")
+    override val bangumiClientSecret: String = stringProp("bangumiClientSecret", "")
+    override val bangumiRedirectUri: String = stringProp("bangumiRedirectUri", "inkumi://bangumi-auth")
     override val shikimoriClientId: String = stringProp("shikimoriClientId", "41ae5104001f11ad406e4d77f18ebc92a23ca65ae58b81f4a7ca0565372b4e5a")
     override val shikimoriClientSecret: String = stringProp("shikimoriClientSecret", "")
     override val shikimoriRedirectUri: String = stringProp("shikimoriRedirectUri", "inkumi://shikimori-auth")
