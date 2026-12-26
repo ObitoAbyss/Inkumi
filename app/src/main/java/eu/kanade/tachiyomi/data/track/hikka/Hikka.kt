@@ -5,17 +5,31 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.DeletableTracker
+import eu.kanade.tachiyomi.data.track.MultiAccountPrefsHelper
+import eu.kanade.tachiyomi.data.track.MultiAccountTracker
+import eu.kanade.tachiyomi.data.track.TrackerAccountSummary
 import eu.kanade.tachiyomi.data.track.hikka.dto.HKOAuth
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
+import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.i18n.MR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import java.util.concurrent.ConcurrentHashMap
 import tachiyomi.domain.track.model.Track as DomainTrack
 
-class Hikka(id: Long) : BaseTracker(id, "Hikka"), DeletableTracker {
+// KMK -->
+class Hikka(id: Long) : BaseTracker(id, "Hikka"), DeletableTracker, MultiAccountTracker {
+// KMK <--
 
     companion object {
         const val READING = 0L
@@ -33,10 +47,99 @@ class Hikka(id: Long) : BaseTracker(id, "Hikka"), DeletableTracker {
     }
 
     private val json: Json by lazy { Injekt.get<Json>() }
+    // KMK -->
+    private val preferenceStore: PreferenceStore by lazy { Injekt.get<PreferenceStore>() }
+    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private val interceptor by lazy { HikkaInterceptor(this) }
+    private data class AccountSession(
+        val interceptor: HikkaInterceptor,
+        val api: HikkaApi,
+    )
 
-    private val api by lazy { HikkaApi(id, client, interceptor) }
+    private val sessions = ConcurrentHashMap<String, AccountSession>()
+    private val accountsHelper by lazy {
+        MultiAccountPrefsHelper(
+            tracker = this,
+            trackPreferences = trackPreferences,
+            preferenceStore = preferenceStore,
+            json = json,
+            itemSerializer = HikkaAccount.serializer(),
+            idOf = { it.id },
+            isDefaultOf = { it.isDefault },
+            withDefault = { acc, isDefault -> acc.copy(isDefault = isDefault) },
+            toSummary = { acc ->
+                TrackerAccountSummary(
+                    id = acc.id,
+                    displayName = acc.username.ifBlank { acc.id },
+                    isDefault = acc.isDefault,
+                    isExpired = false,
+                )
+            },
+            legacyMigrator = {
+                val legacyRef = super.getUsername()
+                val legacyOAuth = loadLegacyOAuth()
+                if (legacyRef.isNotBlank() && legacyOAuth != null) {
+                    HikkaAccount(
+                        id = legacyRef,
+                        username = legacyRef,
+                        oauth = legacyOAuth,
+                        isDefault = true,
+                    )
+                } else {
+                    null
+                }
+            },
+            syncLegacyPrefs = { primary ->
+                if (primary != null) {
+                    saveCredentials(primary.id, primary.oauth.accessToken)
+                    trackPreferences.trackToken(this).set(json.encodeToString(primary.oauth))
+                } else {
+                    super.logout()
+                    trackPreferences.trackToken(this).delete()
+                }
+            },
+        )
+    }
+
+    override val isLoggedIn: Boolean
+        get() = accountsHelper.getAccounts().isNotEmpty()
+
+    override val isLoggedInFlow: Flow<Boolean>
+        get() = accountsHelper.accountsFlow.map { it.isNotEmpty() }
+
+    override fun isAccountLoggedIn(accountId: String): Boolean {
+        return accountsHelper.accountFor(accountId) != null
+    }
+
+    override fun getAccountSummaries(): List<TrackerAccountSummary> = accountsHelper.getSummaries()
+
+    override val accountSummariesFlow: Flow<List<TrackerAccountSummary>>
+        get() = accountsHelper.summariesFlow
+
+    override fun defaultAccountId(): String = accountsHelper.defaultAccountId()
+
+    override fun setDefaultAccount(accountId: String) = accountsHelper.setDefault(accountId)
+
+    override fun logoutAccount(accountId: String) {
+        sessions.remove(accountId)?.interceptor?.setAuth(null, persist = false)
+        if (accountsHelper.removeAccount(accountId)) {
+            cleanupScope.launch { accountsHelper.deleteAccountTracks(accountId) }
+        }
+    }
+
+    private fun resolveAccount(accountId: String): HikkaAccount? = accountsHelper.accountFor(accountId)
+
+    private fun sessionFor(accountId: String): AccountSession {
+        val resolvedId = resolveAccount(accountId)?.id ?: accountId
+        return sessions.getOrPut(resolvedId) {
+            val account = resolveAccount(resolvedId)
+            val interceptor = HikkaInterceptor(this, resolvedId, account?.oauth)
+            AccountSession(interceptor, HikkaApi(id, client, interceptor))
+        }
+    }
+
+    private fun apiFor(accountId: String = ""): HikkaApi = sessionFor(accountId).api
+    // KMK <--
 
     override val supportsReadingDates: Boolean = true
 
@@ -95,10 +198,19 @@ class Hikka(id: Long) : BaseTracker(id, "Hikka"), DeletableTracker {
                 }
             }
         }
-        return api.updateUserManga(track)
+        // KMK -->
+        val accountId = resolveAccount(track.account_id)?.id ?: defaultAccountId()
+        track.account_id = accountId
+        return apiFor(accountId).updateUserManga(track)
+        // KMK <--
     }
 
     override suspend fun bind(track: Track, hasReadChapters: Boolean): Track {
+        // KMK -->
+        val accountId = resolveAccount(track.account_id)?.id ?: defaultAccountId()
+        track.account_id = accountId
+        val api = apiFor(accountId)
+        // KMK <--
         val readContent = api.getRead(track)
         val remoteTrack = api.getManga(track)
 
@@ -124,7 +236,13 @@ class Hikka(id: Long) : BaseTracker(id, "Hikka"), DeletableTracker {
         }
     }
 
-    override suspend fun search(query: String): List<TrackSearch> {
+    override suspend fun search(query: String): List<TrackSearch> =
+        // KMK -->
+        search(query, defaultAccountId())
+
+    override suspend fun search(query: String, accountId: String): List<TrackSearch> {
+        val api = apiFor(accountId)
+        // KMK <--
         if (query.startsWith(SEARCH_ID_PREFIX)) {
             query.substringAfter(SEARCH_ID_PREFIX).trim().let { slug ->
                 return api.getMangaDetails(slug)?.let { listOf(it) } ?: emptyList()
@@ -135,6 +253,11 @@ class Hikka(id: Long) : BaseTracker(id, "Hikka"), DeletableTracker {
     }
 
     override suspend fun refresh(track: Track): Track {
+        // KMK -->
+        val accountId = resolveAccount(track.account_id)?.id ?: defaultAccountId()
+        track.account_id = accountId
+        val api = apiFor(accountId)
+        // KMK <--
         val remoteTrack = api.getManga(track)
         track.copyPersonalFrom(remoteTrack)
         track.total_chapters = remoteTrack.total_chapters
@@ -153,38 +276,69 @@ class Hikka(id: Long) : BaseTracker(id, "Hikka"), DeletableTracker {
     override suspend fun login(username: String, password: String) = login(password)
 
     suspend fun login(reference: String) {
+        // KMK -->
         try {
-            val oauth = api.accessToken(reference)
-            interceptor.setAuth(oauth)
-            val user = api.getCurrentUser()
-            saveCredentials(user.reference, oauth.accessToken)
+            val tempInterceptor = HikkaInterceptor(this, accountId = "", initialOAuth = null)
+            val tempApi = HikkaApi(id, client, tempInterceptor)
+            val oauth = tempApi.accessToken(reference)
+            tempInterceptor.setAuth(oauth, persist = false)
+            val user = tempApi.getCurrentUser()
+            val saved = accountsHelper.upsertAccount(
+                HikkaAccount(
+                    id = user.reference,
+                    username = user.username.ifBlank { user.reference },
+                    oauth = oauth,
+                ),
+            )
+            val newInterceptor = HikkaInterceptor(this, saved.id, saved.oauth)
+            sessions[saved.id]?.interceptor?.setAuth(null, persist = false)
+            sessions[saved.id] = AccountSession(newInterceptor, HikkaApi(id, client, newInterceptor))
+            accountsHelper.adoptLegacyTracksIfNeeded()
         } catch (e: Exception) {
-            logout()
+            if (e is CancellationException) throw e
+            if (accountsHelper.getAccounts().isEmpty()) {
+                logout()
+            }
             throw e
         }
+        // KMK <--
     }
 
-    override suspend fun delete(track: DomainTrack) = api.deleteUserManga(track)
+    override suspend fun delete(track: DomainTrack) {
+        // KMK -->
+        val accountId = resolveAccount(track.accountId)?.id ?: defaultAccountId()
+        apiFor(accountId).deleteUserManga(track)
+        // KMK <--
+    }
 
     // KMK -->
     override fun hasNotStartedReading(status: Long): Boolean = status == PLAN_TO_READ
     // KMK <--
 
     override fun logout() {
-        super.logout()
-        trackPreferences.trackToken(this).delete()
-        interceptor.setAuth(null)
+        // KMK -->
+        sessions.values.forEach { it.interceptor.setAuth(null, persist = false) }
+        sessions.clear()
+        accountsHelper.clearAll()
+        // KMK <--
     }
 
-    fun saveOAuth(oAuth: HKOAuth?) {
-        trackPreferences.trackToken(this).set(json.encodeToString(oAuth))
+    // KMK -->
+    fun saveOAuth(oAuth: HKOAuth?, accountId: String = defaultAccountId()) {
+        if (oAuth == null || accountId.isBlank()) return
+        accountsHelper.updateAccount(accountId) { it.copy(oauth = oAuth) }
     }
 
-    fun loadOAuth(): HKOAuth? {
+    fun loadOAuth(accountId: String = defaultAccountId()): HKOAuth? {
+        return resolveAccount(accountId)?.oauth ?: loadLegacyOAuth()
+    }
+
+    private fun loadLegacyOAuth(): HKOAuth? {
         return try {
             json.decodeFromString<HKOAuth>(trackPreferences.trackToken(this).get())
         } catch (_: Exception) {
             null
         }
     }
+    // KMK <--
 }

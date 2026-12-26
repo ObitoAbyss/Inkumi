@@ -71,6 +71,8 @@ fun MangaToolbar(
     backgroundAlphaProvider: () -> Float,
     // KMK -->
     onPaletteScreenClick: () -> Unit,
+    onStartRereadingClick: (() -> Unit)? = null,
+    onStopRereadingClick: (() -> Unit)? = null,
     // KMK <--
     modifier: Modifier = Modifier,
 ) {
@@ -235,6 +237,22 @@ fun MangaToolbar(
                     }
                     // SY <--
                     // KMK -->
+                    if (onStartRereadingClick != null) {
+                        add(
+                            AppBar.OverflowAction(
+                                title = stringResource(KMR.strings.action_start_rereading),
+                                onClick = onStartRereadingClick,
+                            ),
+                        )
+                    }
+                    if (onStopRereadingClick != null) {
+                        add(
+                            AppBar.OverflowAction(
+                                title = stringResource(KMR.strings.action_stop_rereading),
+                                onClick = onStopRereadingClick,
+                            ),
+                        )
+                    }
                     if (onOpenMangaFolder != null) {
                         add(
                             AppBar.OverflowAction(

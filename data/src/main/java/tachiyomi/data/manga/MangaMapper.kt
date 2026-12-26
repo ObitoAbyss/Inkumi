@@ -39,6 +39,11 @@ object MangaMapper {
         isSyncing: Long,
         notes: String,
         memo: JsonObject,
+        // KMK -->
+        rereadCount: Long,
+        rereading: Boolean,
+        rereadStartedAt: Long,
+        // KMK <--
     ): Manga = Manga(
         id = id,
         source = source,
@@ -67,6 +72,11 @@ object MangaMapper {
         version = version,
         notes = notes,
         memo = memo,
+        // KMK -->
+        rereadCount = rereadCount.toInt(),
+        rereading = rereading,
+        rereadStartedAt = rereadStartedAt,
+        // KMK <--
     )
 
     fun mapLibraryManga(
@@ -99,6 +109,11 @@ object MangaMapper {
         isSyncing: Long,
         notes: String,
         memo: JsonObject,
+        // KMK -->
+        rereadCount: Long,
+        rereading: Boolean,
+        rereadStartedAt: Long,
+        // KMK <--
         totalCount: Long,
         readCount: Double,
         latestUpload: Long,
@@ -140,6 +155,11 @@ object MangaMapper {
             isSyncing,
             notes,
             memo,
+            // KMK -->
+            rereadCount,
+            rereading,
+            rereadStartedAt,
+            // KMK <--
         ),
         categories = categories.split(",").map { it.toLong() },
         totalChapters = totalCount,
@@ -184,6 +204,11 @@ object MangaMapper {
         isSyncing: Long,
         notes: String,
         memo: JsonObject,
+        // KMK -->
+        rereadCount: Long,
+        rereading: Boolean,
+        rereadStartedAt: Long,
+        // KMK <--
         totalCount: Long,
     ): MangaWithChapterCount = MangaWithChapterCount(
         manga = mapManga(
@@ -216,6 +241,11 @@ object MangaMapper {
             isSyncing,
             notes,
             memo,
+            // KMK -->
+            rereadCount,
+            rereading,
+            rereadStartedAt,
+            // KMK <--
         ),
         chapterCount = totalCount,
     )

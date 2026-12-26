@@ -5,17 +5,29 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.DeletableTracker
+import eu.kanade.tachiyomi.data.track.MultiAccountPrefsHelper
+import eu.kanade.tachiyomi.data.track.MultiAccountTracker
+import eu.kanade.tachiyomi.data.track.TrackerAccountSummary
 import eu.kanade.tachiyomi.data.track.comick.dto.ComickOAuth
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
+import tachiyomi.core.common.preference.PreferenceStore
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import java.util.concurrent.ConcurrentHashMap
 import tachiyomi.domain.track.model.Track as DomainTrack
 
 /**
@@ -28,13 +40,104 @@ import tachiyomi.domain.track.model.Track as DomainTrack
  * Note: the tracker only works once [ComicKApi]'s CLIENT_ID is filled in — see the
  * registration instructions there.
  */
-class ComicK(id: Long) : BaseTracker(id, "ComicK"), DeletableTracker {
+// KMK -->
+class ComicK(id: Long) : BaseTracker(id, "ComicK"), DeletableTracker, MultiAccountTracker {
+// KMK <--
 
     private val json: Json by lazy { Injekt.get<Json>() }
+    // KMK -->
+    private val preferenceStore: PreferenceStore by lazy { Injekt.get<PreferenceStore>() }
+    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private val interceptor by lazy { ComicKInterceptor(this) }
+    private data class AccountSession(
+        val interceptor: ComicKInterceptor,
+        val api: ComicKApi,
+    )
 
-    private val api by lazy { ComicKApi(id, client, interceptor) }
+    private val sessions = ConcurrentHashMap<String, AccountSession>()
+    private val accountsHelper by lazy {
+        MultiAccountPrefsHelper(
+            tracker = this,
+            trackPreferences = trackPreferences,
+            preferenceStore = preferenceStore,
+            json = json,
+            itemSerializer = ComicKAccount.serializer(),
+            idOf = { it.id },
+            isDefaultOf = { it.isDefault },
+            withDefault = { acc, isDefault -> acc.copy(isDefault = isDefault) },
+            toSummary = { acc ->
+                TrackerAccountSummary(
+                    id = acc.id,
+                    displayName = acc.username.ifBlank { acc.id },
+                    isDefault = acc.isDefault,
+                    isExpired = false,
+                )
+            },
+            legacyMigrator = {
+                val legacyUsername = super.getUsername()
+                val legacyToken = restoreLegacyToken()
+                if (legacyUsername.isNotBlank() && legacyToken != null) {
+                    ComicKAccount(
+                        id = legacyUsername,
+                        username = legacyUsername,
+                        oauth = legacyToken,
+                        isDefault = true,
+                    )
+                } else {
+                    null
+                }
+            },
+            syncLegacyPrefs = { primary ->
+                if (primary != null) {
+                    saveCredentials(primary.username, primary.oauth.accessToken)
+                    trackPreferences.trackToken(this).set(json.encodeToString(primary.oauth))
+                } else {
+                    super.logout()
+                    trackPreferences.trackToken(this).delete()
+                }
+            },
+        )
+    }
+
+    override val isLoggedIn: Boolean
+        get() = accountsHelper.getAccounts().isNotEmpty()
+
+    override val isLoggedInFlow: Flow<Boolean>
+        get() = accountsHelper.accountsFlow.map { it.isNotEmpty() }
+
+    override fun isAccountLoggedIn(accountId: String): Boolean {
+        return accountsHelper.accountFor(accountId) != null
+    }
+
+    override fun getAccountSummaries(): List<TrackerAccountSummary> = accountsHelper.getSummaries()
+
+    override val accountSummariesFlow: Flow<List<TrackerAccountSummary>>
+        get() = accountsHelper.summariesFlow
+
+    override fun defaultAccountId(): String = accountsHelper.defaultAccountId()
+
+    override fun setDefaultAccount(accountId: String) = accountsHelper.setDefault(accountId)
+
+    override fun logoutAccount(accountId: String) {
+        sessions.remove(accountId)?.interceptor?.setAuth(null, persist = false)
+        if (accountsHelper.removeAccount(accountId)) {
+            cleanupScope.launch { accountsHelper.deleteAccountTracks(accountId) }
+        }
+    }
+
+    private fun resolveAccount(accountId: String): ComicKAccount? = accountsHelper.accountFor(accountId)
+
+    private fun sessionFor(accountId: String): AccountSession {
+        val resolvedId = resolveAccount(accountId)?.id ?: accountId
+        return sessions.getOrPut(resolvedId) {
+            val account = resolveAccount(resolvedId)
+            val interceptor = ComicKInterceptor(this, resolvedId, account?.oauth)
+            AccountSession(interceptor, ComicKApi(id, client, interceptor))
+        }
+    }
+
+    private fun apiFor(accountId: String = ""): ComicKApi = sessionFor(accountId).api
+    // KMK <--
 
     override fun getLogo(): Int = R.drawable.brand_comick
 
@@ -73,10 +176,19 @@ class ComicK(id: Long) : BaseTracker(id, "ComicK"), DeletableTracker {
             }
         }
 
-        return api.updateLibManga(track)
+        // KMK -->
+        val accountId = resolveAccount(track.account_id)?.id ?: defaultAccountId()
+        track.account_id = accountId
+        return apiFor(accountId).updateLibManga(track)
+        // KMK <--
     }
 
     override suspend fun bind(track: Track, hasReadChapters: Boolean): Track {
+        // KMK -->
+        val accountId = resolveAccount(track.account_id)?.id ?: defaultAccountId()
+        track.account_id = accountId
+        val api = apiFor(accountId)
+        // KMK <--
         val remoteTrack = api.findLibManga(track) ?: run {
             track.status = if (hasReadChapters) READING else PLAN_TO_READ
             track.score = 0.0
@@ -95,7 +207,13 @@ class ComicK(id: Long) : BaseTracker(id, "ComicK"), DeletableTracker {
         return update(track)
     }
 
-    override suspend fun search(query: String): List<TrackSearch> {
+    override suspend fun search(query: String): List<TrackSearch> =
+        // KMK -->
+        search(query, defaultAccountId())
+
+    override suspend fun search(query: String, accountId: String): List<TrackSearch> {
+        val api = apiFor(accountId)
+        // KMK <--
         if (query.startsWith(SEARCH_ID_PREFIX)) {
             query.substringAfter(SEARCH_ID_PREFIX).trim().let { hid ->
                 return api.getMangaDetails(hid)?.let { listOf(it) } ?: emptyList()
@@ -106,7 +224,11 @@ class ComicK(id: Long) : BaseTracker(id, "ComicK"), DeletableTracker {
     }
 
     override suspend fun refresh(track: Track): Track {
-        val remoteTrack = api.findLibManga(track) ?: throw Exception("Could not find manga")
+        // KMK -->
+        val accountId = resolveAccount(track.account_id)?.id ?: defaultAccountId()
+        track.account_id = accountId
+        val remoteTrack = apiFor(accountId).findLibManga(track) ?: throw Exception("Could not find manga")
+        // KMK <--
         track.copyPersonalFrom(remoteTrack)
         track.remote_id = remoteTrack.remote_id
         track.title = remoteTrack.title
@@ -114,8 +236,11 @@ class ComicK(id: Long) : BaseTracker(id, "ComicK"), DeletableTracker {
     }
 
     override suspend fun getMangaMetadata(track: DomainTrack): TrackMangaMetadata {
-        val remote = api.getMangaDetails(track.remoteId.toHid())
+        // KMK -->
+        val accountId = resolveAccount(track.accountId)?.id ?: defaultAccountId()
+        val remote = apiFor(accountId).getMangaDetails(track.remoteId.toHid())
             ?: throw Exception("Could not find manga")
+        // KMK <--
         return TrackMangaMetadata(
             remoteId = track.remoteId,
             title = remote.title,
@@ -132,23 +257,46 @@ class ComicK(id: Long) : BaseTracker(id, "ComicK"), DeletableTracker {
      * `library:write`, otherwise [ComickMissingScopesException] propagates.
      */
     suspend fun login(code: String) {
+        // KMK -->
         try {
-            val oauth = api.getAccessToken(code)
-            interceptor.setAuth(oauth)
-            val currentUser = api.getCurrentUser()
-            saveCredentials(currentUser.username ?: currentUser.id, oauth.accessToken)
+            val tempInterceptor = ComicKInterceptor(this, accountId = "", initialOAuth = null)
+            val tempApi = ComicKApi(id, client, tempInterceptor)
+            val oauth = tempApi.getAccessToken(code)
+            tempInterceptor.setAuth(oauth, persist = false)
+            val currentUser = tempApi.getCurrentUser()
+            val saved = accountsHelper.upsertAccount(
+                ComicKAccount(
+                    id = currentUser.id,
+                    username = currentUser.username ?: currentUser.id,
+                    oauth = oauth,
+                ),
+            )
+            val newInterceptor = ComicKInterceptor(this, saved.id, saved.oauth)
+            sessions[saved.id]?.interceptor?.setAuth(null, persist = false)
+            sessions[saved.id] = AccountSession(newInterceptor, ComicKApi(id, client, newInterceptor))
+            accountsHelper.adoptLegacyTracksIfNeeded()
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             logcat(LogPriority.WARN, e) { "ComicK OAuth login failed" }
-            logout()
+            if (accountsHelper.getAccounts().isEmpty()) {
+                logout()
+            }
             if (e is ComickMissingScopesException) throw e
         }
+        // KMK <--
     }
 
-    fun saveToken(oauth: ComickOAuth?) {
-        trackPreferences.trackToken(this).set(json.encodeToString(oauth))
+    // KMK -->
+    fun saveToken(oauth: ComickOAuth?, accountId: String = defaultAccountId()) {
+        if (oauth == null || accountId.isBlank()) return
+        accountsHelper.updateAccount(accountId) { it.copy(oauth = oauth) }
     }
 
-    fun restoreToken(): ComickOAuth? {
+    fun restoreToken(accountId: String = defaultAccountId()): ComickOAuth? {
+        return resolveAccount(accountId)?.oauth ?: restoreLegacyToken()
+    }
+
+    private fun restoreLegacyToken(): ComickOAuth? {
         return try {
             json.decodeFromString(trackPreferences.trackToken(this).get())
         } catch (_: Exception) {
@@ -156,16 +304,22 @@ class ComicK(id: Long) : BaseTracker(id, "ComicK"), DeletableTracker {
         }
     }
 
-    fun verifyOAuthState(state: String): Boolean = api.verifyOAuthState(state)
+    fun verifyOAuthState(state: String): Boolean = apiFor(defaultAccountId()).verifyOAuthState(state)
+    // KMK <--
 
     override fun logout() {
-        super.logout()
-        trackPreferences.trackToken(this).delete()
-        interceptor.setAuth(null)
+        // KMK -->
+        sessions.values.forEach { it.interceptor.setAuth(null, persist = false) }
+        sessions.clear()
+        accountsHelper.clearAll()
+        // KMK <--
     }
 
     override suspend fun delete(track: DomainTrack) {
-        api.deleteLibManga(track)
+        // KMK -->
+        val accountId = resolveAccount(track.accountId)?.id ?: defaultAccountId()
+        apiFor(accountId).deleteLibManga(track)
+        // KMK <--
     }
 
     companion object {

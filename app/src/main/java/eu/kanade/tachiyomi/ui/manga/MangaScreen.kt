@@ -56,6 +56,8 @@ import eu.kanade.presentation.manga.components.DeleteChaptersDialog
 import eu.kanade.presentation.manga.components.MangaCoverDialog
 import eu.kanade.presentation.manga.components.ScanlatorFilterDialog
 import eu.kanade.presentation.manga.components.SetIntervalDialog
+import eu.kanade.presentation.manga.components.StartRereadingDialog
+import eu.kanade.presentation.manga.components.StopRereadingDialog
 import eu.kanade.presentation.more.settings.screen.SettingsEhScreen
 import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.presentation.util.AssistContentScreen
@@ -418,6 +420,12 @@ class MangaScreen(
                 }
             }.takeIf { isConfigurableSource },
             onClearManga = { screenModel.showClearMangaDialog() },
+            onStartRereadingClicked = screenModel::showStartRereadDialog.takeIf {
+                successState.manga.favorite && !successState.manga.rereading
+            },
+            onStopRereadingClicked = screenModel::showStopRereadDialog.takeIf {
+                successState.manga.favorite && successState.manga.rereading
+            },
             onOpenMangaFolder = {
                 if (successState.mergedData == null) {
                     screenModel.openMangaFolder(screenModel.source, screenModel.manga)
@@ -645,6 +653,18 @@ class MangaScreen(
                 ClearMangaDialog(
                     onDismissRequest = onDismissRequest,
                     onConfirm = screenModel::clearManga,
+                )
+            }
+            is MangaScreenModel.Dialog.ConfirmStartReread -> {
+                StartRereadingDialog(
+                    onDismissRequest = onDismissRequest,
+                    onConfirm = screenModel::startRereading,
+                )
+            }
+            is MangaScreenModel.Dialog.ConfirmStopReread -> {
+                StopRereadingDialog(
+                    onDismissRequest = onDismissRequest,
+                    onConfirm = screenModel::stopRereading,
                 )
             }
             // KMK <--

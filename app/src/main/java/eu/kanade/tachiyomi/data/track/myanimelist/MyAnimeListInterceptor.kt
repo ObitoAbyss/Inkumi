@@ -8,12 +8,20 @@ import okhttp3.Response
 import uy.kohesive.injekt.injectLazy
 import java.io.IOException
 
-class MyAnimeListInterceptor(private val myanimelist: MyAnimeList) : Interceptor {
+class MyAnimeListInterceptor(
+    private val myanimelist: MyAnimeList,
+    // KMK -->
+    private val accountId: String = "",
+    initialOAuth: MALOAuth? = null,
+    // KMK <--
+) : Interceptor {
 
     private val json: Json by injectLazy()
 
-    private var oauth: MALOAuth? = myanimelist.loadOAuth()
-    private val tokenExpired get() = myanimelist.getIfAuthExpired()
+    // KMK -->
+    private var oauth: MALOAuth? = initialOAuth ?: if (accountId.isNotBlank()) myanimelist.loadOAuth(accountId) else null
+    private val tokenExpired get() = accountId.isNotBlank() && myanimelist.getIfAuthExpired(accountId)
+    // KMK <--
 
     override fun intercept(chain: Interceptor.Chain): Response {
         if (tokenExpired) {
@@ -43,9 +51,13 @@ class MyAnimeListInterceptor(private val myanimelist: MyAnimeList) : Interceptor
      * Called when the user authenticates with MyAnimeList for the first time. Sets the refresh token
      * and the oauth object.
      */
-    fun setAuth(oauth: MALOAuth?) {
+    fun setAuth(oauth: MALOAuth?, persist: Boolean = true) {
         this.oauth = oauth
-        myanimelist.saveOAuth(oauth)
+        // KMK -->
+        if (persist && accountId.isNotBlank()) {
+            myanimelist.saveOAuth(oauth, accountId)
+        }
+        // KMK <--
     }
 
     private fun refreshToken(chain: Interceptor.Chain): MALOAuth = synchronized(this) {
@@ -59,7 +71,11 @@ class MyAnimeListInterceptor(private val myanimelist: MyAnimeList) : Interceptor
         }
 
         if (response.code == 401) {
-            myanimelist.setAuthExpired()
+            // KMK -->
+            if (accountId.isNotBlank()) {
+                myanimelist.setAuthExpired(accountId)
+            }
+            // KMK <--
             throw MALTokenExpired()
         }
 
@@ -74,7 +90,11 @@ class MyAnimeListInterceptor(private val myanimelist: MyAnimeList) : Interceptor
             .getOrNull()
             ?.also {
                 this.oauth = it
-                myanimelist.saveOAuth(it)
+                // KMK -->
+                if (accountId.isNotBlank()) {
+                    myanimelist.saveOAuth(it, accountId)
+                }
+                // KMK <--
             }
             ?: throw MALTokenRefreshFailed()
     }

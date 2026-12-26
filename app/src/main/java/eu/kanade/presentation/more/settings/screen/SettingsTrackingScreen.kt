@@ -172,15 +172,8 @@ object SettingsTrackingScreen : SearchableSettings {
                 preferenceItems = persistentListOf(
                     Preference.PreferenceItem.TrackerPreference(
                         tracker = trackerManager.myAnimeList,
-                        login = {
-                            context.openInBrowser(
-                                // KMK -->
-                                MyAnimeListApi.authUrl(trackPreferences, trackerManager.myAnimeList),
-                                // KMK <--
-                                forceDefaultBrowser = true,
-                            )
-                        },
-                        logout = { dialog = LogoutDialog(trackerManager.myAnimeList) },
+                        login = { navigator.push(SettingsMultiAccountTrackerScreen(trackerManager.myAnimeList.id)) },
+                        logout = { navigator.push(SettingsMultiAccountTrackerScreen(trackerManager.myAnimeList.id)) },
                     ),
                     Preference.PreferenceItem.TrackerPreference(
                         tracker = trackerManager.aniList,
@@ -189,39 +182,39 @@ object SettingsTrackingScreen : SearchableSettings {
                     ),
                     Preference.PreferenceItem.TrackerPreference(
                         tracker = trackerManager.kitsu,
-                        login = { dialog = LoginDialog(trackerManager.kitsu, MR.strings.email) },
-                        logout = { dialog = LogoutDialog(trackerManager.kitsu) },
+                        login = { navigator.push(SettingsMultiAccountTrackerScreen(trackerManager.kitsu.id)) },
+                        logout = { navigator.push(SettingsMultiAccountTrackerScreen(trackerManager.kitsu.id)) },
                     ),
                     Preference.PreferenceItem.TrackerPreference(
                         tracker = trackerManager.mangaUpdates,
-                        login = { dialog = LoginDialog(trackerManager.mangaUpdates, MR.strings.username) },
-                        logout = { dialog = LogoutDialog(trackerManager.mangaUpdates) },
+                        login = { navigator.push(SettingsMultiAccountTrackerScreen(trackerManager.mangaUpdates.id)) },
+                        logout = { navigator.push(SettingsMultiAccountTrackerScreen(trackerManager.mangaUpdates.id)) },
                     ),
                     Preference.PreferenceItem.TrackerPreference(
                         tracker = trackerManager.shikimori,
-                        login = { context.openInBrowser(ShikimoriApi.authUrl(), forceDefaultBrowser = true) },
-                        logout = { dialog = LogoutDialog(trackerManager.shikimori) },
+                        login = { navigator.push(SettingsMultiAccountTrackerScreen(trackerManager.shikimori.id)) },
+                        logout = { navigator.push(SettingsMultiAccountTrackerScreen(trackerManager.shikimori.id)) },
                     ),
                     Preference.PreferenceItem.TrackerPreference(
                         tracker = trackerManager.bangumi,
-                        login = { context.openInBrowser(BangumiApi.authUrl(), forceDefaultBrowser = true) },
-                        logout = { dialog = LogoutDialog(trackerManager.bangumi) },
+                        login = { navigator.push(SettingsMultiAccountTrackerScreen(trackerManager.bangumi.id)) },
+                        logout = { navigator.push(SettingsMultiAccountTrackerScreen(trackerManager.bangumi.id)) },
                     ),
                     // KMK -->
                     Preference.PreferenceItem.TrackerPreference(
                         tracker = trackerManager.mangaBaka,
-                        login = { context.openInBrowser(MangaBakaApi.authUrl(), forceDefaultBrowser = true) },
-                        logout = { dialog = LogoutDialog(trackerManager.mangaBaka) },
+                        login = { navigator.push(SettingsMultiAccountTrackerScreen(trackerManager.mangaBaka.id)) },
+                        logout = { navigator.push(SettingsMultiAccountTrackerScreen(trackerManager.mangaBaka.id)) },
                     ),
                     Preference.PreferenceItem.TrackerPreference(
                         tracker = trackerManager.hikka,
-                        login = { context.openInBrowser(HikkaApi.authUrl(), forceDefaultBrowser = true) },
-                        logout = { dialog = LogoutDialog(trackerManager.hikka) },
+                        login = { navigator.push(SettingsMultiAccountTrackerScreen(trackerManager.hikka.id)) },
+                        logout = { navigator.push(SettingsMultiAccountTrackerScreen(trackerManager.hikka.id)) },
                     ),
                     Preference.PreferenceItem.TrackerPreference(
                         tracker = trackerManager.comicK,
-                        login = { context.openInBrowser(ComicKApi.authUrl(), forceDefaultBrowser = true) },
-                        logout = { dialog = LogoutDialog(trackerManager.comicK) },
+                        login = { navigator.push(SettingsMultiAccountTrackerScreen(trackerManager.comicK.id)) },
+                        logout = { navigator.push(SettingsMultiAccountTrackerScreen(trackerManager.comicK.id)) },
                     ),
                     Preference.PreferenceItem.TrackerPreference(
                         tracker = trackerManager.animePlanet,

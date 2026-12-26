@@ -32,6 +32,8 @@ import eu.kanade.domain.manga.interactor.GetExcludedScanlators
 import eu.kanade.domain.manga.interactor.GetPagePreviews
 import eu.kanade.domain.manga.interactor.SetExcludedScanlators
 import eu.kanade.domain.manga.interactor.SmartSearchMerge
+import eu.kanade.domain.manga.interactor.StartRereading
+import eu.kanade.domain.manga.interactor.StopRereading
 import eu.kanade.domain.manga.interactor.UpdateManga
 import eu.kanade.domain.manga.model.PagePreview
 import eu.kanade.domain.manga.model.chaptersFiltered
@@ -216,6 +218,10 @@ class MangaScreenModel(
     private val setMangaChapterFlags: SetMangaChapterFlags = Injekt.get(),
     private val setMangaDefaultChapterFlags: SetMangaDefaultChapterFlags = Injekt.get(),
     private val setReadStatus: SetReadStatus = Injekt.get(),
+    // KMK -->
+    private val startRereadingInteractor: StartRereading = Injekt.get(),
+    private val stopRereadingInteractor: StopRereading = Injekt.get(),
+    // KMK <--
     private val updateChapter: UpdateChapter = Injekt.get(),
     private val updateManga: UpdateManga = Injekt.get(),
     private val getCategories: GetCategories = Injekt.get(),
@@ -1917,6 +1923,8 @@ class MangaScreenModel(
 
         // KMK -->
         data object ClearManga : Dialog
+        data object ConfirmStartReread : Dialog
+        data object ConfirmStopReread : Dialog
         // KMK <--
 
         data object SettingsSheet : Dialog
@@ -1983,6 +1991,39 @@ class MangaScreenModel(
     // KMK -->
     fun showClearMangaDialog() {
         updateSuccessState { it.copy(dialog = Dialog.ClearManga) }
+    }
+
+    fun showStartRereadDialog() {
+        updateSuccessState { it.copy(dialog = Dialog.ConfirmStartReread) }
+    }
+
+    fun showStopRereadDialog() {
+        updateSuccessState { it.copy(dialog = Dialog.ConfirmStopReread) }
+    }
+
+    fun startRereading() {
+        val manga = successState?.manga ?: return
+        screenModelScope.launchIO {
+            when (startRereadingInteractor.await(manga)) {
+                is StartRereading.Result.Success -> {
+                    withUIContext {
+                        context.toast(tachiyomi.i18n.kmk.KMR.strings.started_rereading)
+                    }
+                }
+                StartRereading.Result.Failure -> Unit
+            }
+        }
+    }
+
+    fun stopRereading() {
+        val manga = successState?.manga ?: return
+        screenModelScope.launchIO {
+            if (stopRereadingInteractor.await(manga) == StopRereading.Result.Success) {
+                withUIContext {
+                    context.toast(tachiyomi.i18n.kmk.KMR.strings.stopped_rereading)
+                }
+            }
+        }
     }
     // KMK <--
 

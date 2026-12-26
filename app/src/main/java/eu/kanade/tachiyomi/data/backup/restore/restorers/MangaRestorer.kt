@@ -156,6 +156,9 @@ class MangaRestorer(
             // KMK -->
             notes = newer.notes,
             memo = newer.memo,
+            rereadCount = max(this.rereadCount, newer.rereadCount),
+            rereading = newer.rereading,
+            rereadStartedAt = newer.rereadStartedAt,
             // KMK <--
             initialized = this.initialized || newer.initialized,
             version = newer.version,
@@ -191,6 +194,11 @@ class MangaRestorer(
                 isSyncing = 1,
                 notes = manga.notes,
                 memo = manga.memo.let(MemoColumnAdapter::encode),
+                // KMK -->
+                rereadCount = manga.rereadCount.toLong(),
+                rereading = manga.rereading,
+                rereadStartedAt = manga.rereadStartedAt,
+                // KMK <--
             )
         }
         return manga
@@ -358,6 +366,11 @@ class MangaRestorer(
                 version = manga.version,
                 notes = manga.notes,
                 memo = manga.memo,
+                // KMK -->
+                rereadCount = manga.rereadCount.toLong(),
+                rereading = manga.rereading,
+                rereadStartedAt = manga.rereadStartedAt,
+                // KMK <--
             )
             mangasQueries.selectLastInsertedRowId()
         }

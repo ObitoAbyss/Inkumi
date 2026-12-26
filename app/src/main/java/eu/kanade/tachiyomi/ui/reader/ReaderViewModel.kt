@@ -10,6 +10,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.chapter.model.toDbChapter
+import eu.kanade.domain.manga.interactor.CompleteRereadIfNeeded
 import eu.kanade.domain.manga.interactor.SetMangaViewerFlags
 import eu.kanade.domain.manga.model.readerOrientation
 import eu.kanade.domain.manga.model.readingMode
@@ -129,6 +130,9 @@ class ReaderViewModel @JvmOverloads constructor(
     private val getNextChapters: GetNextChapters = Injekt.get(),
     private val upsertHistory: UpsertHistory = Injekt.get(),
     private val updateChapter: UpdateChapter = Injekt.get(),
+    // KMK -->
+    private val completeRereadIfNeeded: CompleteRereadIfNeeded = Injekt.get(),
+    // KMK <--
     private val setMangaViewerFlags: SetMangaViewerFlags = Injekt.get(),
     private val getIncognitoState: GetIncognitoState = Injekt.get(),
     private val libraryPreferences: LibraryPreferences = Injekt.get(),
@@ -857,6 +861,14 @@ class ReaderViewModel @JvmOverloads constructor(
                     lastPageRead = readerChapter.chapter.last_page_read.toLong(),
                 ),
             )
+
+            // KMK -->
+            if (readerChapter.chapter.read) {
+                manga?.let { currentManga ->
+                    viewModelScope.launchNonCancellable { completeRereadIfNeeded.await(currentManga.id) }
+                }
+            }
+            // KMK <--
 
             // SY -->
             // Check if syncing is enabled for chapter open:

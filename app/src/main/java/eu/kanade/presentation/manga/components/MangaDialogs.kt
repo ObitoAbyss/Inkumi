@@ -232,3 +232,67 @@ fun SetIntervalDialog(
         },
     )
 }
+
+// KMK -->
+@Composable
+fun StartRereadingDialog(
+    onDismissRequest: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        dismissButton = {
+            TextButton(onClick = onDismissRequest) {
+                Text(text = stringResource(MR.strings.action_cancel))
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onConfirm()
+                    onDismissRequest()
+                },
+            ) {
+                Text(text = stringResource(KMR.strings.action_start_rereading))
+            }
+        },
+        title = {
+            Text(text = stringResource(KMR.strings.action_start_rereading))
+        },
+        text = {
+            Text(text = stringResource(KMR.strings.confirm_start_rereading))
+        },
+    )
+}
+
+@Composable
+fun StopRereadingDialog(
+    onDismissRequest: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        dismissButton = {
+            TextButton(onClick = onDismissRequest) {
+                Text(text = stringResource(MR.strings.action_cancel))
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onConfirm()
+                    onDismissRequest()
+                },
+            ) {
+                Text(text = stringResource(KMR.strings.action_stop_rereading))
+            }
+        },
+        title = {
+            Text(text = stringResource(KMR.strings.action_stop_rereading))
+        },
+        text = {
+            Text(text = stringResource(KMR.strings.confirm_stop_rereading))
+        },
+    )
+}
+// KMK <--

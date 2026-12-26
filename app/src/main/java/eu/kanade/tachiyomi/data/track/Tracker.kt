@@ -24,6 +24,11 @@ interface Tracker {
 
     val supportsPrivateTracking: Boolean
 
+    // KMK -->
+    val supportsRereadCount: Boolean
+        get() = false
+    // KMK <--
+
     @DrawableRes
     fun getLogo(): Int
 

@@ -194,6 +194,11 @@ class MangaRepositoryImpl(
                     isSyncing = 0,
                     notes = value.notes,
                     memo = value.memo?.let(MemoColumnAdapter::encode),
+                    // KMK -->
+                    rereadCount = value.rereadCount?.toLong(),
+                    rereading = value.rereading,
+                    rereadStartedAt = value.rereadStartedAt,
+                    // KMK <--
                 )
             }
         }

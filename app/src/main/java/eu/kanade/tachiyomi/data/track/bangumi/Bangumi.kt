@@ -4,23 +4,128 @@ import dev.icerock.moko.resources.StringResource
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.BaseTracker
+import eu.kanade.tachiyomi.data.track.MultiAccountPrefsHelper
+import eu.kanade.tachiyomi.data.track.MultiAccountTracker
+import eu.kanade.tachiyomi.data.track.TrackerAccountSummary
 import eu.kanade.tachiyomi.data.track.bangumi.dto.BGMOAuth
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
+import logcat.LogPriority
+import tachiyomi.core.common.preference.PreferenceStore
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import uy.kohesive.injekt.injectLazy
+import java.util.concurrent.ConcurrentHashMap
 import tachiyomi.domain.track.model.Track as DomainTrack
 
-class Bangumi(id: Long) : BaseTracker(id, "Bangumi") {
+// KMK -->
+class Bangumi(id: Long) : BaseTracker(id, "Bangumi"), MultiAccountTracker {
+// KMK <--
 
     private val json: Json by injectLazy()
+    // KMK -->
+    private val preferenceStore: PreferenceStore by injectLazy()
+    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private val interceptor by lazy { BangumiInterceptor(this) }
+    private data class AccountSession(
+        val interceptor: BangumiInterceptor,
+        val api: BangumiApi,
+    )
 
-    private val api by lazy { BangumiApi(id, client, interceptor) }
+    private val sessions = ConcurrentHashMap<String, AccountSession>()
+    private val accountsHelper by lazy {
+        MultiAccountPrefsHelper(
+            tracker = this,
+            trackPreferences = trackPreferences,
+            preferenceStore = preferenceStore,
+            json = json,
+            itemSerializer = BangumiAccount.serializer(),
+            idOf = { it.id },
+            isDefaultOf = { it.isDefault },
+            withDefault = { acc, isDefault -> acc.copy(isDefault = isDefault) },
+            toSummary = { acc ->
+                TrackerAccountSummary(
+                    id = acc.id,
+                    displayName = acc.username.ifBlank { acc.id },
+                    isDefault = acc.isDefault,
+                    isExpired = false,
+                )
+            },
+            legacyMigrator = {
+                val legacyUsername = super.getUsername()
+                val legacyToken = restoreLegacyToken()
+                if (legacyUsername.isNotBlank() && legacyToken != null) {
+                    BangumiAccount(
+                        id = legacyUsername,
+                        username = legacyUsername,
+                        oauth = legacyToken,
+                        isDefault = true,
+                    )
+                } else {
+                    null
+                }
+            },
+            syncLegacyPrefs = { primary ->
+                if (primary != null) {
+                    saveCredentials(primary.username, primary.oauth.accessToken)
+                    trackPreferences.trackToken(this).set(json.encodeToString(primary.oauth))
+                } else {
+                    super.logout()
+                    trackPreferences.trackToken(this).delete()
+                }
+            },
+        )
+    }
+
+    override val isLoggedIn: Boolean
+        get() = accountsHelper.getAccounts().isNotEmpty()
+
+    override val isLoggedInFlow: Flow<Boolean>
+        get() = accountsHelper.accountsFlow.map { it.isNotEmpty() }
+
+    override fun isAccountLoggedIn(accountId: String): Boolean {
+        return accountsHelper.accountFor(accountId) != null
+    }
+
+    override fun getAccountSummaries(): List<TrackerAccountSummary> = accountsHelper.getSummaries()
+
+    override val accountSummariesFlow: Flow<List<TrackerAccountSummary>>
+        get() = accountsHelper.summariesFlow
+
+    override fun defaultAccountId(): String = accountsHelper.defaultAccountId()
+
+    override fun setDefaultAccount(accountId: String) = accountsHelper.setDefault(accountId)
+
+    override fun logoutAccount(accountId: String) {
+        sessions.remove(accountId)?.interceptor?.newAuth(null, persist = false)
+        if (accountsHelper.removeAccount(accountId)) {
+            cleanupScope.launch { accountsHelper.deleteAccountTracks(accountId) }
+        }
+    }
+
+    private fun resolveAccount(accountId: String): BangumiAccount? = accountsHelper.accountFor(accountId)
+
+    private fun sessionFor(accountId: String): AccountSession {
+        val resolvedId = resolveAccount(accountId)?.id ?: accountId
+        return sessions.getOrPut(resolvedId) {
+            val account = resolveAccount(resolvedId)
+            val interceptor = BangumiInterceptor(this, resolvedId, account?.oauth)
+            AccountSession(interceptor, BangumiApi(id, client, interceptor))
+        }
+    }
+
+    private fun apiFor(accountId: String = ""): BangumiApi = sessionFor(accountId).api
+    // KMK <--
 
     override val supportsPrivateTracking: Boolean = true
 
@@ -31,7 +136,11 @@ class Bangumi(id: Long) : BaseTracker(id, "Bangumi") {
     }
 
     private suspend fun add(track: Track): Track {
-        return api.addLibManga(track)
+        // KMK -->
+        val accountId = resolveAccount(track.account_id)?.id ?: defaultAccountId()
+        track.account_id = accountId
+        return apiFor(accountId).addLibManga(track)
+        // KMK <--
     }
 
     override suspend fun update(track: Track, didReadChapter: Boolean): Track {
@@ -45,11 +154,20 @@ class Bangumi(id: Long) : BaseTracker(id, "Bangumi") {
             }
         }
 
-        return api.updateLibManga(track)
+        // KMK -->
+        val accountId = resolveAccount(track.account_id)?.id ?: defaultAccountId()
+        track.account_id = accountId
+        return apiFor(accountId).updateLibManga(track)
+        // KMK <--
     }
 
     override suspend fun bind(track: Track, hasReadChapters: Boolean): Track {
-        val statusTrack = api.statusLibManga(track, getUsername())
+        // KMK -->
+        val account = resolveAccount(track.account_id)
+            ?: throw Exception("Not authenticated with Bangumi")
+        track.account_id = account.id
+        val statusTrack = apiFor(account.id).statusLibManga(track, account.username)
+        // KMK <--
         return if (statusTrack != null) {
             track.copyPersonalFrom(statusTrack, copyRemotePrivate = false)
             track.library_id = statusTrack.library_id
@@ -69,16 +187,30 @@ class Bangumi(id: Long) : BaseTracker(id, "Bangumi") {
         }
     }
 
-    override suspend fun search(query: String): List<TrackSearch> {
-        return api.search(query)
+    override suspend fun search(query: String): List<TrackSearch> =
+        // KMK -->
+        search(query, defaultAccountId())
+
+    override suspend fun search(query: String, accountId: String): List<TrackSearch> {
+        return apiFor(accountId).search(query)
     }
+    // KMK <--
 
     override suspend fun getMangaMetadata(track: DomainTrack): TrackMangaMetadata {
-        return api.getMangaMetadata(track)
+        // KMK -->
+        val accountId = resolveAccount(track.accountId)?.id ?: defaultAccountId()
+        return apiFor(accountId).getMangaMetadata(track)
+        // KMK <--
     }
 
     override suspend fun refresh(track: Track): Track {
-        val remoteStatusTrack = api.statusLibManga(track, getUsername()) ?: throw Exception("Could not find manga")
+        // KMK -->
+        val account = resolveAccount(track.account_id)
+            ?: throw Exception("Not authenticated with Bangumi")
+        track.account_id = account.id
+        val remoteStatusTrack = apiFor(account.id).statusLibManga(track, account.username)
+            ?: throw Exception("Could not find manga")
+        // KMK <--
         track.copyPersonalFrom(remoteStatusTrack)
         return track
     }
@@ -107,35 +239,70 @@ class Bangumi(id: Long) : BaseTracker(id, "Bangumi") {
     override suspend fun login(username: String, password: String) = login(password)
 
     suspend fun login(code: String) {
+        // KMK -->
         try {
-            val oauth = api.accessToken(code)
-            interceptor.newAuth(oauth)
+            val tempInterceptor = BangumiInterceptor(this, accountId = "", initialOAuth = null)
+            val tempApi = BangumiApi(id, client, tempInterceptor)
+            val oauth = tempApi.accessToken(code)
+            tempInterceptor.newAuth(oauth, persist = false)
             // Users can set a 'username' (not nickname) once which effectively
             // replaces the stringified ID in certain queries.
             // If no username is set, the API returns the user ID as a strings
-            val username = api.getUsername()
-            saveCredentials(username, oauth.accessToken)
-        } catch (_: Throwable) {
-            logout()
+            val username = tempApi.getUsername()
+            val normalizedOAuth = BGMOAuth(
+                oauth.accessToken,
+                oauth.tokenType,
+                System.currentTimeMillis() / 1000,
+                oauth.expiresIn,
+                oauth.refreshToken,
+                oauth.userId,
+            )
+            val saved = accountsHelper.upsertAccount(
+                BangumiAccount(
+                    id = username,
+                    username = username,
+                    oauth = normalizedOAuth,
+                ),
+            )
+            val newInterceptor = BangumiInterceptor(this, saved.id, saved.oauth)
+            sessions[saved.id]?.interceptor?.newAuth(null, persist = false)
+            sessions[saved.id] = AccountSession(newInterceptor, BangumiApi(id, client, newInterceptor))
+            accountsHelper.adoptLegacyTracksIfNeeded()
+        } catch (e: Throwable) {
+            if (e is CancellationException) throw e
+            logcat(LogPriority.ERROR, e) { "Bangumi login failed" }
+            if (accountsHelper.getAccounts().isEmpty()) {
+                logout()
+            }
         }
+        // KMK <--
     }
 
-    fun saveToken(oauth: BGMOAuth?) {
-        trackPreferences.trackToken(this).set(json.encodeToString(oauth))
+    // KMK -->
+    fun saveToken(oauth: BGMOAuth?, accountId: String = defaultAccountId()) {
+        if (oauth == null || accountId.isBlank()) return
+        accountsHelper.updateAccount(accountId) { it.copy(oauth = oauth) }
     }
 
-    fun restoreToken(): BGMOAuth? {
+    fun restoreToken(accountId: String = defaultAccountId()): BGMOAuth? {
+        return resolveAccount(accountId)?.oauth ?: restoreLegacyToken()
+    }
+
+    private fun restoreLegacyToken(): BGMOAuth? {
         return try {
             json.decodeFromString<BGMOAuth>(trackPreferences.trackToken(this).get())
         } catch (_: Exception) {
             null
         }
     }
+    // KMK <--
 
     override fun logout() {
-        super.logout()
-        trackPreferences.trackToken(this).delete()
-        interceptor.newAuth(null)
+        // KMK -->
+        sessions.values.forEach { it.interceptor.newAuth(null, persist = false) }
+        sessions.clear()
+        accountsHelper.clearAll()
+        // KMK <--
     }
 
     companion object {

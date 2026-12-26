@@ -46,6 +46,11 @@ data class Manga(
     val version: Long,
     val notes: String,
     val memo: JsonObject,
+    // KMK -->
+    val rereadCount: Int = 0,
+    val rereading: Boolean = false,
+    val rereadStartedAt: Long = 0L,
+    // KMK <--
 ) : JavaSerializable {
 
     // SY -->
@@ -179,6 +184,11 @@ data class Manga(
             version = 0L,
             notes = "",
             memo = JsonObject.EMPTY,
+            // KMK -->
+            rereadCount = 0,
+            rereading = false,
+            rereadStartedAt = 0L,
+            // KMK <--
         )
 
         // SY -->

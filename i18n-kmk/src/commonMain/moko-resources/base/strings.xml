@@ -459,4 +459,13 @@
     <string name="anilist_score_5">5 Stars (0–5 ★)</string>
     <string name="anilist_score_3">Smiley (3-Point)</string>
     <string name="anilist_score_10_decimal">10-Point Decimal (0.0–10.0)</string>
+    <!-- Manga rereading -->
+    <string name="action_start_rereading">Start rereading</string>
+    <string name="action_stop_rereading">Stop rereading</string>
+    <string name="confirm_start_rereading">All chapters will be marked as unread so you can read them again. Tracked services will be switched to their rereading state.</string>
+    <string name="confirm_stop_rereading">Chapters that existed when the reread started will be marked as read again. Chapters released while rereading are left unread.</string>
+    <string name="started_rereading">Started rereading</string>
+    <string name="stopped_rereading">Stopped rereading</string>
+    <string name="rereading_label">Rereading</string>
+    <string name="manga_reread_count_button">Reread ×%1$d</string>
 </resources>

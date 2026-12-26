@@ -53,6 +53,12 @@ class BackupManga(
     @ProtoNumber(602) var customStatus: Int = 0,
     @ProtoNumber(603) var customThumbnailUrl: String? = null,
 
+    // KMK -->
+    @ProtoNumber(610) var rereadCount: Int = 0,
+    @ProtoNumber(611) var rereading: Boolean = false,
+    @ProtoNumber(612) var rereadStartedAt: Long = 0,
+    // KMK <--
+
     // J2K specific values
     @ProtoNumber(800) var customTitle: String? = null,
     @ProtoNumber(801) var customArtist: String? = null,
@@ -86,6 +92,11 @@ class BackupManga(
             notes = this@BackupManga.notes,
             initialized = this@BackupManga.initialized,
             memo = MemoColumnAdapter.decode(this@BackupManga.memo),
+            // KMK -->
+            rereadCount = this@BackupManga.rereadCount,
+            rereading = this@BackupManga.rereading,
+            rereadStartedAt = this@BackupManga.rereadStartedAt,
+            // KMK <--
         )
     }
 }

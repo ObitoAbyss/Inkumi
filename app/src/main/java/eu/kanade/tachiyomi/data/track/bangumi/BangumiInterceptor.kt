@@ -8,29 +8,51 @@ import okhttp3.Interceptor
 import okhttp3.Response
 import uy.kohesive.injekt.injectLazy
 
-class BangumiInterceptor(private val bangumi: Bangumi) : Interceptor {
+class BangumiInterceptor(
+    private val bangumi: Bangumi,
+    // KMK -->
+    private val accountId: String = "",
+    initialOAuth: BGMOAuth? = null,
+    // KMK <--
+) : Interceptor {
 
     private val json: Json by injectLazy()
 
     /**
      * OAuth object used for authenticated requests.
      */
-    private var oauth: BGMOAuth? = bangumi.restoreToken()
+    // KMK -->
+    private var oauth: BGMOAuth? = initialOAuth ?: if (accountId.isNotBlank()) bangumi.restoreToken(accountId) else null
+    // KMK <--
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val originalRequest = chain.request()
 
-        var currAuth: BGMOAuth = oauth ?: throw Exception("Not authenticated with Bangumi")
+        val currAuth: BGMOAuth = oauth ?: throw Exception("Not authenticated with Bangumi")
 
-        if (currAuth.isExpired()) {
-            val response = chain.proceed(BangumiApi.refreshTokenRequest(currAuth.refreshToken!!))
-            if (response.isSuccessful) {
-                currAuth = json.decodeFromString<BGMOAuth>(response.body.string())
-                newAuth(currAuth)
-            } else {
-                response.close()
+        // KMK -->
+        // Refresh access token if expired, synchronized per account so concurrent calls don't race.
+        val activeAuth = if (currAuth.isExpired()) {
+            synchronized(this) {
+                val latest = oauth ?: throw Exception("Not authenticated with Bangumi")
+                if (latest.isExpired()) {
+                    val response = chain.proceed(BangumiApi.refreshTokenRequest(latest.refreshToken!!))
+                    if (response.isSuccessful) {
+                        val refreshed = json.decodeFromString<BGMOAuth>(response.body.string())
+                        newAuth(refreshed, persist = accountId.isNotBlank())
+                        oauth ?: refreshed
+                    } else {
+                        response.close()
+                        latest
+                    }
+                } else {
+                    latest
+                }
             }
+        } else {
+            currAuth
         }
+        // KMK <--
 
         return originalRequest.newBuilder()
             .header(
@@ -38,14 +60,14 @@ class BangumiInterceptor(private val bangumi: Bangumi) : Interceptor {
                 "Komikku v${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})",
             )
             .apply {
-                addHeader("Authorization", "Bearer ${currAuth.accessToken}")
+                addHeader("Authorization", "Bearer ${activeAuth.accessToken}")
             }
             .build()
             .let(chain::proceed)
     }
 
-    fun newAuth(oauth: BGMOAuth?) {
-        this.oauth = if (oauth == null) {
+    fun newAuth(oauth: BGMOAuth?, persist: Boolean = true) {
+        val normalized = if (oauth == null) {
             null
         } else {
             BGMOAuth(
@@ -54,10 +76,15 @@ class BangumiInterceptor(private val bangumi: Bangumi) : Interceptor {
                 System.currentTimeMillis() / 1000,
                 oauth.expiresIn,
                 oauth.refreshToken,
-                this.oauth?.userId,
+                this.oauth?.userId ?: oauth.userId,
             )
         }
+        this.oauth = normalized
 
-        bangumi.saveToken(oauth)
+        // KMK -->
+        if (persist && accountId.isNotBlank()) {
+            bangumi.saveToken(normalized, accountId)
+        }
+        // KMK <--
     }
 }

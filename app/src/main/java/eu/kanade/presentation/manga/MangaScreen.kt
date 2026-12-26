@@ -201,6 +201,8 @@ fun MangaScreen(
     getMangaState: @Composable (Manga) -> State<Manga>,
     onClickSourceSettingsClicked: (() -> Unit)?,
     onClearManga: () -> Unit,
+    onStartRereadingClicked: (() -> Unit)? = null,
+    onStopRereadingClicked: (() -> Unit)? = null,
     onOpenMangaFolder: (() -> Unit)?,
     onRelatedMangasScreenClick: () -> Unit,
     onRelatedMangaClick: (Manga) -> Unit,
@@ -271,6 +273,8 @@ fun MangaScreen(
             getMangaState = getMangaState,
             onClickSourceSettingsClicked = onClickSourceSettingsClicked,
             onClearManga = onClearManga,
+            onStartRereadingClicked = onStartRereadingClicked,
+            onStopRereadingClicked = onStopRereadingClicked,
             onOpenMangaFolder = onOpenMangaFolder,
             onRelatedMangasScreenClick = onRelatedMangasScreenClick,
             onRelatedMangaClick = onRelatedMangaClick,
@@ -334,6 +338,8 @@ fun MangaScreen(
             getMangaState = getMangaState,
             onClickSourceSettingsClicked = onClickSourceSettingsClicked,
             onClearManga = onClearManga,
+            onStartRereadingClicked = onStartRereadingClicked,
+            onStopRereadingClicked = onStopRereadingClicked,
             onOpenMangaFolder = onOpenMangaFolder,
             onRelatedMangasScreenClick = onRelatedMangasScreenClick,
             onRelatedMangaClick = onRelatedMangaClick,
@@ -414,6 +420,8 @@ private fun MangaScreenSmallImpl(
     getMangaState: @Composable ((Manga) -> State<Manga>),
     onClickSourceSettingsClicked: (() -> Unit)?,
     onClearManga: () -> Unit,
+    onStartRereadingClicked: (() -> Unit)? = null,
+    onStopRereadingClicked: (() -> Unit)? = null,
     onOpenMangaFolder: (() -> Unit)?,
     onRelatedMangasScreenClick: () -> Unit,
     onRelatedMangaClick: (Manga) -> Unit,
@@ -494,6 +502,8 @@ private fun MangaScreenSmallImpl(
                 // KMK -->
                 onClickSourceSettings = onClickSourceSettingsClicked,
                 onClearManga = onClearManga,
+                onStartRereadingClick = onStartRereadingClicked,
+                onStopRereadingClick = onStopRereadingClicked,
                 onOpenMangaFolder = onOpenMangaFolder,
                 onClickRelatedMangas = onRelatedMangasScreenClick.takeIf {
                     !expandRelatedMangas &&
@@ -660,6 +670,13 @@ private fun MangaScreenSmallImpl(
                             // KMK -->
                             status = state.manga.status,
                             interval = state.manga.fetchInterval,
+                            rereadCount = state.manga.rereadCount,
+                            isRereading = state.manga.rereading,
+                            onRereadClicked = if (state.manga.rereading) {
+                                onStopRereadingClicked
+                            } else {
+                                onStartRereadingClicked
+                            },
                             // KMK <--
                         )
                     }
@@ -876,6 +893,8 @@ private fun MangaScreenLargeImpl(
     getMangaState: @Composable ((Manga) -> State<Manga>),
     onClickSourceSettingsClicked: (() -> Unit)?,
     onClearManga: () -> Unit,
+    onStartRereadingClicked: (() -> Unit)? = null,
+    onStopRereadingClicked: (() -> Unit)? = null,
     onOpenMangaFolder: (() -> Unit)?,
     onRelatedMangasScreenClick: () -> Unit,
     onRelatedMangaClick: (Manga) -> Unit,
@@ -948,6 +967,8 @@ private fun MangaScreenLargeImpl(
                 // KMK -->
                 onClickSourceSettings = onClickSourceSettingsClicked,
                 onClearManga = onClearManga,
+                onStartRereadingClick = onStartRereadingClicked,
+                onStopRereadingClick = onStopRereadingClicked,
                 onOpenMangaFolder = onOpenMangaFolder,
                 onClickRelatedMangas = onRelatedMangasScreenClick.takeIf {
                     !expandRelatedMangas &&
@@ -1108,6 +1129,13 @@ private fun MangaScreenLargeImpl(
                             // KMK -->
                             status = state.manga.status,
                             interval = state.manga.fetchInterval,
+                            rereadCount = state.manga.rereadCount,
+                            isRereading = state.manga.rereading,
+                            onRereadClicked = if (state.manga.rereading) {
+                                onStopRereadingClicked
+                            } else {
+                                onStartRereadingClicked
+                            },
                             // KMK <--
                         )
                         // SY -->

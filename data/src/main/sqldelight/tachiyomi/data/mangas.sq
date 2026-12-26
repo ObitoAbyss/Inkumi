@@ -31,7 +31,12 @@ CREATE TABLE mangas(
     version INTEGER NOT NULL DEFAULT 0,
     is_syncing INTEGER NOT NULL DEFAULT 0,
     notes TEXT NOT NULL DEFAULT "",
-    memo BLOB AS JsonObject NOT NULL DEFAULT (CAST('{}' AS BLOB))
+    memo BLOB AS JsonObject NOT NULL DEFAULT (CAST('{}' AS BLOB)),
+    -- KMK -->
+    reread_count INTEGER NOT NULL DEFAULT 0,
+    rereading INTEGER AS Boolean NOT NULL DEFAULT 0,
+    reread_started_at INTEGER NOT NULL DEFAULT 0
+    -- KMK <--
 );
 
 CREATE INDEX library_favorite_index ON mangas(favorite) WHERE favorite = 1;
@@ -226,8 +231,8 @@ AND (
 );
 
 insert:
-INSERT INTO mangas(source, url, artist, author, description, genre, title, status, thumbnail_url, favorite, last_update, next_update, initialized, viewer, chapter_flags, cover_last_modified, date_added, update_strategy, calculate_interval, last_modified_at, version, notes, memo)
-VALUES (:source, :url, :artist, :author, :description, :genre, :title, :status, :thumbnailUrl, :favorite, :lastUpdate, :nextUpdate, :initialized, :viewerFlags, :chapterFlags, :coverLastModified, :dateAdded, :updateStrategy, :calculateInterval, 0, :version, :notes, :memo);
+INSERT INTO mangas(source, url, artist, author, description, genre, title, status, thumbnail_url, favorite, last_update, next_update, initialized, viewer, chapter_flags, cover_last_modified, date_added, update_strategy, calculate_interval, last_modified_at, version, notes, memo, reread_count, rereading, reread_started_at)
+VALUES (:source, :url, :artist, :author, :description, :genre, :title, :status, :thumbnailUrl, :favorite, :lastUpdate, :nextUpdate, :initialized, :viewerFlags, :chapterFlags, :coverLastModified, :dateAdded, :updateStrategy, :calculateInterval, 0, :version, :notes, :memo, :rereadCount, :rereading, :rereadStartedAt);
 
 update:
 UPDATE mangas SET
@@ -253,7 +258,12 @@ UPDATE mangas SET
     version = coalesce(:version, version),
     is_syncing = coalesce(:isSyncing, is_syncing),
     notes = coalesce(:notes, notes),
-    memo = coalesce(:memo, memo)
+    memo = coalesce(:memo, memo),
+    -- KMK -->
+    reread_count = coalesce(:rereadCount, reread_count),
+    rereading = coalesce(:rereading, rereading),
+    reread_started_at = coalesce(:rereadStartedAt, reread_started_at)
+    -- KMK <--
 WHERE _id = :mangaId;
 
 selectLastInsertedRowId:
