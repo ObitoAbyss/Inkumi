@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import eu.kanade.presentation.util.mangaCoverSharedKey
 import eu.kanade.tachiyomi.ui.library.LibraryDisplayEntry
 import exh.util.isLewd
 import tachiyomi.domain.library.model.LibraryManga
@@ -28,6 +29,7 @@ internal fun LibraryComfortableGrid(
     // KMK <--
     onClickSeriesFolder: (Long) -> Unit = {},
     onLongClickSeriesFolder: (Long) -> Unit = {},
+    enableSharedElement: Boolean = false,
 ) {
     val isSearching = !searchQuery.isNullOrBlank()
     val reducedMotion = rememberReducedMotion()
@@ -74,6 +76,7 @@ internal fun LibraryComfortableGrid(
                         title = manga.title,
                         isLewd = manga.isLewd(),
                         coverData = coverData,
+                        sharedElementKey = if (enableSharedElement) mangaCoverSharedKey(manga.id) else null,
                         coverBadgeStart = {
                             DownloadsBadge(count = libraryItem.downloadCount)
                             UnreadBadge(count = libraryItem.unreadCount)

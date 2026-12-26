@@ -1,7 +1,9 @@
 package mihon.core.navigation
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import eu.kanade.presentation.more.settings.screen.SearchableRoute
 import eu.kanade.presentation.more.settings.screen.SettingsAchievementsRoute
 import eu.kanade.presentation.more.settings.screen.SettingsAdvancedRoute
@@ -40,6 +42,7 @@ import eu.kanade.presentation.more.settings.screen.debug.DebugInfoScreen
 import eu.kanade.presentation.more.settings.screen.debug.LogViewerScreen
 import eu.kanade.presentation.more.settings.screen.debug.WorkerInfoScreen
 import eu.kanade.presentation.more.settings.screen.downloaded.DownloadedContentScreen
+import eu.kanade.presentation.util.LocalRootNavAnimatedContentScope
 import eu.kanade.tachiyomi.ui.browse.extension.ExtensionsRoute
 import eu.kanade.tachiyomi.ui.browse.extension.ExtensionsScreen
 import eu.kanade.tachiyomi.ui.category.CategoryScreen
@@ -80,6 +83,7 @@ import exh.ui.metadata.MetadataViewScreen
 import mihon.core.navigation.util.LocalBackStack
 import mihon.core.navigation.util.OverlaySheetScene
 import mihon.core.navigation.util.TwoPaneSettingsScene
+import mihon.core.navigation.util.sharedElementHeroTransition
 import mihon.feature.libraryimport.ui.ImportEntrySearchScreen
 import mihon.feature.libraryimport.ui.ImportSessionScreen
 import mihon.feature.libraryimport.ui.ImportSessionsScreen
@@ -89,11 +93,19 @@ import mihon.feature.upcoming.UpcomingScreen
 
 fun EntryProviderScope<NavKey>.appEntries() {
     entry<HomeRoute> {
-        HomeScreen()
+        CompositionLocalProvider(
+            LocalRootNavAnimatedContentScope provides LocalNavAnimatedContentScope.current,
+        ) {
+            HomeScreen()
+        }
     }
     // KMK --> Host for a Library Search started from another screen (#55)
     entry<LibrarySearchRoute> {
-        HomeScreen()
+        CompositionLocalProvider(
+            LocalRootNavAnimatedContentScope provides LocalNavAnimatedContentScope.current,
+        ) {
+            HomeScreen()
+        }
     }
     // KMK <--
     entry<DeepLinkRoute> { route ->
@@ -154,7 +166,7 @@ fun EntryProviderScope<NavKey>.appEntries() {
         )
     }
 
-    entry<MangaRoute> { route ->
+    entry<MangaRoute>(metadata = sharedElementHeroTransition()) { route ->
         MangaScreen(
             mangaId = route.mangaId,
             fromSource = route.fromSource,

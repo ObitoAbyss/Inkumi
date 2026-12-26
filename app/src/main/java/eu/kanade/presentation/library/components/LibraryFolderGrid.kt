@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.presentation.util.mangaCoverSharedKey
 import eu.kanade.tachiyomi.ui.library.LibraryDisplayEntry
 import eu.kanade.tachiyomi.ui.library.LibraryItem
 import exh.util.isLewd
@@ -66,6 +67,7 @@ internal fun LibraryFolderGrid(
     onClickContinueReading: ((LibraryManga) -> Unit)?,
     onClickSeriesFolder: (Long) -> Unit = {},
     onLongClickSeriesFolder: (Long) -> Unit = {},
+    enableSharedElement: Boolean = false,
 ) {
     val reducedMotion = rememberReducedMotion()
     LazyLibraryGrid(
@@ -126,6 +128,7 @@ internal fun LibraryFolderGrid(
                         DownloadsBadge(count = libraryItem.downloadCount)
                         UnreadBadge(count = libraryItem.unreadCount)
                     }
+                    val sharedElementKey = if (enableSharedElement) mangaCoverSharedKey(manga.id) else null
                     when (displayMode) {
                         LibraryDisplayMode.List -> {
                             MangaListItem(
@@ -133,6 +136,7 @@ internal fun LibraryFolderGrid(
                                 title = manga.title,
                                 isLewd = manga.isLewd(),
                                 coverData = coverData,
+                                sharedElementKey = sharedElementKey,
                                 badge = {
                                     badges()
                                     LanguageBadge(
@@ -159,6 +163,7 @@ internal fun LibraryFolderGrid(
                                 title = manga.title,
                                 isLewd = manga.isLewd(),
                                 coverData = coverData,
+                                sharedElementKey = sharedElementKey,
                                 coverBadgeStart = { badges() },
                                 coverBadgeEnd = {
                                     LanguageBadge(
@@ -186,6 +191,7 @@ internal fun LibraryFolderGrid(
                                 title = manga.title.takeIf { displayMode == LibraryDisplayMode.CompactGrid },
                                 isLewd = manga.isLewd(),
                                 coverData = coverData,
+                                sharedElementKey = sharedElementKey,
                                 coverBadgeStart = { badges() },
                                 coverBadgeEnd = {
                                     LanguageBadge(

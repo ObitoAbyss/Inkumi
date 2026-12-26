@@ -57,6 +57,8 @@ import coil3.Image
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import eu.kanade.presentation.components.DropdownMenu
+import eu.kanade.presentation.util.mangaCoverSharedElement
+import eu.kanade.presentation.util.mangaCoverSharedKey
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.util.system.copyToClipboard
@@ -225,7 +227,9 @@ private fun MangaAndSourceTitlesLarge(
         // KMK -->
         if (usePanoramaCover && coverRatio.floatValue <= RatioSwitchToPanorama) {
             MangaCover.Panorama(
-                modifier = Modifier.fillMaxWidth(0.65f)
+                modifier = Modifier
+                    .fillMaxWidth(0.65f)
+                    .mangaCoverSharedElement(mangaCoverSharedKey(manga.id))
                     .then(if (shouldCensorLarge) Modifier.blur(16.dp) else Modifier),
                 data = ImageRequest.Builder(LocalContext.current)
                     .data(manga)
@@ -247,7 +251,9 @@ private fun MangaAndSourceTitlesLarge(
         } else {
             // KMK <--
             MangaCover.Book(
-                modifier = Modifier.fillMaxWidth(0.65f)
+                modifier = Modifier
+                    .fillMaxWidth(0.65f)
+                    .mangaCoverSharedElement(mangaCoverSharedKey(manga.id))
                     .then(if (shouldCensorLarge) Modifier.blur(16.dp) else Modifier),
                 data = ImageRequest.Builder(LocalContext.current)
                     .data(manga)
@@ -327,6 +333,7 @@ private fun MangaAndSourceTitlesSmall(
             MangaCover.Panorama(
                 modifier = Modifier
                     .sizeIn(maxHeight = 100.dp)
+                    .mangaCoverSharedElement(mangaCoverSharedKey(manga.id))
                     .then(if (shouldCensorSmall) Modifier.blur(16.dp) else Modifier)
                     .align(if (topAlignCover) Alignment.Top else Alignment.CenterVertically),
                 // KMK <--
@@ -352,6 +359,7 @@ private fun MangaAndSourceTitlesSmall(
             MangaCover.Book(
                 modifier = Modifier
                     .sizeIn(maxWidth = 100.dp)
+                    .mangaCoverSharedElement(mangaCoverSharedKey(manga.id))
                     .then(if (shouldCensorSmall) Modifier.blur(16.dp) else Modifier)
                     .align(if (topAlignCover) Alignment.Top else Alignment.CenterVertically),
                 // KMK <--

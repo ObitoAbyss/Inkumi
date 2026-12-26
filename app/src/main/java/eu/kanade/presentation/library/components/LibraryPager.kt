@@ -118,6 +118,8 @@ fun LibraryPager(
             }
         }
 
+        val isCurrentPage = page == state.currentPage
+
         // KMK -->
         // Home-screen-style folder view: subcategories render as folders while
         // manga outside any subcategory are mixed in alongside them.
@@ -139,6 +141,7 @@ fun LibraryPager(
                     onClickContinueReading = onClickContinueReading,
                     onClickSeriesFolder = onClickSeriesFolder,
                     onLongClickSeriesFolder = onLongClickSeries,
+                    enableSharedElement = isCurrentPage,
                 )
                 return@HorizontalPager
             }
@@ -161,6 +164,7 @@ fun LibraryPager(
                     onGlobalSearchClicked = onGlobalSearchClicked,
                     onClickSeriesFolder = onClickSeriesFolder,
                     onLongClickSeriesFolder = onLongClickSeries,
+                    enableSharedElement = isCurrentPage,
                 )
             }
             LibraryDisplayMode.CompactGrid, LibraryDisplayMode.CoverOnlyGrid -> {
@@ -177,6 +181,7 @@ fun LibraryPager(
                     onGlobalSearchClicked = onGlobalSearchClicked,
                     onClickSeriesFolder = onClickSeriesFolder,
                     onLongClickSeriesFolder = onLongClickSeries,
+                    enableSharedElement = isCurrentPage,
                 )
             }
             LibraryDisplayMode.ComfortableGrid -> {
@@ -192,6 +197,7 @@ fun LibraryPager(
                     onGlobalSearchClicked = onGlobalSearchClicked,
                     onClickSeriesFolder = onClickSeriesFolder,
                     onLongClickSeriesFolder = onLongClickSeries,
+                    enableSharedElement = isCurrentPage,
                 )
             }
             // KMK -->
@@ -209,6 +215,7 @@ fun LibraryPager(
                     usePanoramaCover = true,
                     onClickSeriesFolder = onClickSeriesFolder,
                     onLongClickSeriesFolder = onLongClickSeries,
+                    enableSharedElement = isCurrentPage,
                 )
             }
             LibraryDisplayMode.StaggeredGrid -> {
@@ -230,6 +237,7 @@ fun LibraryPager(
                     onLongClick = onLongClickManga,
                     onClickSeriesFolder = onClickSeriesFolder,
                     onLongClickSeriesFolder = onLongClickSeries,
+                    enableSharedElement = isCurrentPage,
                 )
             }
             // KMK <--

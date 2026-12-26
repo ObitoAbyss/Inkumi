@@ -28,6 +28,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.SubcomposeAsyncImage
+import eu.kanade.presentation.util.mangaCoverSharedElement
+import eu.kanade.presentation.util.mangaCoverSharedKey
 import eu.kanade.tachiyomi.ui.library.LibraryDisplayEntry
 import eu.kanade.tachiyomi.ui.library.LibraryItem
 import tachiyomi.domain.library.model.LibraryManga
@@ -64,6 +66,7 @@ internal fun LibraryStaggeredGrid(
     onGlobalSearchClicked: () -> Unit,
     onClickSeriesFolder: (Long) -> Unit = {},
     onLongClickSeriesFolder: (Long) -> Unit = {},
+    enableSharedElement: Boolean = false,
 ) {
     val isSearching = !searchQuery.isNullOrBlank()
     val reducedMotion = rememberReducedMotion()
@@ -133,6 +136,7 @@ internal fun LibraryStaggeredGrid(
                         seriesName = entry.seriesName.takeIf { isSearching },
                         onClick = { onClick(libraryItem.libraryManga) },
                         onLongClick = { onLongClick(libraryItem.libraryManga) },
+                        sharedElementKey = if (enableSharedElement) mangaCoverSharedKey(manga.id) else null,
                         modifier = itemModifier,
                     )
                 }
@@ -213,6 +217,7 @@ private fun LibraryStaggeredGridItem(
     seriesName: String? = null,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    sharedElementKey: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val manga = item.libraryManga.manga
@@ -231,6 +236,7 @@ private fun LibraryStaggeredGridItem(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(coverRatio)
+                .mangaCoverSharedElement(sharedElementKey)
                 .clip(MaterialTheme.shapes.extraSmall),
             loading = {
                 Box(
