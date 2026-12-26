@@ -190,6 +190,8 @@ jobs:
           HIKKA_CLIENT_SECRET: ${{ secrets.HIKKA_CLIENT_SECRET }}
           SHIKIMORI_CLIENT_ID: ${{ secrets.SHIKIMORI_CLIENT_ID }}
           SHIKIMORI_CLIENT_SECRET: ${{ secrets.SHIKIMORI_CLIENT_SECRET }}
+          BANGUMI_CLIENT_ID: ${{ secrets.BANGUMI_CLIENT_ID }}
+          BANGUMI_CLIENT_SECRET: ${{ secrets.BANGUMI_CLIENT_SECRET }}
         run: |
           flags="-Penable-updater"
           if [ -s app/google-services.json ]; then
@@ -202,6 +204,9 @@ jobs:
           fi
           if [ -n "${SHIKIMORI_CLIENT_ID:-}" ] && [ -n "${SHIKIMORI_CLIENT_SECRET:-}" ]; then
             flags="$flags -PshikimoriClientId=$SHIKIMORI_CLIENT_ID -PshikimoriClientSecret=$SHIKIMORI_CLIENT_SECRET"
+          fi
+          if [ -n "${BANGUMI_CLIENT_ID:-}" ] && [ -n "${BANGUMI_CLIENT_SECRET:-}" ]; then
+            flags="$flags -PbangumiClientId=$BANGUMI_CLIENT_ID -PbangumiClientSecret=$BANGUMI_CLIENT_SECRET"
           fi
           echo "FLAGS=$flags" >> "$GITHUB_OUTPUT"
 
