@@ -5,6 +5,9 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.DeletableTracker
+import eu.kanade.tachiyomi.data.track.MultiAccountPrefsHelper
+import eu.kanade.tachiyomi.data.track.MultiAccountTracker
+import eu.kanade.tachiyomi.data.track.TrackerAccountSummary
 import eu.kanade.tachiyomi.data.track.core.TrackerLoginMode
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
@@ -12,12 +15,20 @@ import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALOAuth
 import exh.log.xLogW
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import mihon.app.di.globalAppGraph
 import tachiyomi.i18n.MR
+import java.util.concurrent.ConcurrentHashMap
 import tachiyomi.domain.track.model.Track as DomainTrack
 
-class MyAnimeList(id: Long) : BaseTracker(id, "MyAnimeList"), DeletableTracker {
+class MyAnimeList(id: Long) : BaseTracker(id, "MyAnimeList"), DeletableTracker, MultiAccountTracker {
 
     companion object {
         const val READING = 1L
@@ -36,9 +47,99 @@ class MyAnimeList(id: Long) : BaseTracker(id, "MyAnimeList"), DeletableTracker {
     }
 
     private val json: Json by lazy { globalAppGraph.json }
+    // INKUMI -->
+    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private val interceptor by lazy { MyAnimeListInterceptor(this) }
-    private val api by lazy { MyAnimeListApi(id, client, interceptor) }
+    private data class AccountSession(
+        val interceptor: MyAnimeListInterceptor,
+        val api: MyAnimeListApi,
+    )
+
+    private val sessions = ConcurrentHashMap<String, AccountSession>()
+    private val accountsHelper by lazy {
+        MultiAccountPrefsHelper(
+            tracker = this,
+            trackPreferences = trackPreferences,
+            preferenceStore = globalAppGraph.preferenceStore,
+            json = json,
+            itemSerializer = MALAccount.serializer(),
+            idOf = { it.id },
+            isDefaultOf = { it.isDefault },
+            withDefault = { acc, isDefault -> acc.copy(isDefault = isDefault) },
+            toSummary = { acc ->
+                TrackerAccountSummary(
+                    id = acc.id,
+                    displayName = acc.username.ifBlank { acc.id },
+                    isDefault = acc.isDefault,
+                    isExpired = acc.authExpired,
+                )
+            },
+            legacyMigrator = {
+                val legacyUsername = super.getUsername()
+                val legacyOAuth = loadLegacyOAuth()
+                if (legacyUsername.isNotBlank() && legacyOAuth != null) {
+                    MALAccount(
+                        id = legacyUsername,
+                        username = legacyUsername,
+                        oauth = legacyOAuth,
+                        isDefault = true,
+                        authExpired = trackPreferences.trackAuthExpired(this).get(),
+                    )
+                } else {
+                    null
+                }
+            },
+            syncLegacyPrefs = { primary ->
+                if (primary != null) {
+                    saveCredentials(primary.username, primary.oauth.accessToken)
+                    trackPreferences.trackToken(this).set(json.encodeToString(primary.oauth))
+                    trackPreferences.trackAuthExpired(this).set(primary.authExpired)
+                } else {
+                    super.logout()
+                    trackPreferences.trackToken(this).delete()
+                    trackPreferences.trackAuthExpired(this).set(false)
+                }
+            },
+        )
+    }
+
+    override val isLoggedIn: Boolean
+        get() = accountsHelper.getAccounts().isNotEmpty()
+
+    override val isLoggedInFlow: Flow<Boolean>
+        get() = accountsHelper.accountsFlow.map { it.isNotEmpty() }
+
+    override fun isAccountLoggedIn(accountId: String): Boolean = accountsHelper.accountFor(accountId) != null
+
+    override fun getAccountSummaries(): List<TrackerAccountSummary> = accountsHelper.getSummaries()
+
+    override val accountSummariesFlow: Flow<List<TrackerAccountSummary>>
+        get() = accountsHelper.summariesFlow
+
+    override fun defaultAccountId(): String = accountsHelper.defaultAccountId()
+
+    override fun setDefaultAccount(accountId: String) = accountsHelper.setDefault(accountId)
+
+    override fun logoutAccount(accountId: String) {
+        sessions.remove(accountId)?.interceptor?.setAuth(null, persist = false)
+        if (accountsHelper.removeAccount(accountId)) {
+            cleanupScope.launch { accountsHelper.deleteAccountTracks(accountId) }
+        }
+    }
+
+    private fun resolveAccount(accountId: String): MALAccount? = accountsHelper.accountFor(accountId)
+
+    private fun sessionFor(accountId: String): AccountSession {
+        val resolvedId = resolveAccount(accountId)?.id ?: accountId
+        return sessions.getOrPut(resolvedId) {
+            val account = resolveAccount(resolvedId)
+            val interceptor = MyAnimeListInterceptor(this, resolvedId, account?.oauth)
+            AccountSession(interceptor, MyAnimeListApi(id, client, interceptor))
+        }
+    }
+
+    private fun apiFor(accountId: String = ""): MyAnimeListApi = sessionFor(accountId).api
+    // INKUMI <--
 
     override val supportsReadingDates: Boolean = true
 
@@ -75,7 +176,9 @@ class MyAnimeList(id: Long) : BaseTracker(id, "MyAnimeList"), DeletableTracker {
     }
 
     private suspend fun add(track: Track): Track {
-        return api.updateItem(track)
+        val accountId = resolveAccount(track.account_id)?.id ?: defaultAccountId()
+        track.account_id = accountId
+        return apiFor(accountId).updateItem(track)
     }
 
     override suspend fun update(track: Track, didReadChapter: Boolean): Track {
@@ -93,15 +196,20 @@ class MyAnimeList(id: Long) : BaseTracker(id, "MyAnimeList"), DeletableTracker {
             }
         }
 
-        return api.updateItem(track)
+        val accountId = resolveAccount(track.account_id)?.id ?: defaultAccountId()
+        track.account_id = accountId
+        return apiFor(accountId).updateItem(track)
     }
 
     override suspend fun delete(track: DomainTrack) {
-        api.deleteItem(track)
+        val accountId = resolveAccount(track.accountId)?.id ?: defaultAccountId()
+        apiFor(accountId).deleteItem(track)
     }
 
     override suspend fun bind(track: Track, hasReadChapters: Boolean): Track {
-        val remoteTrack = api.findListItem(track)
+        val accountId = resolveAccount(track.account_id)?.id ?: defaultAccountId()
+        track.account_id = accountId
+        val remoteTrack = apiFor(accountId).findListItem(track)
         return if (remoteTrack != null) {
             track.copyPersonalFrom(remoteTrack)
             track.remote_id = remoteTrack.remote_id
@@ -120,7 +228,10 @@ class MyAnimeList(id: Long) : BaseTracker(id, "MyAnimeList"), DeletableTracker {
         }
     }
 
-    override suspend fun search(query: String): List<TrackSearch> {
+    override suspend fun search(query: String): List<TrackSearch> = search(query, defaultAccountId())
+
+    override suspend fun search(query: String, accountId: String): List<TrackSearch> {
+        val api = apiFor(accountId)
         if (query.startsWith(SEARCH_ID_PREFIX)) {
             query.substringAfter(SEARCH_ID_PREFIX).toIntOrNull()?.let { id ->
                 return listOf(api.getMangaDetails(id))
@@ -137,30 +248,52 @@ class MyAnimeList(id: Long) : BaseTracker(id, "MyAnimeList"), DeletableTracker {
     }
 
     override suspend fun refresh(track: Track): Track {
-        return api.findListItem(track) ?: add(track)
+        val accountId = resolveAccount(track.account_id)?.id ?: defaultAccountId()
+        track.account_id = accountId
+        val remote = apiFor(accountId).findListItem(track) ?: add(track)
+        remote.account_id = accountId
+        return remote
     }
 
     override suspend fun login(username: String, password: String) = login(password)
 
     suspend fun login(authCode: String) {
         try {
-            val oauth = api.getAccessToken(authCode)
-            interceptor.setAuth(oauth)
-            val username = api.getCurrentUser()
-            saveCredentials(username, oauth.accessToken)
+            val tempInterceptor = MyAnimeListInterceptor(this, accountId = "", initialOAuth = null)
+            val tempApi = MyAnimeListApi(id, client, tempInterceptor)
+            val oauth = tempApi.getAccessToken(authCode)
+            tempInterceptor.setAuth(oauth, persist = false)
+            val username = tempApi.getCurrentUser()
+            val saved = accountsHelper.upsertAccount(
+                MALAccount(
+                    id = username,
+                    username = username,
+                    oauth = oauth,
+                    authExpired = false,
+                ),
+            )
+            val newInterceptor = MyAnimeListInterceptor(this, saved.id, saved.oauth)
+            sessions[saved.id]?.interceptor?.setAuth(null, persist = false)
+            sessions[saved.id] = AccountSession(newInterceptor, MyAnimeListApi(id, client, newInterceptor))
+            accountsHelper.adoptLegacyTracksIfNeeded()
         } catch (e: Throwable) {
-            logout()
+            if (e is CancellationException) throw e
+            xLogW("MAL login failed", e)
+            if (accountsHelper.getAccounts().isEmpty()) {
+                logout()
+            }
         }
     }
 
     override fun logout() {
-        super.logout()
-        trackPreferences.trackToken(this).delete()
-        interceptor.setAuth(null)
+        sessions.values.forEach { it.interceptor.setAuth(null, persist = false) }
+        sessions.clear()
+        accountsHelper.clearAll()
     }
 
     override suspend fun getMangaMetadata(track: DomainTrack): TrackMangaMetadata {
-        return api.getMangaMetadata(track)
+        val accountId = resolveAccount(track.accountId)?.id ?: defaultAccountId()
+        return apiFor(accountId).getMangaMetadata(track)
     }
 
     // SY -->
@@ -177,7 +310,7 @@ class MyAnimeList(id: Long) : BaseTracker(id, "MyAnimeList"), DeletableTracker {
         }
         // KMK <--
         return try {
-            api.getMangaDetails(searchId)
+            apiFor(defaultAccountId()).getMangaDetails(searchId)
         } catch (e: Exception) {
             xLogW("Error during searchById '$id': ${e.message}", e)
             null
@@ -185,19 +318,28 @@ class MyAnimeList(id: Long) : BaseTracker(id, "MyAnimeList"), DeletableTracker {
     }
     // SY <--
 
-    fun getIfAuthExpired(): Boolean {
-        return trackPreferences.trackAuthExpired(this).get()
+    fun getIfAuthExpired(accountId: String = defaultAccountId()): Boolean {
+        return resolveAccount(accountId)?.authExpired ?: trackPreferences.trackAuthExpired(this).get()
     }
 
-    fun setAuthExpired() {
-        trackPreferences.trackAuthExpired(this).set(true)
+    fun setAuthExpired(accountId: String = defaultAccountId()) {
+        if (accountId.isBlank()) {
+            trackPreferences.trackAuthExpired(this).set(true)
+            return
+        }
+        accountsHelper.updateAccount(accountId) { it.copy(authExpired = true) }
     }
 
-    fun saveOAuth(oAuth: MALOAuth?) {
-        trackPreferences.trackToken(this).set(json.encodeToString(oAuth))
+    fun saveOAuth(oAuth: MALOAuth?, accountId: String = defaultAccountId()) {
+        if (oAuth == null || accountId.isBlank()) return
+        accountsHelper.updateAccount(accountId) { it.copy(oauth = oAuth, authExpired = false) }
     }
 
-    fun loadOAuth(): MALOAuth? {
+    fun loadOAuth(accountId: String = defaultAccountId()): MALOAuth? {
+        return resolveAccount(accountId)?.oauth ?: loadLegacyOAuth()
+    }
+
+    private fun loadLegacyOAuth(): MALOAuth? {
         return try {
             json.decodeFromString<MALOAuth>(trackPreferences.trackToken(this).get())
         } catch (e: Exception) {

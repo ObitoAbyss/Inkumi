@@ -5,6 +5,9 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.DeletableTracker
+import eu.kanade.tachiyomi.data.track.MultiAccountPrefsHelper
+import eu.kanade.tachiyomi.data.track.MultiAccountTracker
+import eu.kanade.tachiyomi.data.track.TrackerAccountSummary
 import eu.kanade.tachiyomi.data.track.core.TrackerLoginMode
 import eu.kanade.tachiyomi.data.track.mangabaka.dto.MangaBakaOAuth
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
@@ -12,6 +15,13 @@ import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.network.HttpException
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import mihon.app.di.globalAppGraph
@@ -19,14 +29,102 @@ import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.SequelPrequelEntry
 import tachiyomi.domain.manga.model.SequelPrequelRelation
 import tachiyomi.i18n.MR
+import java.util.concurrent.ConcurrentHashMap
 import tachiyomi.domain.track.model.Track as DomainTrack
 
-class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
+class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker, MultiAccountTracker {
 
     private val json: Json by lazy { globalAppGraph.json }
+    // INKUMI -->
+    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private val interceptor by lazy { MangaBakaInterceptor(this) }
-    private val api by lazy { MangaBakaApi(id, client, interceptor) }
+    private data class AccountSession(
+        val interceptor: MangaBakaInterceptor,
+        val api: MangaBakaApi,
+    )
+
+    private val sessions = ConcurrentHashMap<String, AccountSession>()
+    private val accountsHelper by lazy {
+        MultiAccountPrefsHelper(
+            tracker = this,
+            trackPreferences = trackPreferences,
+            preferenceStore = globalAppGraph.preferenceStore,
+            json = json,
+            itemSerializer = MangaBakaAccount.serializer(),
+            idOf = { it.id },
+            isDefaultOf = { it.isDefault },
+            withDefault = { acc, isDefault -> acc.copy(isDefault = isDefault) },
+            toSummary = { acc ->
+                TrackerAccountSummary(
+                    id = acc.id,
+                    displayName = acc.displayName.ifBlank { acc.id },
+                    isDefault = acc.isDefault,
+                    isExpired = false,
+                )
+            },
+            legacyMigrator = {
+                val legacyDisplay = super.getUsername()
+                val legacyToken = restoreLegacyToken()
+                if (legacyDisplay.isNotBlank() && legacyToken != null) {
+                    MangaBakaAccount(
+                        id = legacyDisplay,
+                        displayName = legacyDisplay,
+                        oauth = legacyToken,
+                        isDefault = true,
+                    )
+                } else {
+                    null
+                }
+            },
+            syncLegacyPrefs = { primary ->
+                if (primary != null) {
+                    saveCredentials(primary.displayName, primary.oauth.accessToken)
+                    trackPreferences.trackToken(this).set(json.encodeToString(primary.oauth))
+                } else {
+                    super.logout()
+                    trackPreferences.trackToken(this).delete()
+                }
+            },
+        )
+    }
+
+    override val isLoggedIn: Boolean
+        get() = accountsHelper.getAccounts().isNotEmpty()
+
+    override val isLoggedInFlow: Flow<Boolean>
+        get() = accountsHelper.accountsFlow.map { it.isNotEmpty() }
+
+    override fun isAccountLoggedIn(accountId: String): Boolean = accountsHelper.accountFor(accountId) != null
+
+    override fun getAccountSummaries(): List<TrackerAccountSummary> = accountsHelper.getSummaries()
+
+    override val accountSummariesFlow: Flow<List<TrackerAccountSummary>>
+        get() = accountsHelper.summariesFlow
+
+    override fun defaultAccountId(): String = accountsHelper.defaultAccountId()
+
+    override fun setDefaultAccount(accountId: String) = accountsHelper.setDefault(accountId)
+
+    override fun logoutAccount(accountId: String) {
+        sessions.remove(accountId)?.interceptor?.setAuth(null, persist = false)
+        if (accountsHelper.removeAccount(accountId)) {
+            cleanupScope.launch { accountsHelper.deleteAccountTracks(accountId) }
+        }
+    }
+
+    private fun resolveAccount(accountId: String): MangaBakaAccount? = accountsHelper.accountFor(accountId)
+
+    private fun sessionFor(accountId: String): AccountSession {
+        val resolvedId = resolveAccount(accountId)?.id ?: accountId
+        return sessions.getOrPut(resolvedId) {
+            val account = resolveAccount(resolvedId)
+            val interceptor = MangaBakaInterceptor(this, resolvedId, account?.oauth)
+            AccountSession(interceptor, MangaBakaApi(id, client, interceptor))
+        }
+    }
+
+    private fun apiFor(accountId: String = ""): MangaBakaApi = sessionFor(accountId).api
+    // INKUMI <--
 
     override val supportsReadingDates: Boolean = true
     override val supportsPrivateTracking: Boolean = true
@@ -102,7 +200,9 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
             }
         }
 
-        return api.updateLibManga(track)
+        val accountId = resolveAccount(track.account_id)?.id ?: defaultAccountId()
+        track.account_id = accountId
+        return apiFor(accountId).updateLibManga(track)
     }
 
     /**
@@ -138,7 +238,8 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
         // a row that never synced carries 0 rather than a string that would need reading.
         val remoteId = track.remote_id
         if (remoteId <= 0L) return false
-        val status = runCatching { api.getSeriesItem(remoteId)?.status }.getOrNull()
+        val accountId = resolveAccount(track.account_id)?.id ?: defaultAccountId()
+        val status = runCatching { apiFor(accountId).getSeriesItem(remoteId)?.status }.getOrNull()
         return status?.trim()?.equals(FINISHED_STATUS, ignoreCase = true) == true
     }
 
@@ -151,6 +252,9 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
         track: Track,
         hasReadChapters: Boolean,
     ): Track {
+        val accountId = resolveAccount(track.account_id)?.id ?: defaultAccountId()
+        track.account_id = accountId
+        val api = apiFor(accountId)
         val remoteTrack = api.findLibManga(track) ?: run {
             track.status = if (hasReadChapters) READING else PLAN_TO_READ
             track.score = 0.0
@@ -176,7 +280,10 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
         return update(track)
     }
 
-    override suspend fun search(query: String): List<TrackSearch> {
+    override suspend fun search(query: String): List<TrackSearch> = search(query, defaultAccountId())
+
+    override suspend fun search(query: String, accountId: String): List<TrackSearch> {
+        val api = apiFor(accountId)
         if (query.startsWith(SEARCH_ID_PREFIX)) {
             query.substringAfter(SEARCH_ID_PREFIX).toIntOrNull()?.let { id ->
                 return api.getMangaDetails(id)?.let { listOf(it) } ?: emptyList()
@@ -187,7 +294,9 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
     }
 
     override suspend fun refresh(track: Track): Track {
-        val remoteTrack = api.findLibManga(track) ?: throw Exception("Could not find manga")
+        val accountId = resolveAccount(track.account_id)?.id ?: defaultAccountId()
+        track.account_id = accountId
+        val remoteTrack = apiFor(accountId).findLibManga(track) ?: throw Exception("Could not find manga")
         track.copyPersonalFrom(remoteTrack)
         track.remote_id = remoteTrack.remote_id
         track.title = remoteTrack.title
@@ -201,10 +310,11 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
     }
 
     /** Public series art, used to enrich site-export shells whose file carries no cover field. */
-    suspend fun getSeriesCover(remoteId: Long): String? = api.getSeriesItem(remoteId)?.cover?.bestUrl()
+    suspend fun getSeriesCover(remoteId: Long): String? = apiFor(defaultAccountId()).getSeriesItem(remoteId)?.cover?.bestUrl()
 
     override suspend fun getMangaMetadata(track: DomainTrack): TrackMangaMetadata {
-        val remote = api.getMangaDetails(track.remoteId.toInt()) ?: throw Exception("Could not find manga")
+        val accountId = resolveAccount(track.accountId)?.id ?: defaultAccountId()
+        val remote = apiFor(accountId).getMangaDetails(track.remoteId.toInt()) ?: throw Exception("Could not find manga")
         // KMK -->
         return remote.toMangaMetadata(track.remoteId)
         // KMK <--
@@ -223,6 +333,7 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
     // lists with no relations at all could show a prequel or a source that has nothing to do
     // with it. Only a failed fetch returns null now.
     override suspend fun getRelatedEntries(remoteId: Long): List<SequelPrequelEntry>? {
+        val api = apiFor(defaultAccountId())
         val item = try {
             api.getSeriesItem(remoteId)
         } catch (e: Exception) {
@@ -276,9 +387,11 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
 
     suspend fun login(code: String) {
         try {
-            val oauth = api.getAccessToken(code)
-            interceptor.setAuth(oauth)
-            val currentUser = api.getCurrentUser()
+            val tempInterceptor = MangaBakaInterceptor(this, accountId = "", initialOAuth = null)
+            val tempApi = MangaBakaApi(id, client, tempInterceptor)
+            val oauth = tempApi.getAccessToken(code)
+            tempInterceptor.setAuth(oauth, persist = false)
+            val currentUser = tempApi.getCurrentUser()
             val scoreType = when (currentUser.ratingSteps) {
                 1 -> STEP_1
                 5 -> STEP_5
@@ -291,25 +404,44 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
                 }
             }
             scorePreference.set(scoreType)
-            saveCredentials(currentUser.nickname ?: currentUser.preferredUsername ?: currentUser.id, oauth.accessToken)
+            val displayName = currentUser.nickname ?: currentUser.preferredUsername ?: currentUser.id
+            val saved = accountsHelper.upsertAccount(
+                MangaBakaAccount(
+                    id = currentUser.id,
+                    displayName = displayName,
+                    oauth = oauth,
+                ),
+            )
+            val newInterceptor = MangaBakaInterceptor(this, saved.id, saved.oauth)
+            sessions[saved.id]?.interceptor?.setAuth(null, persist = false)
+            sessions[saved.id] = AccountSession(newInterceptor, MangaBakaApi(id, client, newInterceptor))
+            accountsHelper.adoptLegacyTracksIfNeeded()
             try {
-                mihon.app.di.globalAppGraph.preferenceStore.getString("mangabaka_code_verifier", "").delete()
+                globalAppGraph.preferenceStore.getString("mangabaka_code_verifier", "").delete()
             } catch (_: Exception) {}
             try {
-                mihon.app.di.globalAppGraph.preferenceStore.getString("mangabaka_oauth_state", "").delete()
+                globalAppGraph.preferenceStore.getString("mangabaka_oauth_state", "").delete()
             } catch (_: Exception) {}
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             logcat(LogPriority.ERROR, e) { "MangaBaka OAuth failed" }
-            logout()
+            if (accountsHelper.getAccounts().isEmpty()) {
+                logout()
+            }
             throw e
         }
     }
 
-    fun saveToken(oauth: MangaBakaOAuth?) {
-        trackPreferences.trackToken(this).set(json.encodeToString(oauth))
+    fun saveToken(oauth: MangaBakaOAuth?, accountId: String = defaultAccountId()) {
+        if (oauth == null || accountId.isBlank()) return
+        accountsHelper.updateAccount(accountId) { it.copy(oauth = oauth) }
     }
 
-    fun restoreToken(): MangaBakaOAuth? {
+    fun restoreToken(accountId: String = defaultAccountId()): MangaBakaOAuth? {
+        return resolveAccount(accountId)?.oauth ?: restoreLegacyToken()
+    }
+
+    private fun restoreLegacyToken(): MangaBakaOAuth? {
         return try {
             json.decodeFromString(trackPreferences.trackToken(this).get())
         } catch (_: Exception) {
@@ -317,16 +449,17 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker {
         }
     }
 
-    fun verifyOAuthState(state: String): Boolean = api.verifyOAuthState(state)
+    fun verifyOAuthState(state: String): Boolean = apiFor(defaultAccountId()).verifyOAuthState(state)
 
     override fun logout() {
-        super.logout()
-        trackPreferences.trackToken(this).delete()
-        interceptor.setAuth(null)
+        sessions.values.forEach { it.interceptor.setAuth(null, persist = false) }
+        sessions.clear()
+        accountsHelper.clearAll()
     }
 
     override suspend fun delete(track: DomainTrack) {
-        api.deleteLibManga(track)
+        val accountId = resolveAccount(track.accountId)?.id ?: defaultAccountId()
+        apiFor(accountId).deleteLibManga(track)
     }
 
     private fun getScoreRange(): IntProgression = when (scorePreference.get()) {

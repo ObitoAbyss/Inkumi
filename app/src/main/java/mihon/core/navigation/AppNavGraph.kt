@@ -478,6 +478,9 @@ fun EntryProviderScope<NavKey>.appEntries() {
     entry<eu.kanade.presentation.more.settings.screen.AniListAccountsRoute> {
         eu.kanade.presentation.more.settings.screen.AniListAccountsScreen()
     }
+    entry<eu.kanade.presentation.more.settings.screen.MultiAccountTrackerRoute> { route ->
+        eu.kanade.presentation.more.settings.screen.MultiAccountTrackerScreen(route.trackerId)
+    }
     // INKUMI <--
 
     // Searchable settings

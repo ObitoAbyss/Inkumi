@@ -6,33 +6,54 @@ import mihon.app.di.globalAppGraph
 import okhttp3.Interceptor
 import okhttp3.Response
 
-class MangaBakaInterceptor(private val mangaBaka: MangaBaka) : Interceptor {
+class MangaBakaInterceptor(
+    private val mangaBaka: MangaBaka,
+    // INKUMI -->
+    private val accountId: String = "",
+    initialOAuth: MangaBakaOAuth? = null,
+    // INKUMI <--
+) : Interceptor {
 
     private val json: Json by lazy { globalAppGraph.json }
 
-    private var oauth: MangaBakaOAuth? = mangaBaka.restoreToken()
+    // INKUMI -->
+    @Volatile
+    private var oauth: MangaBakaOAuth? = initialOAuth ?: if (accountId.isNotBlank()) mangaBaka.restoreToken(accountId) else null
+    // INKUMI <--
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val originalRequest = chain.request()
 
         var currentAuth = oauth ?: throw Exception("Not authenticated with MangaBaka")
 
+        // INKUMI -->
         if (currentAuth.isExpired()) {
-            if (currentAuth.refreshToken.isBlank()) {
-                mangaBaka.logout()
-                throw Exception("MangaBaka session expired")
-            }
-            val response = chain.proceed(MangaBakaApi.refreshTokenRequest(currentAuth.refreshToken))
-            if (response.isSuccessful) {
-                currentAuth = json.decodeFromString(response.body.string())
-                setAuth(currentAuth)
-            } else {
-                response.close()
-                // Never proceed with an expired token: force re-login instead of 401-chaining.
-                mangaBaka.logout()
-                throw Exception("MangaBaka session expired")
+            currentAuth = synchronized(this) {
+                val latest = oauth ?: throw Exception("Not authenticated with MangaBaka")
+                if (!latest.isExpired()) return@synchronized latest
+
+                if (latest.refreshToken.isBlank()) {
+                    if (accountId.isNotBlank()) {
+                        mangaBaka.logoutAccount(accountId)
+                    }
+                    throw Exception("MangaBaka session expired")
+                }
+                val response = chain.proceed(MangaBakaApi.refreshTokenRequest(latest.refreshToken))
+                if (response.isSuccessful) {
+                    json.decodeFromString<MangaBakaOAuth>(response.body.string()).also {
+                        setAuth(it, persist = accountId.isNotBlank())
+                    }
+                } else {
+                    response.close()
+                    // Never proceed with an expired token: force re-login instead of 401-chaining.
+                    if (accountId.isNotBlank()) {
+                        mangaBaka.logoutAccount(accountId)
+                    }
+                    throw Exception("MangaBaka session expired")
+                }
             }
         }
+        // INKUMI <--
 
         return originalRequest.newBuilder()
             .addHeader("Authorization", "Bearer ${currentAuth.accessToken}")
@@ -40,9 +61,12 @@ class MangaBakaInterceptor(private val mangaBaka: MangaBaka) : Interceptor {
             .let(chain::proceed)
     }
 
-    fun setAuth(oauth: MangaBakaOAuth?) {
+    fun setAuth(oauth: MangaBakaOAuth?, persist: Boolean = true) {
         this.oauth = oauth
-
-        mangaBaka.saveToken(oauth)
+        // INKUMI -->
+        if (persist && accountId.isNotBlank()) {
+            mangaBaka.saveToken(oauth, accountId)
+        }
+        // INKUMI <--
     }
 }

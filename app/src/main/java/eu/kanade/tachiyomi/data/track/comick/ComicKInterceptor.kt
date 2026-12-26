@@ -13,12 +13,20 @@ import okhttp3.Response
  * rotation (Comick refresh tokens rotate on use), and both rotated tokens are
  * persisted atomically by [setAuth].
  */
-class ComicKInterceptor(private val comicK: ComicK) : Interceptor {
+class ComicKInterceptor(
+    private val comicK: ComicK,
+    // INKUMI -->
+    private val accountId: String = "",
+    initialOAuth: ComickOAuth? = null,
+    // INKUMI <--
+) : Interceptor {
 
     private val json: Json by lazy { globalAppGraph.json }
 
     @Volatile
-    private var oauth: ComickOAuth? = comicK.restoreToken()
+    // INKUMI -->
+    private var oauth: ComickOAuth? = initialOAuth ?: if (accountId.isNotBlank()) comicK.restoreToken(accountId) else null
+    // INKUMI <--
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val originalRequest = chain.request()
@@ -32,7 +40,11 @@ class ComicKInterceptor(private val comicK: ComicK) : Interceptor {
 
                 val refreshToken = latest.refreshToken
                 if (refreshToken.isNullOrBlank()) {
-                    comicK.logout()
+                    // INKUMI -->
+                    if (accountId.isNotBlank()) {
+                        comicK.logoutAccount(accountId)
+                    }
+                    // INKUMI <--
                     throw Exception("ComicK session expired")
                 }
 
@@ -40,11 +52,15 @@ class ComicKInterceptor(private val comicK: ComicK) : Interceptor {
                 if (response.isSuccessful) {
                     response.use { res ->
                         with(json) { res.parseAs<ComickOAuth>() }
-                    }.also(::setAuth)
+                    }.also { setAuth(it, persist = accountId.isNotBlank()) }
                 } else {
                     response.close()
                     // offline_access declined or session revoked; force a clean re-login
-                    comicK.logout()
+                    // INKUMI -->
+                    if (accountId.isNotBlank()) {
+                        comicK.logoutAccount(accountId)
+                    }
+                    // INKUMI <--
                     throw Exception("ComicK session expired")
                 }
             }
@@ -56,9 +72,12 @@ class ComicKInterceptor(private val comicK: ComicK) : Interceptor {
             .let(chain::proceed)
     }
 
-    fun setAuth(oauth: ComickOAuth?) {
+    fun setAuth(oauth: ComickOAuth?, persist: Boolean = true) {
         this.oauth = oauth
-
-        comicK.saveToken(oauth)
+        // INKUMI -->
+        if (persist && accountId.isNotBlank()) {
+            comicK.saveToken(oauth, accountId)
+        }
+        // INKUMI <--
     }
 }

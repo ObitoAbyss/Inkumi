@@ -408,8 +408,8 @@ class TrackInfoDialogHomeViewModel(
             .filter { it.tracker != null }
         failures.forEach { failure ->
             val tracker = failure.tracker!!
-            val label = if (tracker is eu.kanade.tachiyomi.data.track.anilist.Anilist && failure.accountId.isNotBlank()) {
-                val accountName = tracker.accountFor(failure.accountId)?.displayName ?: failure.accountId
+            val label = if (tracker is eu.kanade.tachiyomi.data.track.MultiAccountTracker && failure.accountId.isNotBlank()) {
+                val accountName = tracker.getAccountSummaries().firstOrNull { it.id == failure.accountId }?.displayName ?: failure.accountId
                 "${tracker.name} ($accountName)"
             } else {
                 tracker.name
@@ -491,8 +491,8 @@ class TrackInfoDialogHomeViewModel(
         return loggedInTrackers
             // Map to TrackItem (INKUMI: expand multi-account AniList into one item per account)
             .flatMap { service ->
-                if (service is eu.kanade.tachiyomi.data.track.anilist.Anilist) {
-                    val accounts = service.getAccounts()
+                if (service is eu.kanade.tachiyomi.data.track.MultiAccountTracker) {
+                    val accounts = service.getAccountSummaries()
                     if (accounts.isNotEmpty()) {
                         accounts.map { account ->
                             TrackItem(

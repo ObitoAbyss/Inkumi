@@ -5,18 +5,30 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.DeletableTracker
+import eu.kanade.tachiyomi.data.track.MultiAccountPrefsHelper
+import eu.kanade.tachiyomi.data.track.MultiAccountTracker
+import eu.kanade.tachiyomi.data.track.TrackerAccountSummary
 import eu.kanade.tachiyomi.data.track.core.TrackerLoginMode
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.data.track.shikimori.dto.SMOAuth
+import exh.log.xLogW
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import mihon.app.di.globalAppGraph
 import tachiyomi.i18n.MR
+import java.util.concurrent.ConcurrentHashMap
 import tachiyomi.domain.track.model.Track as DomainTrack
 
-class Shikimori(id: Long) : BaseTracker(id, "Shikimori"), DeletableTracker {
+class Shikimori(id: Long) : BaseTracker(id, "Shikimori"), DeletableTracker, MultiAccountTracker {
 
     companion object {
         const val READING = 1L
@@ -32,10 +44,97 @@ class Shikimori(id: Long) : BaseTracker(id, "Shikimori"), DeletableTracker {
     }
 
     private val json: Json by lazy { globalAppGraph.json }
+    // INKUMI -->
+    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private val interceptor by lazy { ShikimoriInterceptor(this) }
+    private data class AccountSession(
+        val interceptor: ShikimoriInterceptor,
+        val api: ShikimoriApi,
+    )
 
-    private val api by lazy { ShikimoriApi(id, client, interceptor) }
+    private val sessions = ConcurrentHashMap<String, AccountSession>()
+    private val accountsHelper by lazy {
+        MultiAccountPrefsHelper(
+            tracker = this,
+            trackPreferences = trackPreferences,
+            preferenceStore = globalAppGraph.preferenceStore,
+            json = json,
+            itemSerializer = ShikimoriAccount.serializer(),
+            idOf = { it.id },
+            isDefaultOf = { it.isDefault },
+            withDefault = { acc, isDefault -> acc.copy(isDefault = isDefault) },
+            toSummary = { acc ->
+                TrackerAccountSummary(
+                    id = acc.id,
+                    displayName = acc.username.ifBlank { acc.userId },
+                    isDefault = acc.isDefault,
+                    isExpired = false,
+                )
+            },
+            legacyMigrator = {
+                val legacyUserId = super.getUsername()
+                val legacyToken = restoreLegacyToken()
+                if (legacyUserId.isNotBlank() && legacyToken != null) {
+                    ShikimoriAccount(
+                        id = legacyUserId,
+                        username = legacyUserId,
+                        userId = legacyUserId,
+                        oauth = legacyToken,
+                        isDefault = true,
+                    )
+                } else {
+                    null
+                }
+            },
+            syncLegacyPrefs = { primary ->
+                if (primary != null) {
+                    saveCredentials(primary.userId, primary.oauth.accessToken)
+                    trackPreferences.trackToken(this).set(json.encodeToString(primary.oauth))
+                } else {
+                    super.logout()
+                    trackPreferences.trackToken(this).delete()
+                }
+            },
+        )
+    }
+
+    override val isLoggedIn: Boolean
+        get() = accountsHelper.getAccounts().isNotEmpty()
+
+    override val isLoggedInFlow: Flow<Boolean>
+        get() = accountsHelper.accountsFlow.map { it.isNotEmpty() }
+
+    override fun isAccountLoggedIn(accountId: String): Boolean = accountsHelper.accountFor(accountId) != null
+
+    override fun getAccountSummaries(): List<TrackerAccountSummary> = accountsHelper.getSummaries()
+
+    override val accountSummariesFlow: Flow<List<TrackerAccountSummary>>
+        get() = accountsHelper.summariesFlow
+
+    override fun defaultAccountId(): String = accountsHelper.defaultAccountId()
+
+    override fun setDefaultAccount(accountId: String) = accountsHelper.setDefault(accountId)
+
+    override fun logoutAccount(accountId: String) {
+        sessions.remove(accountId)?.interceptor?.newAuth(null, persist = false)
+        if (accountsHelper.removeAccount(accountId)) {
+            cleanupScope.launch { accountsHelper.deleteAccountTracks(accountId) }
+        }
+    }
+
+    private fun resolveAccount(accountId: String): ShikimoriAccount? = accountsHelper.accountFor(accountId)
+
+    private fun sessionFor(accountId: String): AccountSession {
+        val resolvedId = resolveAccount(accountId)?.id ?: accountId
+        return sessions.getOrPut(resolvedId) {
+            val account = resolveAccount(resolvedId)
+            val interceptor = ShikimoriInterceptor(this, resolvedId, account?.oauth)
+            AccountSession(interceptor, ShikimoriApi(id, client, interceptor))
+        }
+    }
+
+    private fun apiFor(accountId: String = ""): ShikimoriApi = sessionFor(accountId).api
+    // INKUMI <--
 
     override fun getScoreList(): ImmutableList<String> = SCORE_LIST
 
@@ -44,7 +143,10 @@ class Shikimori(id: Long) : BaseTracker(id, "Shikimori"), DeletableTracker {
     }
 
     private suspend fun add(track: Track): Track {
-        return api.addLibManga(track, getUsername())
+        val account = resolveAccount(track.account_id)
+            ?: throw Exception("Not authenticated with Shikimori")
+        track.account_id = account.id
+        return apiFor(account.id).addLibManga(track, account.userId)
     }
 
     override suspend fun update(track: Track, didReadChapter: Boolean): Track {
@@ -58,15 +160,22 @@ class Shikimori(id: Long) : BaseTracker(id, "Shikimori"), DeletableTracker {
             }
         }
 
-        return api.updateLibManga(track, getUsername())
+        val account = resolveAccount(track.account_id)
+            ?: throw Exception("Not authenticated with Shikimori")
+        track.account_id = account.id
+        return apiFor(account.id).updateLibManga(track, account.userId)
     }
 
     override suspend fun delete(track: DomainTrack) {
-        api.deleteLibManga(track)
+        val accountId = resolveAccount(track.accountId)?.id ?: defaultAccountId()
+        apiFor(accountId).deleteLibManga(track)
     }
 
     override suspend fun bind(track: Track, hasReadChapters: Boolean): Track {
-        val remoteTrack = api.findLibManga(track, getUsername())
+        val account = resolveAccount(track.account_id)
+            ?: throw Exception("Not authenticated with Shikimori")
+        track.account_id = account.id
+        val remoteTrack = apiFor(account.id).findLibManga(track, account.userId)
         return if (remoteTrack != null) {
             track.copyPersonalFrom(remoteTrack)
             track.library_id = remoteTrack.library_id
@@ -85,12 +194,17 @@ class Shikimori(id: Long) : BaseTracker(id, "Shikimori"), DeletableTracker {
         }
     }
 
-    override suspend fun search(query: String): List<TrackSearch> {
-        return api.search(query)
+    override suspend fun search(query: String): List<TrackSearch> = search(query, defaultAccountId())
+
+    override suspend fun search(query: String, accountId: String): List<TrackSearch> {
+        return apiFor(accountId).search(query)
     }
 
     override suspend fun refresh(track: Track): Track {
-        api.findLibManga(track, getUsername())?.let { remoteTrack ->
+        val account = resolveAccount(track.account_id)
+            ?: throw Exception("Not authenticated with Shikimori")
+        track.account_id = account.id
+        apiFor(account.id).findLibManga(track, account.userId)?.let { remoteTrack ->
             track.library_id = remoteTrack.library_id
             track.copyPersonalFrom(remoteTrack)
             track.total_chapters = remoteTrack.total_chapters
@@ -99,7 +213,8 @@ class Shikimori(id: Long) : BaseTracker(id, "Shikimori"), DeletableTracker {
     }
 
     override suspend fun getMangaMetadata(track: DomainTrack): TrackMangaMetadata {
-        return api.getMangaMetadata(track)
+        val accountId = resolveAccount(track.accountId)?.id ?: defaultAccountId()
+        return apiFor(accountId).getMangaMetadata(track)
     }
 
     override fun getLogo() = R.drawable.brand_shikimori
@@ -132,20 +247,42 @@ class Shikimori(id: Long) : BaseTracker(id, "Shikimori"), DeletableTracker {
 
     suspend fun login(code: String) {
         try {
-            val oauth = api.accessToken(code)
-            interceptor.newAuth(oauth)
-            val user = api.getCurrentUser()
-            saveCredentials(user.toString(), oauth.accessToken)
+            val tempInterceptor = ShikimoriInterceptor(this, accountId = "", initialOAuth = null)
+            val tempApi = ShikimoriApi(id, client, tempInterceptor)
+            val oauth = tempApi.accessToken(code)
+            tempInterceptor.newAuth(oauth, persist = false)
+            val userId = tempApi.getCurrentUser().toString()
+            val saved = accountsHelper.upsertAccount(
+                ShikimoriAccount(
+                    id = userId,
+                    username = userId,
+                    userId = userId,
+                    oauth = oauth,
+                ),
+            )
+            val newInterceptor = ShikimoriInterceptor(this, saved.id, saved.oauth)
+            sessions[saved.id]?.interceptor?.newAuth(null, persist = false)
+            sessions[saved.id] = AccountSession(newInterceptor, ShikimoriApi(id, client, newInterceptor))
+            accountsHelper.adoptLegacyTracksIfNeeded()
         } catch (e: Throwable) {
-            logout()
+            if (e is CancellationException) throw e
+            xLogW("Shikimori login failed", e)
+            if (accountsHelper.getAccounts().isEmpty()) {
+                logout()
+            }
         }
     }
 
-    fun saveToken(oauth: SMOAuth?) {
-        trackPreferences.trackToken(this).set(json.encodeToString(oauth))
+    fun saveToken(oauth: SMOAuth?, accountId: String = defaultAccountId()) {
+        if (oauth == null || accountId.isBlank()) return
+        accountsHelper.updateAccount(accountId) { it.copy(oauth = oauth) }
     }
 
-    fun restoreToken(): SMOAuth? {
+    fun restoreToken(accountId: String = defaultAccountId()): SMOAuth? {
+        return resolveAccount(accountId)?.oauth ?: restoreLegacyToken()
+    }
+
+    private fun restoreLegacyToken(): SMOAuth? {
         return try {
             json.decodeFromString<SMOAuth>(trackPreferences.trackToken(this).get())
         } catch (e: Exception) {
@@ -154,9 +291,9 @@ class Shikimori(id: Long) : BaseTracker(id, "Shikimori"), DeletableTracker {
     }
 
     override fun logout() {
-        super.logout()
-        trackPreferences.trackToken(this).delete()
-        interceptor.newAuth(null)
+        sessions.values.forEach { it.interceptor.newAuth(null, persist = false) }
+        sessions.clear()
+        accountsHelper.clearAll()
     }
 
     // KMK -->

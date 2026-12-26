@@ -8,44 +8,67 @@ import mihon.app.di.globalAppGraph
 import okhttp3.Interceptor
 import okhttp3.Response
 
-class ShikimoriInterceptor(private val shikimori: Shikimori) : Interceptor {
+class ShikimoriInterceptor(
+    private val shikimori: Shikimori,
+    // INKUMI -->
+    private val accountId: String = "",
+    initialOAuth: SMOAuth? = null,
+    // INKUMI <--
+) : Interceptor {
 
     private val json: Json by lazy { globalAppGraph.json }
 
     /**
      * OAuth object used for authenticated requests.
      */
-    private var oauth: SMOAuth? = shikimori.restoreToken()
+    // INKUMI -->
+    private var oauth: SMOAuth? = initialOAuth ?: if (accountId.isNotBlank()) shikimori.restoreToken(accountId) else null
+    // INKUMI <--
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val originalRequest = chain.request()
 
         val currAuth = oauth ?: throw Exception("Not authenticated with Shikimori")
 
-        val refreshToken = currAuth.refreshToken
-            ?: throw Exception("No refresh token available for Shikimori")
-
-        // Refresh access token if expired.
-        if (currAuth.isExpired()) {
-            val response = chain.proceed(ShikimoriApi.refreshTokenRequest(refreshToken))
-            if (response.isSuccessful) {
-                newAuth(json.decodeFromString<SMOAuth>(response.body.string()))
-            } else {
-                response.close()
+        // INKUMI -->
+        val activeAuth = if (currAuth.isExpired()) {
+            synchronized(this) {
+                val latest = oauth ?: throw Exception("Not authenticated with Shikimori")
+                if (latest.isExpired()) {
+                    val refreshToken = latest.refreshToken
+                        ?: throw Exception("No refresh token available for Shikimori")
+                    val response = chain.proceed(ShikimoriApi.refreshTokenRequest(refreshToken))
+                    if (response.isSuccessful) {
+                        val refreshed = json.decodeFromString<SMOAuth>(response.body.string())
+                        newAuth(refreshed, persist = accountId.isNotBlank())
+                        refreshed
+                    } else {
+                        response.close()
+                        latest
+                    }
+                } else {
+                    latest
+                }
             }
+        } else {
+            currAuth
         }
+        // INKUMI <--
         // Add the authorization header to the original request.
-        val updatedAuth = oauth ?: throw Exception("Not authenticated with Shikimori")
         val authRequest = originalRequest.newBuilder()
-            .addHeader("Authorization", "Bearer ${updatedAuth.accessToken}")
+            .addHeader("Authorization", "Bearer ${activeAuth.accessToken}")
             .header("User-Agent", "Inkumi v${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})")
             .build()
 
         return chain.proceed(authRequest)
     }
 
-    fun newAuth(oauth: SMOAuth?) {
+    fun newAuth(oauth: SMOAuth?, persist: Boolean = true) {
         this.oauth = oauth
-        shikimori.saveToken(oauth)
+        // INKUMI -->
+        if (persist && accountId.isNotBlank()) {
+            shikimori.saveToken(oauth, accountId)
+        }
+        // INKUMI <--
     }
 }

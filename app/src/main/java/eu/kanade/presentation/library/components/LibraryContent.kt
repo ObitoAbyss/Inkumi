@@ -157,7 +157,7 @@ fun LibraryContent(
                 }
             }
             // With the folder layout enabled, navigation happens through the folders
-            if (showPageTabs && subcategories.isNotEmpty() && !useFolderLayout) {
+            if (subcategories.isNotEmpty() && !useFolderLayout) {
                 LibrarySubcategoryTabs(
                     subcategories = subcategories,
                     selectedSubcategoryId = activeSubCategoryId,

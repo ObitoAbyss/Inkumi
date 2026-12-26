@@ -6,6 +6,8 @@ import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.DeletableTracker
+import eu.kanade.tachiyomi.data.track.MultiAccountTracker
+import eu.kanade.tachiyomi.data.track.TrackerAccountSummary
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALMangaRelations
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALOAuth
 import eu.kanade.tachiyomi.data.track.core.TrackerLoginMode
@@ -25,7 +27,7 @@ import tachiyomi.i18n.MR
 import java.util.concurrent.ConcurrentHashMap
 import tachiyomi.domain.track.model.Track as DomainTrack
 
-class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker {
+class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker, MultiAccountTracker {
 
     companion object {
         const val READING = 1L
@@ -139,7 +141,29 @@ class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker {
         return accounts.firstOrNull { it.isDefault } ?: accounts.firstOrNull()
     }
 
-    fun defaultAccountId(): String = defaultAccount()?.id ?: ""
+    override fun defaultAccountId(): String = defaultAccount()?.id ?: ""
+
+    override fun getAccountSummaries(): List<TrackerAccountSummary> = getAccounts().map {
+        TrackerAccountSummary(
+            id = it.id,
+            displayName = it.displayName,
+            isDefault = it.isDefault,
+            isExpired = it.isExpired,
+        )
+    }
+
+    override val accountSummariesFlow: Flow<List<TrackerAccountSummary>> by lazy {
+        accountsFlow.map { list ->
+            list.map {
+                TrackerAccountSummary(
+                    id = it.id,
+                    displayName = it.displayName,
+                    isDefault = it.isDefault,
+                    isExpired = it.isExpired,
+                )
+            }
+        }
+    }
 
     fun accountFor(accountId: String): AniListAccount? {
         val accounts = getAccounts()
@@ -174,7 +198,7 @@ class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker {
         accountsPref.changes().map { isLoggedIn }
     }
 
-    fun setDefaultAccount(accountId: String) {
+    override fun setDefaultAccount(accountId: String) {
         synchronized(accountsLock) {
             val current = ensureLegacyMigrated()
             if (current.none { it.id == accountId }) return
@@ -183,7 +207,7 @@ class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker {
         }
     }
 
-    fun logoutAccount(accountId: String) {
+    override fun logoutAccount(accountId: String) {
         synchronized(accountsLock) {
             val current = ensureLegacyMigrated()
             val remaining = current.filterNot { it.id == accountId }
@@ -419,7 +443,7 @@ class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker {
         return apiFor().search(query)
     }
 
-    suspend fun search(query: String, accountId: String): List<TrackSearch> {
+    override suspend fun search(query: String, accountId: String): List<TrackSearch> {
         return apiFor(accountId).search(query)
     }
 
