@@ -7,9 +7,15 @@ import java.io.IOException
 
 class MangaUpdatesInterceptor(
     mangaUpdates: MangaUpdates,
+    // INKUMI -->
+    private val accountId: String = "",
+    initialToken: String? = null,
+    // INKUMI <--
 ) : Interceptor {
 
-    private var token: String? = mangaUpdates.restoreSession()
+    // INKUMI -->
+    private var token: String? = initialToken ?: if (accountId.isNotBlank()) mangaUpdates.restoreSession(accountId) else null
+    // INKUMI <--
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val originalRequest = chain.request()

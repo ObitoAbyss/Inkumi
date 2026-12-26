@@ -8,12 +8,20 @@ import okhttp3.Interceptor
 import okhttp3.Response
 import java.io.IOException
 
-class MyAnimeListInterceptor(private val myanimelist: MyAnimeList) : Interceptor {
+class MyAnimeListInterceptor(
+    private val myanimelist: MyAnimeList,
+    // INKUMI -->
+    private val accountId: String = "",
+    initialOAuth: MALOAuth? = null,
+    // INKUMI <--
+) : Interceptor {
 
     private val json: Json by lazy { globalAppGraph.json }
 
-    private var oauth: MALOAuth? = myanimelist.loadOAuth()
-    private val tokenExpired get() = myanimelist.getIfAuthExpired()
+    // INKUMI -->
+    private var oauth: MALOAuth? = initialOAuth ?: if (accountId.isNotBlank()) myanimelist.loadOAuth(accountId) else null
+    private val tokenExpired get() = accountId.isNotBlank() && myanimelist.getIfAuthExpired(accountId)
+    // INKUMI <--
 
     override fun intercept(chain: Interceptor.Chain): Response {
         if (tokenExpired) {
@@ -44,9 +52,13 @@ class MyAnimeListInterceptor(private val myanimelist: MyAnimeList) : Interceptor
      * Called when the user authenticates with MyAnimeList for the first time. Sets the refresh token
      * and the oauth object.
      */
-    fun setAuth(oauth: MALOAuth?) {
+    fun setAuth(oauth: MALOAuth?, persist: Boolean = true) {
         this.oauth = oauth
-        myanimelist.saveOAuth(oauth)
+        // INKUMI -->
+        if (persist && accountId.isNotBlank()) {
+            myanimelist.saveOAuth(oauth, accountId)
+        }
+        // INKUMI <--
     }
 
     private fun refreshToken(chain: Interceptor.Chain): MALOAuth = synchronized(this) {
@@ -61,7 +73,11 @@ class MyAnimeListInterceptor(private val myanimelist: MyAnimeList) : Interceptor
         }
 
         if (response.code == 401) {
-            myanimelist.setAuthExpired()
+            // INKUMI -->
+            if (accountId.isNotBlank()) {
+                myanimelist.setAuthExpired(accountId)
+            }
+            // INKUMI <--
             throw MALTokenExpired()
         }
 
@@ -76,7 +92,11 @@ class MyAnimeListInterceptor(private val myanimelist: MyAnimeList) : Interceptor
             .getOrNull()
             ?.also {
                 this.oauth = it
-                myanimelist.saveOAuth(it)
+                // INKUMI -->
+                if (accountId.isNotBlank()) {
+                    myanimelist.saveOAuth(it, accountId)
+                }
+                // INKUMI <--
             }
             ?: throw MALTokenRefreshFailed()
     }

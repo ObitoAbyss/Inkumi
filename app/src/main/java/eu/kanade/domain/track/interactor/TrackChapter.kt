@@ -6,10 +6,12 @@ import eu.kanade.domain.track.model.toDbTrack
 import eu.kanade.domain.track.model.toDomainTrack
 import eu.kanade.domain.track.service.DelayedTrackingUpdateJob
 import eu.kanade.domain.track.store.DelayedTrackingStore
+import eu.kanade.tachiyomi.data.track.MultiAccountTracker
 import eu.kanade.tachiyomi.data.track.TrackStatus
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.supervisorScope
 import logcat.LogPriority
 import tachiyomi.core.common.util.lang.withNonCancellableContext
 import tachiyomi.core.common.util.system.logcat
@@ -36,7 +38,9 @@ class TrackChapter(
      */
     suspend fun await(context: Context, mangaId: Long, chapterNumber: Double, setupJobOnFailure: Boolean = true) {
         withNonCancellableContext {
-            trackerManager.aniList.adoptLegacyTracksIfNeeded()
+            trackerManager.trackers
+                .filterIsInstance<MultiAccountTracker>()
+                .forEach { it.adoptLegacyTracksIfNeeded() }
             val tracks = getTracks.await(mangaId)
             if (tracks.isEmpty()) return@withNonCancellableContext
 
@@ -66,108 +70,112 @@ class TrackChapter(
                 }
             }
 
-            tracks.mapNotNull { track ->
-                val service = trackerManager.get(track.trackerId)
-                val isRereadingTrack = track.status == service?.getRereadingStatus()
-                if (
-                    service == null ||
-                    !service.isAccountLoggedIn(track.accountId) ||
-                    (chapterNumber <= track.lastChapterRead && !isRereadingTrack)
-                ) {
-                    return@mapNotNull null
-                }
+            val defaultPreferredAccountId = effectivePreferred
+                ?.let { trackerManager.get(it) as? MultiAccountTracker }
+                ?.defaultAccountId()
+                .orEmpty()
 
-                async {
-                    runCatching {
-                        try {
-                            val refreshed = service.refresh(track.toDbTrack()).toDomainTrack(idRequired = true)!!
-                            val globalMax = TrackerProgressSync.maxProgress(tracks)
-                            val defaultAniListId = if (effectivePreferred == eu.kanade.tachiyomi.data.track.core.TrackerId.ANILIST) {
-                                trackerManager.aniList.defaultAccountId()
-                            } else {
-                                ""
-                            }
-                            val isPreferredTrack = track.trackerId == effectivePreferred &&
-                                (defaultAniListId.isBlank() || track.accountId == defaultAniListId)
-                            val toUpdate = if (effectivePreferred != null && !isPreferredTrack) {
-                                val prefTrack = tracks.find {
-                                    it.trackerId == effectivePreferred &&
-                                        (defaultAniListId.isBlank() || it.accountId == defaultAniListId)
-                                } ?: tracks.find { it.trackerId == effectivePreferred }
-                                val prefChapter = prefTrack?.lastChapterRead ?: chapterNumber
-                                val syncChapter = maxOf(chapterNumber, prefChapter, globalMax)
-                                refreshed.copy(lastChapterRead = syncChapter)
-                            } else {
-                                val syncChapter = maxOf(chapterNumber, globalMax)
-                                refreshed.copy(lastChapterRead = syncChapter)
-                            }
-                            val withCompletion = if (
-                                toUpdate.totalChapters > 0 &&
-                                toUpdate.lastChapterRead >= toUpdate.totalChapters &&
-                                // KMK --> MangaBaka's total is a live "released so far" count, so the
-                                // series' publishing status vetoes the completion when it is still
-                                // releasing. The tracker hook fails closed on any error.
-                                service.shouldAutoCompleteOnCatchUp(toUpdate.toDbTrack())
-                                // KMK <--
-                            ) {
-                                toUpdate.copy(status = service.getCompletionStatus())
-                            } else {
-                                toUpdate
-                            }
-                            // KMK --> leaving a not-started list starts the clock when no start date is set
-                            val withStartDate =
-                                if (service.hasNotStartedReading(track.status) &&
-                                    !service.hasNotStartedReading(withCompletion.status) &&
-                                    withCompletion.startDate <= 0L
-                                ) {
-                                    withCompletion.copy(startDate = System.currentTimeMillis())
-                                } else {
-                                    withCompletion
-                                }
-                            // KMK <--
-                            // KMK --> The remote service is what promotes the track to Reading/Completed on a chapter read;
-                            // this interactor persists only the local completion decision, so READING
-                            // never lands in the local row. Without this the status categories wait
-                            // for a RefreshTracks run, which is manual-only - and never fire at all
-                            // for the completion case, because by then the local status already
-                            // equals the remote one and RefreshTracks' "did not change" guard skips it.
-                            val remoteUpdated = service.update(withStartDate.toDbTrack(), true)
-                            val effectiveStatus = if (withStartDate.status != refreshed.status) {
-                                withStartDate.status
-                            } else {
-                                remoteUpdated.status
-                            }
-                            if (effectiveStatus != track.status) {
+            val eligibleByService = tracks
+                .mapNotNull { track ->
+                    val service = trackerManager.get(track.trackerId) ?: return@mapNotNull null
+                    val isRereadingTrack = track.status == service.getRereadingStatus()
+                    if (
+                        !service.isAccountLoggedIn(track.accountId) ||
+                        (chapterNumber <= track.lastChapterRead && !isRereadingTrack)
+                    ) {
+                        return@mapNotNull null
+                    }
+                    track to service
+                }
+                .groupBy { (_, service) -> service.id }
+                .values
+
+            supervisorScope {
+                eligibleByService
+                    .map { serviceEntries ->
+                        async {
+                            serviceEntries.map { (track, service) ->
                                 runCatching {
-                                    val parsed = TrackStatus.parseTrackerStatus(
-                                        trackerManager,
-                                        track.trackerId,
-                                        effectiveStatus,
-                                    )
-                                    syncCategoriesWithTrackStatus.await(track.mangaId, parsed?.int)
+                                    try {
+                                        val refreshed = service.refresh(track.toDbTrack()).toDomainTrack(idRequired = true)!!
+                                        val globalMax = TrackerProgressSync.maxProgress(tracks)
+                                        val isPreferredTrack = track.trackerId == effectivePreferred &&
+                                            (defaultPreferredAccountId.isBlank() || track.accountId == defaultPreferredAccountId)
+                                        val toUpdate = if (effectivePreferred != null && !isPreferredTrack) {
+                                            val prefTrack = tracks.find {
+                                                it.trackerId == effectivePreferred &&
+                                                    (defaultPreferredAccountId.isBlank() || it.accountId == defaultPreferredAccountId)
+                                            } ?: tracks.find { it.trackerId == effectivePreferred }
+                                            val prefChapter = prefTrack?.lastChapterRead ?: chapterNumber
+                                            val syncChapter = maxOf(chapterNumber, prefChapter, globalMax)
+                                            refreshed.copy(lastChapterRead = syncChapter)
+                                        } else {
+                                            val syncChapter = maxOf(chapterNumber, globalMax)
+                                            refreshed.copy(lastChapterRead = syncChapter)
+                                        }
+                                        val withCompletion = if (
+                                            toUpdate.totalChapters > 0 &&
+                                            toUpdate.lastChapterRead >= toUpdate.totalChapters &&
+                                            // KMK --> MangaBaka's total is a live "released so far" count, so the
+                                            // series' publishing status vetoes the completion when it is still
+                                            // releasing. The tracker hook fails closed on any error.
+                                            service.shouldAutoCompleteOnCatchUp(toUpdate.toDbTrack())
+                                            // KMK <--
+                                        ) {
+                                            toUpdate.copy(status = service.getCompletionStatus())
+                                        } else {
+                                            toUpdate
+                                        }
+                                        // KMK --> leaving a not-started list starts the clock when no start date is set
+                                        val withStartDate =
+                                            if (service.hasNotStartedReading(track.status) &&
+                                                !service.hasNotStartedReading(withCompletion.status) &&
+                                                withCompletion.startDate <= 0L
+                                            ) {
+                                                withCompletion.copy(startDate = System.currentTimeMillis())
+                                            } else {
+                                                withCompletion
+                                            }
+                                        // KMK <--
+                                        val remoteUpdated = service.update(withStartDate.toDbTrack(), true)
+                                        val effectiveStatus = if (withStartDate.status != refreshed.status) {
+                                            withStartDate.status
+                                        } else {
+                                            remoteUpdated.status
+                                        }
+                                        if (effectiveStatus != track.status) {
+                                            runCatching {
+                                                val parsed = TrackStatus.parseTrackerStatus(
+                                                    trackerManager,
+                                                    track.trackerId,
+                                                    effectiveStatus,
+                                                )
+                                                syncCategoriesWithTrackStatus.await(track.mangaId, parsed?.int)
+                                            }
+                                        }
+                                        val finalTrack = if (withStartDate.accountId.isBlank() && remoteUpdated.account_id.isNotBlank()) {
+                                            withStartDate.copy(accountId = remoteUpdated.account_id)
+                                        } else {
+                                            withStartDate
+                                        }
+                                        insertTrack.await(finalTrack)
+                                        delayedTrackingStore.remove(track.id)
+                                    } catch (e: Exception) {
+                                        delayedTrackingStore.add(track.id, chapterNumber)
+                                        if (setupJobOnFailure) {
+                                            DelayedTrackingUpdateJob.setupTask(context)
+                                        }
+                                        throw e
+                                    }
                                 }
                             }
-                            // KMK <--
-                            val finalTrack = if (withStartDate.accountId.isBlank() && remoteUpdated.account_id.isNotBlank()) {
-                                withStartDate.copy(accountId = remoteUpdated.account_id)
-                            } else {
-                                withStartDate
-                            }
-                            insertTrack.await(finalTrack)
-                            delayedTrackingStore.remove(track.id)
-                        } catch (e: Exception) {
-                            delayedTrackingStore.add(track.id, chapterNumber)
-                            if (setupJobOnFailure) {
-                                DelayedTrackingUpdateJob.setupTask(context)
-                            }
-                            throw e
                         }
                     }
-                }
+                    .awaitAll()
+                    .flatten()
+                    .mapNotNull { it.exceptionOrNull() }
+                    .forEach { logcat(LogPriority.WARN, it) }
             }
-                .awaitAll()
-                .mapNotNull { it.exceptionOrNull() }
-                .forEach { logcat(LogPriority.WARN, it) }
         }
     }
 }

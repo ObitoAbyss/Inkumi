@@ -8,37 +8,56 @@ import mihon.app.di.globalAppGraph
 import okhttp3.Interceptor
 import okhttp3.Response
 
-class KitsuInterceptor(private val kitsu: Kitsu) : Interceptor {
+class KitsuInterceptor(
+    private val kitsu: Kitsu,
+    // INKUMI -->
+    private val accountId: String = "",
+    initialOAuth: KitsuOAuth? = null,
+    // INKUMI <--
+) : Interceptor {
 
     private val json: Json by lazy { globalAppGraph.json }
 
     /**
      * OAuth object used for authenticated requests.
      */
-    private var oauth: KitsuOAuth? = kitsu.restoreToken()
+    // INKUMI -->
+    private var oauth: KitsuOAuth? = initialOAuth ?: if (accountId.isNotBlank()) kitsu.restoreToken(accountId) else null
+    // INKUMI <--
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val originalRequest = chain.request()
 
         val currAuth = oauth ?: throw Exception("Not authenticated with Kitsu")
 
-        val refreshToken = currAuth.refreshToken
-            ?: throw Exception("No refresh token available for Kitsu")
-
-        // Refresh access token if expired.
-        if (currAuth.isExpired()) {
-            val response = chain.proceed(KitsuApi.refreshTokenRequest(refreshToken))
-            if (response.isSuccessful) {
-                newAuth(json.decodeFromString(response.body.string()))
-            } else {
-                response.close()
+        // INKUMI -->
+        val activeAuth = if (currAuth.isExpired()) {
+            synchronized(this) {
+                val latest = oauth ?: throw Exception("Not authenticated with Kitsu")
+                if (latest.isExpired()) {
+                    val refreshToken = latest.refreshToken
+                        ?: throw Exception("No refresh token available for Kitsu")
+                    val response = chain.proceed(KitsuApi.refreshTokenRequest(refreshToken))
+                    if (response.isSuccessful) {
+                        val refreshed = json.decodeFromString<KitsuOAuth>(response.body.string())
+                        newAuth(refreshed, persist = accountId.isNotBlank())
+                        refreshed
+                    } else {
+                        response.close()
+                        latest
+                    }
+                } else {
+                    latest
+                }
             }
+        } else {
+            currAuth
         }
+        // INKUMI <--
 
         // Add the authorization header to the original request.
-        val updatedAuth = oauth ?: throw Exception("Not authenticated with Kitsu")
         val authRequest = originalRequest.newBuilder()
-            .addHeader("Authorization", "Bearer ${updatedAuth.accessToken}")
+            .addHeader("Authorization", "Bearer ${activeAuth.accessToken}")
             .header("User-Agent", "Inkumi v${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})")
             .header("Accept", "application/vnd.api+json")
             .header("Content-Type", "application/vnd.api+json")
@@ -47,8 +66,12 @@ class KitsuInterceptor(private val kitsu: Kitsu) : Interceptor {
         return chain.proceed(authRequest)
     }
 
-    fun newAuth(oauth: KitsuOAuth?) {
+    fun newAuth(oauth: KitsuOAuth?, persist: Boolean = true) {
         this.oauth = oauth
-        kitsu.saveToken(oauth)
+        // INKUMI -->
+        if (persist && accountId.isNotBlank()) {
+            kitsu.saveToken(oauth, accountId)
+        }
+        // INKUMI <--
     }
 }
