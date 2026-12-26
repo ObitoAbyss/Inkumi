@@ -8,6 +8,7 @@ import eu.kanade.tachiyomi.data.track.DeletableTracker
 import eu.kanade.tachiyomi.data.track.MultiAccountPrefsHelper
 import eu.kanade.tachiyomi.data.track.MultiAccountTracker
 import eu.kanade.tachiyomi.data.track.TrackerAccountSummary
+import eu.kanade.tachiyomi.data.track.TrackerRateLimitInterceptor
 import eu.kanade.tachiyomi.data.track.core.TrackerLoginMode
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MUListItem
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MURating
@@ -16,6 +17,7 @@ import eu.kanade.tachiyomi.data.track.mangaupdates.dto.toTrackSearch
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.totalChapters
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
+import eu.kanade.tachiyomi.network.interceptor.rateLimit
 import eu.kanade.tachiyomi.util.lang.htmlDecode
 import exh.log.xLogW
 import kotlinx.collections.immutable.ImmutableList
@@ -28,8 +30,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import mihon.app.di.globalAppGraph
+import okhttp3.OkHttpClient
 import tachiyomi.i18n.MR
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.Duration.Companion.seconds
 import tachiyomi.domain.track.model.Track as DomainTrack
 
 class MangaUpdates(id: Long) : BaseTracker(id, "MangaUpdates"), DeletableTracker, MultiAccountTracker {
@@ -57,6 +61,13 @@ class MangaUpdates(id: Long) : BaseTracker(id, "MangaUpdates"), DeletableTracker
     // INKUMI -->
     private val json: Json by lazy { globalAppGraph.json }
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override val client: OkHttpClient by lazy {
+        super.client.newBuilder()
+            .rateLimit(permits = 2, period = 1.seconds)
+            .addInterceptor(TrackerRateLimitInterceptor(id, name))
+            .build()
+    }
 
     private data class AccountSession(
         val interceptor: MangaUpdatesInterceptor,
@@ -123,12 +134,14 @@ class MangaUpdates(id: Long) : BaseTracker(id, "MangaUpdates"), DeletableTracker
 
     override fun setDefaultAccount(accountId: String) = accountsHelper.setDefault(accountId)
 
-    override fun logoutAccount(accountId: String) {
+    override fun logoutAccount(accountId: String, deleteTracks: Boolean) {
         sessions.remove(accountId)?.interceptor?.newAuth(null)
-        if (accountsHelper.removeAccount(accountId)) {
+        if (accountsHelper.removeAccount(accountId) && deleteTracks) {
             cleanupScope.launch { accountsHelper.deleteAccountTracks(accountId) }
         }
     }
+
+    override suspend fun adoptLegacyTracksIfNeeded() = accountsHelper.adoptLegacyTracksIfNeeded()
 
     private fun resolveAccount(accountId: String): MangaUpdatesAccount? = accountsHelper.accountFor(accountId)
 

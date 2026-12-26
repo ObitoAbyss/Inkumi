@@ -10,5 +10,6 @@ data class HikkaAccount(
     val username: String,
     val oauth: HKOAuth,
     val isDefault: Boolean = false,
+    val authExpired: Boolean = false,
 )
 // KMK <--

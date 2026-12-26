@@ -100,7 +100,7 @@ data object SettingsTrackingRoute : NavKey, SearchableRoute {
         val priorityTrackerId by trackPreferences.priorityTrackerId().collectAsState()
         val aniListAccounts by remember {
             trackerManager.aniList.accountsFlow
-        }.collectAsState(initial = trackerManager.aniList.getAccounts())
+        }.collectAsState(initial = emptyList())
         val aniListSummary = when {
             aniListAccounts.isEmpty() -> null
             aniListAccounts.size == 1 -> stringResource(
@@ -200,7 +200,8 @@ data object SettingsTrackingRoute : NavKey, SearchableRoute {
                         .map { tracker ->
                             val isAniList = tracker.id == eu.kanade.tachiyomi.data.track.core.TrackerId.ANILIST
                             val multiAccounts = if (!isAniList && tracker is MultiAccountTracker) {
-                                tracker.accountSummariesFlow.collectAsState(initial = tracker.getAccountSummaries()).value
+                                remember(tracker.id) { tracker.accountSummariesFlow }
+                                    .collectAsState(initial = emptyList()).value
                             } else {
                                 null
                             }

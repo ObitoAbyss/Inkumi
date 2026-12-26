@@ -6,6 +6,7 @@ import kotlinx.serialization.json.Json
 import mihon.app.di.globalAppGraph
 import okhttp3.Interceptor
 import okhttp3.Response
+import java.io.IOException
 
 /**
  * Adds the bearer access token to Comick requests and refreshes it when expired.
@@ -42,10 +43,10 @@ class ComicKInterceptor(
                 if (refreshToken.isNullOrBlank()) {
                     // INKUMI -->
                     if (accountId.isNotBlank()) {
-                        comicK.logoutAccount(accountId)
+                        comicK.markAccountExpired(accountId)
                     }
                     // INKUMI <--
-                    throw Exception("ComicK session expired")
+                    throw IOException("ComicK session expired — please re-login")
                 }
 
                 val response = chain.proceed(ComicKApi.refreshTokenRequest(refreshToken))
@@ -54,14 +55,17 @@ class ComicKInterceptor(
                         with(json) { res.parseAs<ComickOAuth>() }
                     }.also { setAuth(it, persist = accountId.isNotBlank()) }
                 } else {
+                    val code = response.code
                     response.close()
-                    // offline_access declined or session revoked; force a clean re-login
-                    // INKUMI -->
-                    if (accountId.isNotBlank()) {
-                        comicK.logoutAccount(accountId)
+                    // INKUMI --> Only mark expired on auth rejection; never wipe accounts/rows on transient 429/5xx.
+                    if (code == 400 || code == 401 || code == 403) {
+                        if (accountId.isNotBlank()) {
+                            comicK.markAccountExpired(accountId)
+                        }
+                        throw IOException("ComicK session expired — please re-login")
                     }
+                    throw IOException("ComicK token refresh failed (HTTP $code)")
                     // INKUMI <--
-                    throw Exception("ComicK session expired")
                 }
             }
         }

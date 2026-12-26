@@ -2,10 +2,14 @@ package eu.kanade.tachiyomi.data.track
 
 import eu.kanade.domain.track.service.TrackPreferences
 import exh.log.xLogW
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -38,12 +42,20 @@ class MultiAccountPrefsHelper<T : Any>(
         Preference.privateKey("track_accounts_${tracker.id}"),
         "",
     )
+
+    @Volatile
     private var legacyMigrated = false
     private val _accountsFlow = MutableStateFlow<List<T>>(emptyList())
+    private val loadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    fun preload() {
+        if (legacyMigrated) return
+        loadScope.launch { ensureLoaded() }
+    }
 
     val accountsFlow: Flow<List<T>>
         get() {
-            ensureLoaded()
+            preload()
             return _accountsFlow.asStateFlow()
         }
 

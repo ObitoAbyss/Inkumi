@@ -10,5 +10,6 @@ data class ComicKAccount(
     val username: String,
     val oauth: ComickOAuth,
     val isDefault: Boolean = false,
+    val authExpired: Boolean = false,
 )
 // KMK <--

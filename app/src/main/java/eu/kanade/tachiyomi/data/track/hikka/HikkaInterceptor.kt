@@ -6,6 +6,7 @@ import kotlinx.serialization.json.Json
 import mihon.app.di.globalAppGraph
 import okhttp3.Interceptor
 import okhttp3.Response
+import java.io.IOException
 
 class HikkaInterceptor(
     private val hikka: Hikka,
@@ -34,11 +35,15 @@ class HikkaInterceptor(
 
                 val refreshTokenResponse = chain.proceed(HikkaApi.refreshTokenRequest(latest.accessToken))
                 if (!refreshTokenResponse.isSuccessful) {
+                    val code = refreshTokenResponse.code
                     refreshTokenResponse.close()
-                    if (accountId.isNotBlank()) {
-                        hikka.logoutAccount(accountId)
+                    if (code == 400 || code == 401 || code == 403) {
+                        if (accountId.isNotBlank()) {
+                            hikka.markAccountExpired(accountId)
+                        }
+                        throw IOException("Hikka session expired — please re-login")
                     }
-                    throw Exception("Hikka: The token is expired")
+                    throw IOException("Hikka token refresh failed (HTTP $code)")
                 } else {
                     refreshTokenResponse.close()
                 }

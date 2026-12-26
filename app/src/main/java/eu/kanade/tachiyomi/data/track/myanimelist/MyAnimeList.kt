@@ -8,10 +8,12 @@ import eu.kanade.tachiyomi.data.track.DeletableTracker
 import eu.kanade.tachiyomi.data.track.MultiAccountPrefsHelper
 import eu.kanade.tachiyomi.data.track.MultiAccountTracker
 import eu.kanade.tachiyomi.data.track.TrackerAccountSummary
+import eu.kanade.tachiyomi.data.track.TrackerRateLimitInterceptor
 import eu.kanade.tachiyomi.data.track.core.TrackerLoginMode
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.data.track.myanimelist.dto.MALOAuth
+import eu.kanade.tachiyomi.network.interceptor.rateLimit
 import exh.log.xLogW
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
@@ -24,8 +26,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import mihon.app.di.globalAppGraph
+import okhttp3.OkHttpClient
 import tachiyomi.i18n.MR
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.Duration.Companion.seconds
 import tachiyomi.domain.track.model.Track as DomainTrack
 
 class MyAnimeList(id: Long) : BaseTracker(id, "MyAnimeList"), DeletableTracker, MultiAccountTracker {
@@ -49,6 +53,13 @@ class MyAnimeList(id: Long) : BaseTracker(id, "MyAnimeList"), DeletableTracker, 
     private val json: Json by lazy { globalAppGraph.json }
     // INKUMI -->
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override val client: OkHttpClient by lazy {
+        super.client.newBuilder()
+            .rateLimit(permits = 2, period = 1.seconds)
+            .addInterceptor(TrackerRateLimitInterceptor(id, name))
+            .build()
+    }
 
     private data class AccountSession(
         val interceptor: MyAnimeListInterceptor,
@@ -120,12 +131,19 @@ class MyAnimeList(id: Long) : BaseTracker(id, "MyAnimeList"), DeletableTracker, 
 
     override fun setDefaultAccount(accountId: String) = accountsHelper.setDefault(accountId)
 
-    override fun logoutAccount(accountId: String) {
+    override fun logoutAccount(accountId: String, deleteTracks: Boolean) {
         sessions.remove(accountId)?.interceptor?.setAuth(null, persist = false)
-        if (accountsHelper.removeAccount(accountId)) {
+        if (accountsHelper.removeAccount(accountId) && deleteTracks) {
             cleanupScope.launch { accountsHelper.deleteAccountTracks(accountId) }
         }
     }
+
+    override suspend fun adoptLegacyTracksIfNeeded() = accountsHelper.adoptLegacyTracksIfNeeded()
+
+    override fun expiredAccountIds(): Set<String> = accountsHelper.getAccounts()
+        .filter { it.authExpired }
+        .map { it.id }
+        .toSet()
 
     private fun resolveAccount(accountId: String): MALAccount? = accountsHelper.accountFor(accountId)
 

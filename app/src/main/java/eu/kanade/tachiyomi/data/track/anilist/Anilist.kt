@@ -8,23 +8,31 @@ import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.DeletableTracker
 import eu.kanade.tachiyomi.data.track.MultiAccountTracker
 import eu.kanade.tachiyomi.data.track.TrackerAccountSummary
+import eu.kanade.tachiyomi.data.track.TrackerRateLimitInterceptor
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALMangaRelations
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALOAuth
 import eu.kanade.tachiyomi.data.track.core.TrackerLoginMode
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
+import eu.kanade.tachiyomi.network.interceptor.rateLimit
 import exh.log.xLogW
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import mihon.app.di.globalAppGraph
+import okhttp3.OkHttpClient
 import tachiyomi.domain.manga.model.SequelPrequelEntry
 import tachiyomi.domain.manga.model.SequelPrequelRelation
 import tachiyomi.i18n.MR
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.Duration.Companion.minutes
 import tachiyomi.domain.track.model.Track as DomainTrack
 
 class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker, MultiAccountTracker {
@@ -45,6 +53,14 @@ class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker, MultiAcc
     }
 
     private val json: Json by lazy { globalAppGraph.json }
+    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override val client: OkHttpClient by lazy {
+        super.client.newBuilder()
+            .rateLimit(permits = 25, period = 1.minutes)
+            .addInterceptor(TrackerRateLimitInterceptor(id, name))
+            .build()
+    }
 
     // INKUMI --> Per-account API/interceptor sessions so simultaneous AniList accounts never cross tokens.
     private data class AccountSession(
@@ -207,7 +223,7 @@ class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker, MultiAcc
         }
     }
 
-    override fun logoutAccount(accountId: String) {
+    override fun logoutAccount(accountId: String, deleteTracks: Boolean) {
         synchronized(accountsLock) {
             val current = ensureLegacyMigrated()
             val remaining = current.filterNot { it.id == accountId }
@@ -218,8 +234,20 @@ class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker, MultiAcc
             }
             sessions.remove(accountId)?.interceptor?.setAuth(null, persist = false)
             writeStoredAccounts(normalized)
+            if (deleteTracks && accountId.isNotBlank()) {
+                cleanupScope.launch {
+                    runCatching {
+                        globalAppGraph.trackRepository.deleteAllByTrackerIdAndAccountId(id, accountId)
+                    }
+                }
+            }
         }
     }
+
+    override fun expiredAccountIds(): Set<String> = getAccounts()
+        .filter { it.isExpired }
+        .map { it.id }
+        .toSet()
 
     private fun sessionFor(accountId: String): AccountSession {
         val resolvedId = accountFor(accountId)?.id ?: accountId
@@ -265,7 +293,7 @@ class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker, MultiAcc
         return count
     }
 
-    suspend fun adoptLegacyTracksIfNeeded() {
+    override suspend fun adoptLegacyTracksIfNeeded() {
         val primaryId = defaultAccountId()
         if (primaryId.isBlank()) return
         runCatching {
@@ -572,7 +600,7 @@ class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker, MultiAcc
         synchronized(accountsLock) {
             val current = ensureLegacyMigrated()
             if (alOAuth == null) {
-                logoutAccount(targetId)
+                markAccountExpired(targetId)
                 return
             }
             val updated = current.map {

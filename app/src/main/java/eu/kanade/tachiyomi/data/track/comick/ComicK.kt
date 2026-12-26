@@ -8,10 +8,12 @@ import eu.kanade.tachiyomi.data.track.DeletableTracker
 import eu.kanade.tachiyomi.data.track.MultiAccountPrefsHelper
 import eu.kanade.tachiyomi.data.track.MultiAccountTracker
 import eu.kanade.tachiyomi.data.track.TrackerAccountSummary
+import eu.kanade.tachiyomi.data.track.TrackerRateLimitInterceptor
 import eu.kanade.tachiyomi.data.track.comick.dto.ComickOAuth
 import eu.kanade.tachiyomi.data.track.core.TrackerLoginMode
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
+import eu.kanade.tachiyomi.network.interceptor.rateLimit
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
@@ -24,9 +26,11 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import logcat.LogPriority
 import mihon.app.di.globalAppGraph
+import okhttp3.OkHttpClient
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.Duration.Companion.minutes
 import tachiyomi.domain.track.model.Track as DomainTrack
 
 /**
@@ -44,6 +48,13 @@ class ComicK(id: Long) : BaseTracker(id, "ComicK"), DeletableTracker, MultiAccou
     private val json: Json by lazy { globalAppGraph.json }
     // INKUMI -->
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override val client: OkHttpClient by lazy {
+        super.client.newBuilder()
+            .rateLimit(permits = 55, period = 1.minutes)
+            .addInterceptor(TrackerRateLimitInterceptor(id, name))
+            .build()
+    }
 
     private data class AccountSession(
         val interceptor: ComicKInterceptor,
@@ -66,7 +77,7 @@ class ComicK(id: Long) : BaseTracker(id, "ComicK"), DeletableTracker, MultiAccou
                     id = acc.id,
                     displayName = acc.username.ifBlank { acc.id },
                     isDefault = acc.isDefault,
-                    isExpired = false,
+                    isExpired = acc.authExpired,
                 )
             },
             legacyMigrator = {
@@ -112,11 +123,23 @@ class ComicK(id: Long) : BaseTracker(id, "ComicK"), DeletableTracker, MultiAccou
 
     override fun setDefaultAccount(accountId: String) = accountsHelper.setDefault(accountId)
 
-    override fun logoutAccount(accountId: String) {
+    override fun logoutAccount(accountId: String, deleteTracks: Boolean) {
         sessions.remove(accountId)?.interceptor?.setAuth(null, persist = false)
-        if (accountsHelper.removeAccount(accountId)) {
+        if (accountsHelper.removeAccount(accountId) && deleteTracks) {
             cleanupScope.launch { accountsHelper.deleteAccountTracks(accountId) }
         }
+    }
+
+    override suspend fun adoptLegacyTracksIfNeeded() = accountsHelper.adoptLegacyTracksIfNeeded()
+
+    override fun expiredAccountIds(): Set<String> = accountsHelper.getAccounts()
+        .filter { it.authExpired }
+        .map { it.id }
+        .toSet()
+
+    fun markAccountExpired(accountId: String) {
+        if (accountId.isBlank()) return
+        accountsHelper.updateAccount(accountId) { it.copy(authExpired = true) }
     }
 
     private fun resolveAccount(accountId: String): ComicKAccount? = accountsHelper.accountFor(accountId)
@@ -273,7 +296,7 @@ class ComicK(id: Long) : BaseTracker(id, "ComicK"), DeletableTracker, MultiAccou
 
     fun saveToken(oauth: ComickOAuth?, accountId: String = defaultAccountId()) {
         if (oauth == null || accountId.isBlank()) return
-        accountsHelper.updateAccount(accountId) { it.copy(oauth = oauth) }
+        accountsHelper.updateAccount(accountId) { it.copy(oauth = oauth, authExpired = false) }
     }
 
     fun restoreToken(accountId: String = defaultAccountId()): ComickOAuth? {

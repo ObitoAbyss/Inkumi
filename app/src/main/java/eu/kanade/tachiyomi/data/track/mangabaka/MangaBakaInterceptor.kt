@@ -5,6 +5,7 @@ import kotlinx.serialization.json.Json
 import mihon.app.di.globalAppGraph
 import okhttp3.Interceptor
 import okhttp3.Response
+import java.io.IOException
 
 class MangaBakaInterceptor(
     private val mangaBaka: MangaBaka,
@@ -34,9 +35,9 @@ class MangaBakaInterceptor(
 
                 if (latest.refreshToken.isBlank()) {
                     if (accountId.isNotBlank()) {
-                        mangaBaka.logoutAccount(accountId)
+                        mangaBaka.markAccountExpired(accountId)
                     }
-                    throw Exception("MangaBaka session expired")
+                    throw IOException("MangaBaka session expired — please re-login")
                 }
                 val response = chain.proceed(MangaBakaApi.refreshTokenRequest(latest.refreshToken))
                 if (response.isSuccessful) {
@@ -44,12 +45,15 @@ class MangaBakaInterceptor(
                         setAuth(it, persist = accountId.isNotBlank())
                     }
                 } else {
+                    val code = response.code
                     response.close()
-                    // Never proceed with an expired token: force re-login instead of 401-chaining.
-                    if (accountId.isNotBlank()) {
-                        mangaBaka.logoutAccount(accountId)
+                    if (code == 400 || code == 401 || code == 403) {
+                        if (accountId.isNotBlank()) {
+                            mangaBaka.markAccountExpired(accountId)
+                        }
+                        throw IOException("MangaBaka session expired — please re-login")
                     }
-                    throw Exception("MangaBaka session expired")
+                    throw IOException("MangaBaka token refresh failed (HTTP $code)")
                 }
             }
         }

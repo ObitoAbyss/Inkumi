@@ -10,5 +10,6 @@ data class MangaBakaAccount(
     val displayName: String,
     val oauth: MangaBakaOAuth,
     val isDefault: Boolean = false,
+    val authExpired: Boolean = false,
 )
 // KMK <--

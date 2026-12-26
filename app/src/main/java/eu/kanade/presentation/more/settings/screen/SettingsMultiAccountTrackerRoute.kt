@@ -139,16 +139,30 @@ fun MultiAccountTrackerScreen(trackerId: Long) {
         AlertDialog(
             onDismissRequest = { pendingRemove = null },
             title = { Text(text = "${tracker.name} (${account.displayName})") },
-            text = { Text(text = "Log out of ${account.displayName}? Saved track rows for this account will be removed.") },
+            text = {
+                Text(
+                    text = "Log out of ${account.displayName}? You can keep local tracking rows for later re-login, or delete them now.",
+                )
+            },
             dismissButton = {
-                TextButton(onClick = { pendingRemove = null }) {
-                    Text(text = stringResource(MR.strings.action_cancel))
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { pendingRemove = null }) {
+                        Text(text = stringResource(MR.strings.action_cancel))
+                    }
+                    TextButton(
+                        onClick = {
+                            tracker.logoutAccount(account.id, deleteTracks = false)
+                            pendingRemove = null
+                        },
+                    ) {
+                        Text(text = "Keep rows")
+                    }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        tracker.logoutAccount(account.id)
+                        tracker.logoutAccount(account.id, deleteTracks = true)
                         pendingRemove = null
                     },
                     colors = ButtonDefaults.buttonColors(
@@ -156,7 +170,7 @@ fun MultiAccountTrackerScreen(trackerId: Long) {
                         contentColor = MaterialTheme.colorScheme.onError,
                     ),
                 ) {
-                    Text(text = stringResource(MR.strings.logout))
+                    Text(text = "Delete rows")
                 }
             },
         )

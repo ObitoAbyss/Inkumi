@@ -16,7 +16,9 @@ interface MultiAccountTracker : Tracker {
     val accountSummariesFlow: Flow<List<TrackerAccountSummary>>
     fun defaultAccountId(): String
     fun setDefaultAccount(accountId: String)
-    fun logoutAccount(accountId: String)
+    fun logoutAccount(accountId: String, deleteTracks: Boolean = false)
+    suspend fun adoptLegacyTracksIfNeeded() {}
+    fun expiredAccountIds(): Set<String> = emptySet()
     suspend fun search(query: String, accountId: String): List<TrackSearch>
 }
 // INKUMI <--

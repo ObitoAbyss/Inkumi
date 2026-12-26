@@ -8,9 +8,11 @@ import eu.kanade.tachiyomi.data.track.DeletableTracker
 import eu.kanade.tachiyomi.data.track.MultiAccountPrefsHelper
 import eu.kanade.tachiyomi.data.track.MultiAccountTracker
 import eu.kanade.tachiyomi.data.track.TrackerAccountSummary
+import eu.kanade.tachiyomi.data.track.TrackerRateLimitInterceptor
 import eu.kanade.tachiyomi.data.track.core.TrackerLoginMode
 import eu.kanade.tachiyomi.data.track.hikka.dto.HKOAuth
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
+import eu.kanade.tachiyomi.network.interceptor.rateLimit
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
@@ -22,8 +24,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import mihon.app.di.globalAppGraph
+import okhttp3.OkHttpClient
 import tachiyomi.i18n.MR
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.Duration.Companion.seconds
 import tachiyomi.domain.track.model.Track as DomainTrack
 
 class Hikka(id: Long) : BaseTracker(id, "Hikka"), DeletableTracker, MultiAccountTracker {
@@ -47,6 +51,13 @@ class Hikka(id: Long) : BaseTracker(id, "Hikka"), DeletableTracker, MultiAccount
     // INKUMI -->
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    override val client: OkHttpClient by lazy {
+        super.client.newBuilder()
+            .rateLimit(permits = 2, period = 1.seconds)
+            .addInterceptor(TrackerRateLimitInterceptor(id, name))
+            .build()
+    }
+
     private data class AccountSession(
         val interceptor: HikkaInterceptor,
         val api: HikkaApi,
@@ -68,7 +79,7 @@ class Hikka(id: Long) : BaseTracker(id, "Hikka"), DeletableTracker, MultiAccount
                     id = acc.id,
                     displayName = acc.username.ifBlank { acc.id },
                     isDefault = acc.isDefault,
-                    isExpired = false,
+                    isExpired = acc.authExpired,
                 )
             },
             legacyMigrator = {
@@ -114,11 +125,23 @@ class Hikka(id: Long) : BaseTracker(id, "Hikka"), DeletableTracker, MultiAccount
 
     override fun setDefaultAccount(accountId: String) = accountsHelper.setDefault(accountId)
 
-    override fun logoutAccount(accountId: String) {
+    override fun logoutAccount(accountId: String, deleteTracks: Boolean) {
         sessions.remove(accountId)?.interceptor?.setAuth(null, persist = false)
-        if (accountsHelper.removeAccount(accountId)) {
+        if (accountsHelper.removeAccount(accountId) && deleteTracks) {
             cleanupScope.launch { accountsHelper.deleteAccountTracks(accountId) }
         }
+    }
+
+    override suspend fun adoptLegacyTracksIfNeeded() = accountsHelper.adoptLegacyTracksIfNeeded()
+
+    override fun expiredAccountIds(): Set<String> = accountsHelper.getAccounts()
+        .filter { it.authExpired }
+        .map { it.id }
+        .toSet()
+
+    fun markAccountExpired(accountId: String) {
+        if (accountId.isBlank()) return
+        accountsHelper.updateAccount(accountId) { it.copy(authExpired = true) }
     }
 
     private fun resolveAccount(accountId: String): HikkaAccount? = accountsHelper.accountFor(accountId)
@@ -308,7 +331,7 @@ class Hikka(id: Long) : BaseTracker(id, "Hikka"), DeletableTracker, MultiAccount
 
     fun saveOAuth(oAuth: HKOAuth?, accountId: String = defaultAccountId()) {
         if (oAuth == null || accountId.isBlank()) return
-        accountsHelper.updateAccount(accountId) { it.copy(oauth = oAuth) }
+        accountsHelper.updateAccount(accountId) { it.copy(oauth = oAuth, authExpired = false) }
     }
 
     fun loadOAuth(accountId: String = defaultAccountId()): HKOAuth? {
