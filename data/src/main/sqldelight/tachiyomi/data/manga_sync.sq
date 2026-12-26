@@ -26,6 +26,7 @@ CREATE TABLE manga_sync(
 
 -- KMK: index for mangas.sq: getDuplicateLibraryManga's track_dupes
 CREATE INDEX idx_manga_sync_sync_id_remote_id ON manga_sync(sync_id, remote_id, manga_id);
+CREATE INDEX idx_manga_sync_sync_id_account_id ON manga_sync(sync_id, account_id);
 
 delete:
 DELETE FROM manga_sync
@@ -35,6 +36,15 @@ WHERE manga_id = :mangaId AND sync_id = :syncId;
 deleteByAccount:
 DELETE FROM manga_sync
 WHERE manga_id = :mangaId AND sync_id = :syncId AND account_id = :accountId;
+
+deleteAllByTrackerIdAndAccountId:
+DELETE FROM manga_sync
+WHERE sync_id = :trackerId AND account_id = :accountId;
+
+assignDefaultAccountForTracker:
+UPDATE OR IGNORE manga_sync
+SET account_id = :accountId
+WHERE sync_id = :trackerId AND account_id = '';
 -- KMK <--
 
 getTracks:

@@ -27,8 +27,46 @@ class CategoriesRestorer(
                 .map {
                     val dbCategory = dbCategoriesByName[it.name]
                     if (dbCategory != null) {
+                        // KMK --> Also apply restored metadata to existing matching categories.
                         if (it.id != 0L) idMap[it.id] = dbCategory.id
-                        return@map dbCategory
+                        handler.await(inTransaction = true) {
+                            categoriesQueries.update(
+                                name = null,
+                                order = null,
+                                flags = null,
+                                hidden = if (it.hidden) 1L else 0L,
+                                parentId = null,
+                                excludeFromAll = if (it.excludeFromAll) 1L else 0L,
+                                type = it.type?.toLong(),
+                                categoryId = dbCategory.id,
+                            )
+                            if (it.trackStatus != null) {
+                                categoriesQueries.updateTrackStatus(
+                                    trackStatus = it.trackStatus?.toLong(),
+                                    categoryId = dbCategory.id,
+                                )
+                            }
+                            if (it.updateInterval != null) {
+                                categoriesQueries.updateUpdateInterval(
+                                    updateInterval = it.updateInterval?.toLong(),
+                                    categoryId = dbCategory.id,
+                                )
+                            }
+                            if (it.type != null) {
+                                categoriesQueries.updateType(
+                                    type = it.type?.toLong(),
+                                    categoryId = dbCategory.id,
+                                )
+                            }
+                        }
+                        return@map dbCategory.copy(
+                            hidden = it.hidden,
+                            trackStatus = it.trackStatus ?: dbCategory.trackStatus,
+                            updateInterval = it.updateInterval ?: dbCategory.updateInterval,
+                            type = it.type ?: dbCategory.type,
+                            excludeFromAll = it.excludeFromAll,
+                        )
+                        // KMK <--
                     }
                     val order = nextOrder++
                     handler.awaitOneExecutable(
@@ -46,6 +84,9 @@ class CategoriesRestorer(
                             trackStatus = it.trackStatus?.toLong(),
                             updateInterval = it.updateInterval?.toLong(),
                             excludeFromAll = if (it.excludeFromAll) 1L else 0L,
+                            type = it.type?.toLong(),
+                            dateAdded = it.dateAdded,
+                            dateModified = it.dateModified,
                             // KMK <--
                         )
                         categoriesQueries.selectLastInsertedRowId()
@@ -71,6 +112,7 @@ class CategoriesRestorer(
                                 hidden = null,
                                 parentId = newParentId,
                                 excludeFromAll = null,
+                                type = null,
                                 categoryId = newId,
                             )
                         }

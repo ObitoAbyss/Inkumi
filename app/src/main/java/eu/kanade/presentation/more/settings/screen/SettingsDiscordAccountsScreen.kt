@@ -41,6 +41,7 @@ import eu.kanade.domain.connections.service.ConnectionsPreferences
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.tachiyomi.data.connections.ConnectionsManager
 import eu.kanade.tachiyomi.data.connections.discord.DiscordAccount
+import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
 import eu.kanade.tachiyomi.ui.setting.connections.DiscordLoginScreen
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -199,7 +200,17 @@ class DiscordAccountsScreenModel : StateScreenModel<DiscordAccountsScreenState>(
         screenModelScope.launch {
             mutableState.update { it.copy(isLoading = true, error = null) }
             runCatching {
-                discord.removeAccount(accountId)
+                val wasActive = discord.removeAccount(accountId)
+                // KMK --> Restart or stop RPC when the active Discord account is removed.
+                if (wasActive) {
+                    val context = uy.kohesive.injekt.Injekt.get<android.app.Application>()
+                    if (discord.getAccounts().any { it.isActive }) {
+                        discord.restartRichPresence(context)
+                    } else {
+                        DiscordRPCService.stop(context)
+                    }
+                }
+                // KMK <--
                 loadAccounts()
             }.onFailure { e ->
                 mutableState.update { it.copy(isLoading = false, error = e.message ?: "Unknown error") }

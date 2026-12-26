@@ -56,6 +56,7 @@ import eu.kanade.presentation.track.TrackerSearch
 import eu.kanade.presentation.util.Screen
 import eu.kanade.tachiyomi.data.track.DeletableTracker
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
+import eu.kanade.tachiyomi.data.track.MultiAccountTracker
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
@@ -314,6 +315,9 @@ data class TrackInfoDialogHomeScreen(
                         initialQuery = item.track?.title ?: mangaTitle,
                         currentUrl = item.track?.remoteUrl,
                         serviceId = item.tracker.id,
+                        // KMK -->
+                        accountId = item.accountId,
+                        // KMK <--
                     ),
                 )
             }
@@ -361,18 +365,19 @@ data class TrackInfoDialogHomeScreen(
             val refreshTracks = Injekt.get<RefreshTracks>()
             val context = Injekt.get<Application>()
 
-            refreshTracks.await(mangaId)
-                .filter { it.first != null }
-                .forEach { (track, e) ->
-                    logcat(LogPriority.ERROR, e) {
-                        "Failed to refresh track data mangaId=$mangaId for service ${track!!.id}"
+            refreshTracks.awaitDetailed(mangaId)
+                .filter { it.tracker != null }
+                .forEach { failure ->
+                    val service = failure.tracker!!
+                    logcat(LogPriority.ERROR, failure.error) {
+                        "Failed to refresh track data mangaId=$mangaId for service ${service.id} account=${failure.accountId}"
                     }
                     withUIContext {
                         context.toast(
                             context.stringResource(
                                 MR.strings.track_error,
-                                track!!.name,
-                                e.message ?: "",
+                                service.name,
+                                failure.error.message ?: "",
                             ),
                         )
                     }
@@ -388,18 +393,39 @@ data class TrackInfoDialogHomeScreen(
         private suspend fun List<Track>.mapToTrackItem(): List<TrackItem> {
             val loggedInTrackers = trackerManager.loggedInTrackers()
             val source = sourceManager.getOrStub(sourceId)
+            val sources = if (source is MergedSource) {
+                sourceManager.getMergedSources(mangaId)
+            } else {
+                listOf(source)
+            }
+            // KMK --> Emit one TrackItem per account for MultiAccountTracker implementations.
             return loggedInTrackers
-                // Map to TrackItem
-                .map { service -> TrackItem(find { it.trackerId == service.id }, service) }
-                // Show only if the service supports this manga's source
-                // KMK -->
-                .let { trackers ->
-                    val sources = if (source is MergedSource) {
-                        sourceManager.getMergedSources(mangaId)
+                .filter { (it as? EnhancedTracker)?.accept(sources) ?: true }
+                .flatMap { service ->
+                    if (service is MultiAccountTracker) {
+                        val summaries = service.getAccountSummaries()
+                        if (summaries.isEmpty()) {
+                            listOf(TrackItem(find { it.trackerId == service.id }, service))
+                        } else {
+                            summaries.map { summary ->
+                                val matchingTrack = find {
+                                    it.trackerId == service.id && it.accountId == summary.id
+                                } ?: if (summary.isDefault) {
+                                    find { it.trackerId == service.id && it.accountId.isBlank() }
+                                } else {
+                                    null
+                                }
+                                TrackItem(
+                                    track = matchingTrack,
+                                    tracker = service,
+                                    accountId = summary.id,
+                                    accountLabel = summary.displayName,
+                                )
+                            }
+                        }
                     } else {
-                        listOf(source)
+                        listOf(TrackItem(find { it.trackerId == service.id }, service))
                     }
-                    trackers.filter { (it.tracker as? EnhancedTracker)?.accept(sources) ?: true }
                 }
             // KMK <--
         }
@@ -560,7 +586,7 @@ private data class TrackScoreSelectorScreen(
     ) : StateScreenModel<Model.State>(State(tracker.displayScore(track))) {
 
         fun getSelections(): ImmutableList<String> {
-            return tracker.getScoreList()
+            return tracker.getScoreList(track)
         }
 
         fun setSelection(selection: String) {
@@ -790,6 +816,9 @@ data class TrackerSearchScreen(
     private val initialQuery: String,
     private val currentUrl: String?,
     private val serviceId: Long,
+    // KMK -->
+    private val accountId: String = "",
+    // KMK <--
 ) : Screen() {
 
     @Composable
@@ -801,6 +830,9 @@ data class TrackerSearchScreen(
                 currentUrl = currentUrl,
                 initialQuery = initialQuery,
                 tracker = Injekt.get<TrackerManager>().get(serviceId)!!,
+                // KMK -->
+                accountId = accountId,
+                // KMK <--
             )
         }
 
@@ -829,6 +861,9 @@ data class TrackerSearchScreen(
         private val currentUrl: String? = null,
         initialQuery: String,
         private val tracker: Tracker,
+        // KMK -->
+        private val accountId: String = "",
+        // KMK <--
     ) : StateScreenModel<Model.State>(State()) {
 
         val supportsPrivateTracking = tracker.supportsPrivateTracking
@@ -847,7 +882,13 @@ data class TrackerSearchScreen(
 
                 val result = withIOContext {
                     try {
-                        val results = tracker.search(query.sanitize())
+                        // KMK --> Route search through MultiAccountTracker when applicable.
+                        val results = if (tracker is MultiAccountTracker && accountId.isNotBlank()) {
+                            tracker.search(query.sanitize(), accountId)
+                        } else {
+                            tracker.search(query.sanitize())
+                        }
+                        // KMK <--
                         Result.success(results)
                     } catch (e: Throwable) {
                         Result.failure(e)
@@ -863,6 +904,11 @@ data class TrackerSearchScreen(
         }
 
         fun registerTracking(item: TrackSearch) {
+            // KMK --> Preserve account_id when binding on multi-account trackers.
+            if (accountId.isNotBlank()) {
+                item.account_id = accountId
+            }
+            // KMK <--
             screenModelScope.launchNonCancellable { tracker.register(item, mangaId) }
         }
 
@@ -978,7 +1024,15 @@ private data class TrackerRemoveScreen(
         }
 
         fun unregisterTracking(serviceId: Long) {
-            screenModelScope.launchNonCancellable { deleteTrack.await(mangaId, serviceId) }
+            // KMK --> Only remove the specific account's track row on multi-account trackers.
+            screenModelScope.launchNonCancellable {
+                if (track.accountId.isNotBlank()) {
+                    deleteTrack.await(mangaId, serviceId, track.accountId)
+                } else {
+                    deleteTrack.await(mangaId, serviceId)
+                }
+            }
+            // KMK <--
         }
     }
 }

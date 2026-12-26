@@ -6,17 +6,20 @@ import tachiyomi.domain.category.model.Category
 
 @Serializable
 class BackupCategory(
-    @ProtoNumber(1) var name: String,
+    @ProtoNumber(1) var name: String = "",
     @ProtoNumber(2) var order: Long = 0,
     @ProtoNumber(3) var id: Long = 0,
     // @ProtoNumber(3) val updateInterval: Int = 0, 1.x value not used in 0.x
     @ProtoNumber(100) var flags: Long = 0,
-    // KMK -->
+    // KMK --> Matches archive/hyoukan-base proto field numbers.
     @ProtoNumber(900) var hidden: Boolean = false,
-    @ProtoNumber(901) var parentId: Long = 0,
+    @ProtoNumber(901) var parentId: Long = 0L,
     @ProtoNumber(902) var trackStatus: Int? = null,
     @ProtoNumber(903) var updateInterval: Int? = null,
-    @ProtoNumber(904) var excludeFromAll: Boolean = false,
+    @ProtoNumber(904) var type: Int? = null,
+    @ProtoNumber(905) var excludeFromAll: Boolean = false,
+    @ProtoNumber(906) var dateAdded: Long = Category.DATE_UNKNOWN,
+    @ProtoNumber(907) var dateModified: Long = Category.DATE_UNKNOWN,
     // KMK <--
     // SY specific values
     /*@ProtoNumber(600) var mangaOrder: List<Long> = emptyList(),*/
@@ -31,7 +34,10 @@ class BackupCategory(
         parentId = this@BackupCategory.parentId,
         trackStatus = this@BackupCategory.trackStatus,
         updateInterval = this@BackupCategory.updateInterval,
+        type = this@BackupCategory.type,
         excludeFromAll = this@BackupCategory.excludeFromAll,
+        dateAdded = this@BackupCategory.dateAdded,
+        dateModified = this@BackupCategory.dateModified,
         // KMK <--
         /*mangaOrder = this@BackupCategory.mangaOrder*/
     )
@@ -48,7 +54,10 @@ val backupCategoryMapper = { category: Category ->
         parentId = category.parentId,
         trackStatus = category.trackStatus,
         updateInterval = category.updateInterval,
+        type = category.type,
         excludeFromAll = category.excludeFromAll,
+        dateAdded = category.dateAdded,
+        dateModified = category.dateModified,
         // KMK <--
     )
 }

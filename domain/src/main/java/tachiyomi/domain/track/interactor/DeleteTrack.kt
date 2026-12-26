@@ -15,4 +15,14 @@ class DeleteTrack(
             logcat(LogPriority.ERROR, e)
         }
     }
+
+    // KMK -->
+    suspend fun await(mangaId: Long, trackerId: Long, accountId: String) {
+        try {
+            trackRepository.delete(mangaId, trackerId, accountId)
+        } catch (e: Exception) {
+            logcat(LogPriority.ERROR, e)
+        }
+    }
+    // KMK <--
 }

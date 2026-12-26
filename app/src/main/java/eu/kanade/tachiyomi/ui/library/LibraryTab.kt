@@ -47,6 +47,7 @@ import cafe.adriel.voyager.navigator.currentOrThrow
 import cafe.adriel.voyager.navigator.tab.LocalTabNavigator
 import cafe.adriel.voyager.navigator.tab.TabOptions
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
+import eu.kanade.presentation.category.components.CreateSubcategoryDialog
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.components.AppBarActions
 import eu.kanade.presentation.library.DeleteLibraryMangaDialog
@@ -395,6 +396,11 @@ data object LibraryTab : Tab {
                             snackbarHostState.showSnackbar(context.stringResource(msgRes))
                         }
                     },
+                    onCreateSubcategoryClicked = {
+                        screenModel.openCreateSubcategoryDialog()
+                    }.takeIf {
+                        state.activeCategory?.isSystemCategory == false
+                    },
                     onGroupIntoSeriesClicked = {
                         screenModel.openGroupIntoSeriesDialog(state.selection.toList())
                     },
@@ -505,12 +511,18 @@ data object LibraryTab : Tab {
                         } else {
                             val libraryPrefs = remember { Injekt.get<LibraryPreferences>() }
                             val hideSubcategoryAllChip by libraryPrefs.hideSubcategoryAllChip.collectPreferenceAsState()
+                            val subcategoryFolderLayout by libraryPrefs.subcategoryFolderLayout.collectPreferenceAsState()
                             val subcategoryUpdateScope by libraryPrefs.subcategoryUpdateScope.collectPreferenceAsState()
                             LibraryContent(
                                 categories = state.displayedCategories,
                                 // KMK -->
                                 activeCategoryIndex = state.coercedActiveCategoryIndex,
-                                hideSubcategoryAllChip = hideSubcategoryAllChip,
+                                getSubcategoriesForCategory = { state.getSubcategoriesForCategory(it) },
+                                activeSubCategoryId = state.activeSubCategoryId,
+                                onSelectSubcategory = screenModel::selectSubcategory,
+                                useFolderLayout = subcategoryFolderLayout,
+                                getFolderData = { state.getFolderData(it) },
+                                showAllChip = !hideSubcategoryAllChip,
                                 // KMK <--
                                 searchQuery = state.searchQuery,
                                 selection = state.selection,
@@ -618,6 +630,21 @@ data object LibraryTab : Tab {
                     existingSeries = state.seriesGroups,
                     onDismissRequest = onDismissRequest,
                     onConfirm = { name -> screenModel.groupIntoSeries(name, dialog.mangaIds) },
+                )
+            }
+            is LibraryScreenModel.Dialog.CreateSubcategory -> {
+                CreateSubcategoryDialog(
+                    onDismissRequest = onDismissRequest,
+                    onCreate = { name, type ->
+                        screenModel.createSubcategoryFromSelection(
+                            parent = dialog.parent,
+                            mangaIds = dialog.mangaIds,
+                            name = name,
+                            type = type,
+                        )
+                    },
+                    artist = dialog.suggestedArtist,
+                    author = dialog.suggestedAuthor,
                 )
             }
             is LibraryScreenModel.Dialog.SeriesActions -> {
@@ -747,11 +774,19 @@ data object LibraryTab : Tab {
         )
         // SY <--
 
-        BackHandler(enabled = state.selectionMode || state.searchQuery != null || openSeriesFolder != null) {
+        BackHandler(
+            enabled = state.selectionMode ||
+                state.searchQuery != null ||
+                openSeriesFolder != null ||
+                state.activeSubCategoryId != null,
+        ) {
             when {
                 state.selectionMode -> screenModel.clearSelection()
                 state.searchQuery != null -> screenModel.search(null)
                 openSeriesFolder != null -> screenModel.closeSeries()
+                // KMK -->
+                state.activeSubCategoryId != null -> screenModel.selectSubcategory(null)
+                // KMK <--
             }
         }
 

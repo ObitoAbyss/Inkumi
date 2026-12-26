@@ -18,23 +18,53 @@ class CreateCategoryWithName(
             return sort.type.flag or sort.direction.flag
         }
 
-    suspend fun await(name: String, /* KMK --> */ parentId: Long = 0L /* KMK <-- */): Result = withNonCancellableContext {
+    suspend fun await(
+        name: String,
+        // KMK -->
+        parentId: Long = 0L,
+        type: Int? = null,
+        // KMK <--
+    ): Result = withNonCancellableContext {
+        // KMK -->
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) {
+            return@withNonCancellableContext Result.InternalError(IllegalArgumentException("Category name blank"))
+        }
+        if (trimmed.length > 50) {
+            return@withNonCancellableContext Result.InternalError(IllegalArgumentException("Category name too long"))
+        }
         val categories = categoryRepository.getAll()
-        val nextOrder = categories.maxOfOrNull { it.order }?.plus(1) ?: 0
+        if (categories.any { it.name.equals(trimmed, ignoreCase = true) && it.parentId == parentId }) {
+            return@withNonCancellableContext Result.InternalError(
+                IllegalArgumentException("Duplicate category name under same parent"),
+            )
+        }
+        if (parentId != 0L) {
+            val parent = categories.find { it.id == parentId }
+                ?: return@withNonCancellableContext Result.InternalError(IllegalArgumentException("Parent not found"))
+            if (parent.parentId != 0L) {
+                return@withNonCancellableContext Result.InternalError(
+                    IllegalArgumentException("Only one level of subcategories allowed"),
+                )
+            }
+        }
+        val nextOrder = categories.filter { it.parentId == parentId }.maxOfOrNull { it.order }?.plus(1) ?: 0
+        // KMK <--
         val newCategory = Category(
             id = 0,
-            name = name,
+            name = trimmed,
             order = nextOrder,
             flags = initialFlags,
             // KMK -->
             hidden = false,
             parentId = parentId,
+            type = type,
             // KMK <--
         )
 
         try {
-            categoryRepository.insert(newCategory)
-            Result.Success(/* SY --> */newCategory/* SY <-- */)
+            val newId = categoryRepository.insert(newCategory)
+            Result.Success(/* SY --> */newCategory.copy(id = newId)/* SY <-- */)
         } catch (e: Exception) {
             logcat(LogPriority.ERROR, e)
             Result.InternalError(e)

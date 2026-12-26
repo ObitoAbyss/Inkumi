@@ -39,6 +39,14 @@ interface Tracker {
 
     fun getScoreList(): ImmutableList<String>
 
+    // KMK --> Account-aware overloads for multi-account trackers (e.g. per-account AniList score format).
+    fun getScoreList(track: DomainTrack): ImmutableList<String> = getScoreList()
+
+    fun indexToScore(index: Int, track: DomainTrack): Double = indexToScore(index)
+
+    fun isAccountLoggedIn(accountId: String): Boolean = isLoggedIn
+    // KMK <--
+
     // TODO: Store all scores as 10 point in the future maybe?
     fun get10PointScore(track: DomainTrack): Double
 

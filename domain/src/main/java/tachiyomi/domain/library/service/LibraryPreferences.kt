@@ -249,7 +249,16 @@ class LibraryPreferences(
     // KMK -->
     val showEmptyCategoriesSearch: Preference<Boolean> = preferenceStore.getBoolean("show_empty_categories_search", false)
 
+    val subcategoryFolderLayout: Preference<Boolean> = preferenceStore.getBoolean("pref_subcategory_folder_layout", false)
+
     val hideSubcategoryAllChip: Preference<Boolean> = preferenceStore.getBoolean("pref_hide_subcategory_all_chip", false)
+
+    val categoryManagerSortMode: Preference<Int> = preferenceStore.getInt("pref_category_manager_sort_mode", 0)
+
+    val categoryManagerCollapsedIds: Preference<Set<String>> = preferenceStore.getStringSet(
+        "pref_category_manager_collapsed_ids",
+        emptySet(),
+    )
 
     val subcategoryUpdateScope: Preference<SubcategoryUpdateScope> = preferenceStore.getEnum(
         "pref_library_update_subcategory_scope",

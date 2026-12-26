@@ -17,8 +17,20 @@ data class ALUserViewer(
 @Serializable
 data class ALUserViewerData(
     val id: Int,
+    // KMK -->
+    val name: String = "",
+    val avatar: ALUserAvatar? = null,
+    // KMK <--
     val mediaListOptions: ALUserListOptions,
 )
+
+// KMK -->
+@Serializable
+data class ALUserAvatar(
+    val large: String? = null,
+    val medium: String? = null,
+)
+// KMK <--
 
 @Serializable
 data class ALUserListOptions(

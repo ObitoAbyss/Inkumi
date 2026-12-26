@@ -31,10 +31,20 @@ interface CategoryRepository {
     // KMK -->
     suspend fun getSubcategories(parentId: Long): List<Category>
 
+    fun getSubcategoriesAsFlow(parentId: Long): Flow<List<Category>>
+
+    suspend fun getTopLevelCategories(): List<Category>
+
+    suspend fun getMangaIdsInCategoryTree(categoryId: Long): List<Long>
+
     suspend fun updateTrackStatus(categoryId: Long, trackStatus: Int?)
 
     suspend fun updateUpdateInterval(categoryId: Long, updateInterval: Int?)
 
+    suspend fun updateType(categoryId: Long, type: Int?)
+
     suspend fun resetOrphanedParents()
+
+    suspend fun deleteOrphanedSubcategories()
     // KMK <--
 }

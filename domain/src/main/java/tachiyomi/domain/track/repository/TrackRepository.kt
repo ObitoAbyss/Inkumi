@@ -22,7 +22,13 @@ interface TrackRepository {
     suspend fun delete(mangaId: Long, trackerId: Long)
 
     // KMK -->
+    suspend fun delete(mangaId: Long, syncId: Long, accountId: String)
+
     suspend fun deleteByAccount(mangaId: Long, trackerId: Long, accountId: String)
+
+    suspend fun deleteAllByTrackerIdAndAccountId(trackerId: Long, accountId: String)
+
+    suspend fun assignDefaultAccountForTracker(trackerId: Long, accountId: String)
     // KMK <--
 
     suspend fun insert(track: Track)

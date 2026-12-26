@@ -481,13 +481,13 @@ private fun CategoriesFilter(
 
     var showCategoriesDialog by rememberSaveable { mutableStateOf(false) }
     if (showCategoriesDialog) {
-        TriStateListDialog(
-            title = stringResource(MR.strings.categories),
-            message = stringResource(KMR.strings.pref_library_filter_categories_details),
-            items = categories,
+        // KMK --> Tree-style searchable collapsible category/subcategory filter.
+        CategoryFilterDialog(
+            categories = categories,
             initialChecked = included.mapNotNull { id -> categories.find { it.id.toString() == id } },
             initialInversed = excluded.mapNotNull { id -> categories.find { it.id.toString() == id } },
-            itemLabel = { it.visualName },
+            itemCount = { 0 },
+            message = stringResource(KMR.strings.pref_library_filter_categories_details),
             onDismissRequest = { showCategoriesDialog = false },
             onValueChanged = { newIncluded, newExcluded ->
                 filterCategoriesInclude.set(newIncluded.map { it.id.toString() }.toSet())
@@ -495,6 +495,7 @@ private fun CategoriesFilter(
                 showCategoriesDialog = false
             },
         )
+        // KMK <--
     }
 
     Row(

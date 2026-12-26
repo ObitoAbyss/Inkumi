@@ -55,11 +55,33 @@ class TrackRepositoryImpl(
     }
 
     // KMK -->
+    override suspend fun delete(mangaId: Long, syncId: Long, accountId: String) {
+        deleteByAccount(mangaId, syncId, accountId)
+    }
+
     override suspend fun deleteByAccount(mangaId: Long, trackerId: Long, accountId: String) {
         handler.await {
             manga_syncQueries.deleteByAccount(
                 mangaId = mangaId,
                 syncId = trackerId,
+                accountId = accountId,
+            )
+        }
+    }
+
+    override suspend fun deleteAllByTrackerIdAndAccountId(trackerId: Long, accountId: String) {
+        handler.await {
+            manga_syncQueries.deleteAllByTrackerIdAndAccountId(
+                trackerId = trackerId,
+                accountId = accountId,
+            )
+        }
+    }
+
+    override suspend fun assignDefaultAccountForTracker(trackerId: Long, accountId: String) {
+        handler.await {
+            manga_syncQueries.assignDefaultAccountForTracker(
+                trackerId = trackerId,
                 accountId = accountId,
             )
         }

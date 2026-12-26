@@ -49,7 +49,6 @@ import dev.icerock.moko.resources.StringResource
 import eu.kanade.domain.track.model.AutoTrackState
 import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.presentation.more.settings.Preference
-import eu.kanade.presentation.more.settings.screen.tracking.TrackerAccountsScreen
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
@@ -185,8 +184,8 @@ object SettingsTrackingScreen : SearchableSettings {
                     ),
                     Preference.PreferenceItem.TrackerPreference(
                         tracker = trackerManager.aniList,
-                        login = { context.openInBrowser(AnilistApi.authUrl(), forceDefaultBrowser = true) },
-                        logout = { dialog = LogoutDialog(trackerManager.aniList) },
+                        login = { navigator.push(SettingsAniListAccountsScreen()) },
+                        logout = { navigator.push(SettingsAniListAccountsScreen()) },
                     ),
                     Preference.PreferenceItem.TrackerPreference(
                         tracker = trackerManager.kitsu,
@@ -230,9 +229,9 @@ object SettingsTrackingScreen : SearchableSettings {
                         logout = { dialog = LogoutDialog(trackerManager.animePlanet) },
                     ),
                     Preference.PreferenceItem.TextPreference(
-                        title = stringResource(KMR.strings.pref_tracker_accounts),
-                        subtitle = stringResource(KMR.strings.pref_tracker_accounts_summary),
-                        onClick = { navigator.push(TrackerAccountsScreen()) },
+                        title = stringResource(KMR.strings.anilist_accounts),
+                        subtitle = stringResource(KMR.strings.anilist_accounts_info),
+                        onClick = { navigator.push(SettingsAniListAccountsScreen()) },
                     ),
                     // KMK <--
                     Preference.PreferenceItem.InfoPreference(stringResource(MR.strings.tracking_info)),

@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import eu.kanade.core.preference.PreferenceMutableState
 import eu.kanade.tachiyomi.ui.library.LibraryDisplayEntry
+import eu.kanade.tachiyomi.ui.library.LibraryItem
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.library.model.LibraryManga
@@ -44,6 +45,10 @@ fun LibraryPager(
     // KMK -->
     onClickFolder: (Category, LibraryDisplayEntry.SeriesFolder) -> Unit,
     onLongClickFolder: (Category, LibraryDisplayEntry.SeriesFolder) -> Unit,
+    useFolderLayout: Boolean = false,
+    activeSubCategoryId: Long? = null,
+    getFolderData: (Category) -> Pair<List<Pair<Category, List<LibraryItem>>>, List<LibraryDisplayEntry>> = { emptyList<Pair<Category, List<LibraryItem>>>() to emptyList() },
+    onSelectSubcategory: (Long?) -> Unit = {},
     // KMK <--
     onClickContinueReading: ((LibraryManga) -> Unit)?,
 ) {
@@ -84,6 +89,29 @@ fun LibraryPager(
         // KMK -->
         val onClickFolder: (LibraryDisplayEntry.SeriesFolder) -> Unit = { onClickFolder(category, it) }
         val onLongClickFolder: (LibraryDisplayEntry.SeriesFolder) -> Unit = { onLongClickFolder(category, it) }
+
+        if (useFolderLayout && activeSubCategoryId == null && searchQuery.isNullOrEmpty()) {
+            val (folders, looseItems) = getFolderData(category)
+            if (folders.isNotEmpty()) {
+                LibraryFolderGrid(
+                    folders = folders,
+                    looseItems = looseItems,
+                    columns = columns,
+                    displayMode = displayMode,
+                    contentPadding = contentPadding,
+                    selection = selection,
+                    searchQuery = searchQuery,
+                    onGlobalSearchClicked = onGlobalSearchClicked,
+                    onClickFolder = { onSelectSubcategory(it.id) },
+                    onClickManga = onClickManga,
+                    onLongClickManga = onLongClickManga,
+                    onClickContinueReading = onClickContinueReading,
+                    onClickSeriesFolder = onClickFolder,
+                    onLongClickSeriesFolder = onLongClickFolder,
+                )
+                return@HorizontalPager
+            }
+        }
         // KMK <--
 
         when (displayMode) {

@@ -16,9 +16,12 @@ class ReorderCategory(
 
     suspend fun await(category: Category, newIndex: Int) = withNonCancellableContext {
         mutex.withLock {
+            // KMK --> Reorder within siblings sharing the same parentId.
             val categories = categoryRepository.getAll()
                 .filterNot(Category::isSystemCategory)
+                .filter { it.parentId == category.parentId }
                 .toMutableList()
+            // KMK <--
 
             val currentIndex = categories.indexOfFirst { it.id == category.id }
             if (currentIndex == -1) {
@@ -26,11 +29,11 @@ class ReorderCategory(
             }
 
             try {
-                categories.add(newIndex, categories.removeAt(currentIndex))
+                categories.add(newIndex.coerceIn(0, categories.lastIndex), categories.removeAt(currentIndex))
 
-                val updates = categories.mapIndexed { index, category ->
+                val updates = categories.mapIndexed { index, item ->
                     CategoryUpdate(
-                        id = category.id,
+                        id = item.id,
                         order = index.toLong(),
                     )
                 }

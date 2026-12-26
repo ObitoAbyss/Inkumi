@@ -16,6 +16,7 @@ import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.domain.category.interactor.SyncCategoriesWithTrackStatus
 import tachiyomi.domain.track.interactor.GetTracks
 import tachiyomi.domain.track.interactor.InsertTrack
+import tachiyomi.domain.track.model.Track
 import tachiyomi.i18n.kmk.KMR
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -30,6 +31,20 @@ class RefreshTracks(
     // KMK <--
 ) {
 
+    // KMK -->
+    data class RefreshFailure(
+        val tracker: Tracker?,
+        val accountId: String,
+        val error: Throwable,
+    )
+
+    private suspend fun syncCategories(previous: Track, updated: Track) {
+        if (previous.status == updated.status) return
+        val status = TrackStatus.parseTrackerStatus(trackerManager, updated.trackerId, updated.status)
+        syncCategoriesWithTrackStatus.await(updated.mangaId, status?.int)
+    }
+    // KMK <--
+
     /**
      * Fetches updated tracking data from all logged in trackers.
      * Also sync chapter progress with the [EnhancedTracker] or all trackers based on [enhancedTrackersOnly].
@@ -42,37 +57,44 @@ class RefreshTracks(
         enhancedTrackersOnly: Boolean = true,
         // KMK <--
     ): List<Pair<Tracker?, Throwable>> {
+        return awaitDetailed(mangaId, enhancedTrackersOnly).map { it.tracker to it.error }
+    }
+
+    // KMK --> Preserves accountId on each failure so multi-account trackers badge only the failed account.
+    suspend fun awaitDetailed(
+        mangaId: Long,
+        enhancedTrackersOnly: Boolean = true,
+    ): List<RefreshFailure> {
+        trackerManager.aniList.adoptLegacyTracksIfNeeded()
         return supervisorScope {
             return@supervisorScope getTracks.await(mangaId)
                 .map { it to trackerManager.get(it.trackerId) }
-                .filter { (_, service) -> service?.isLoggedIn == true }
+                .filter { (track, service) -> service?.isAccountLoggedIn(track.accountId) == true }
                 .map { (track, service) ->
                     async {
                         return@async try {
-                            val updatedTrack = service!!.refresh(track.toDbTrack()).toDomainTrack()!!
+                            val updatedTrack = service!!.refresh(track.toDbTrack()).toDomainTrack()
+                                ?: return@async RefreshFailure(
+                                    service,
+                                    track.accountId,
+                                    IllegalStateException("Failed to convert track data"),
+                                )
                             insertTrack.await(updatedTrack)
-                            // KMK -->
-                            syncCategoriesWithTrackStatus.await(
-                                mangaId,
-                                TrackStatus.parseTrackerStatus(trackerManager, updatedTrack.trackerId, updatedTrack.status)?.int,
-                            )
+                            syncCategories(track, updatedTrack)
                             if (!enhancedTrackersOnly) {
                                 syncChapterProgressWithTrack.sync(mangaId, updatedTrack, service)
                             } else {
-                                // KMK <--
                                 syncChapterProgressWithTrack.await(mangaId, updatedTrack, service)
                             }
-                                // KMK -->
                                 ?.let {
                                     val context = Injekt.get<Application>()
                                     withUIContext {
                                         context.toast(context.stringResource(KMR.strings.sync_progress_from_trackers_up_to_chapter, it))
                                     }
                                 }
-                            // KMK <--
                             null
                         } catch (e: Throwable) {
-                            service to e
+                            RefreshFailure(service, track.accountId, e)
                         }
                     }
                 }
@@ -80,4 +102,5 @@ class RefreshTracks(
                 .filterNotNull()
         }
     }
+    // KMK <--
 }

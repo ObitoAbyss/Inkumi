@@ -240,6 +240,9 @@ fun MoreScreen(
 // KMK -->
 @Composable
 fun Sponsor() {
+    // KMK --> Hide Sponsor button when no sponsor URL is configured.
+    if (Constants.SPONSOR.isBlank()) return
+    // KMK <--
     val context = LocalContext.current
     Row(
         modifier = Modifier

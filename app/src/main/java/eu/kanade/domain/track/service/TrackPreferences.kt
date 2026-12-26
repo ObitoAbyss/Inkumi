@@ -53,8 +53,8 @@ class TrackPreferences(
     // KMK -->
     val mangabakaScoreType: Preference<String> = preferenceStore.getString("mangabaka_score_type", "STEP_10")
 
-    fun trackerAccountsJson(trackerId: Long) = preferenceStore.getString(
-        Preference.privateKey("pref_tracker_accounts_v1_$trackerId"),
+    fun anilistAccounts() = preferenceStore.getString(
+        Preference.privateKey("pref_anilist_accounts"),
         "",
     )
     // KMK <--

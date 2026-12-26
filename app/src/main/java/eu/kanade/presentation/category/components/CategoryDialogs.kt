@@ -1,20 +1,22 @@
 package eu.kanade.presentation.category.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.SubdirectoryArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -35,14 +37,19 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.core.preference.asToggleableState
+import eu.kanade.presentation.category.CategoryTypeBadge
 import eu.kanade.presentation.category.sortedByHierarchy
 import eu.kanade.presentation.category.visualName
+import eu.kanade.tachiyomi.ui.category.CategoryManagerSort
+import eu.kanade.tachiyomi.ui.category.categorySortOrderOf
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.delay
 import tachiyomi.core.common.preference.CheckboxState
 import tachiyomi.domain.category.model.Category
+import tachiyomi.domain.category.model.CategorySortOrder
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.time.Duration.Companion.seconds
@@ -50,15 +57,22 @@ import kotlin.time.Duration.Companion.seconds
 @Composable
 fun CategoryCreateDialog(
     onDismissRequest: () -> Unit,
-    onCreate: (String) -> Unit,
+    onCreate: (String) -> Unit = {},
     categories: ImmutableList<String>,
     // SY -->
     title: String = stringResource(MR.strings.action_add_category),
     extraMessage: String? = null,
     alreadyExistsError: StringResource = MR.strings.error_category_exists,
     // SY <--
+    // KMK --> When true, the dialog also picks a subcategory role (Author / Artist / ...).
+    subcategoryType: Boolean = false,
+    onCreateWithSubcategoryType: ((String, Int?) -> Unit)? = null,
+    // KMK <--
 ) {
     var name by remember { mutableStateOf("") }
+    // KMK -->
+    var type by remember { mutableStateOf<Int?>(null) }
+    // KMK <--
 
     val focusRequester = remember { FocusRequester() }
     val nameAlreadyExists = remember(name) { categories.contains(name) }
@@ -69,7 +83,11 @@ fun CategoryCreateDialog(
             TextButton(
                 enabled = name.isNotEmpty() && !nameAlreadyExists,
                 onClick = {
-                    onCreate(name)
+                    if (subcategoryType && onCreateWithSubcategoryType != null) {
+                        onCreateWithSubcategoryType(name, type)
+                    } else {
+                        onCreate(name)
+                    }
                     onDismissRequest()
                 },
             ) {
@@ -88,12 +106,13 @@ fun CategoryCreateDialog(
         },
         text = {
             // SY -->
-            Column {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 extraMessage?.let { Text(it) }
                 // SY <--
 
                 OutlinedTextField(
                     modifier = Modifier
+                        .fillMaxWidth()
                         .focusRequester(focusRequester),
                     value = name,
                     onValueChange = { name = it },
@@ -113,6 +132,11 @@ fun CategoryCreateDialog(
                     isError = name.isNotEmpty() && nameAlreadyExists,
                     singleLine = true,
                 )
+                // KMK -->
+                if (subcategoryType) {
+                    SubcategoryTypePicker(type = type, onType = { type = it })
+                }
+                // KMK <--
                 // SY -->
             }
             // SY <--
@@ -143,7 +167,7 @@ fun CategoryRenameDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = {
             TextButton(
-                enabled = valueHasChanged && !nameAlreadyExists,
+                enabled = name.isNotEmpty() && !nameAlreadyExists,
                 onClick = {
                     onRename(name)
                     onDismissRequest()
@@ -162,7 +186,8 @@ fun CategoryRenameDialog(
         },
         text = {
             OutlinedTextField(
-                modifier = Modifier.focusRequester(focusRequester),
+                modifier = Modifier
+                    .focusRequester(focusRequester),
                 value = name,
                 onValueChange = {
                     valueHasChanged = name != it
@@ -257,36 +282,23 @@ fun ChangeCategoryDialog(
         )
         return
     }
-    // KMK --> Order checkboxes hierarchically with collapsible parents & ancestor auto-selection.
-    val orderedInitial = remember(initialSelection) {
-        val byId = initialSelection.associateBy { it.value.id }
-        val sortedCats = initialSelection.map { it.value }.sortedByHierarchy()
-        sortedCats.mapNotNull { byId[it.id] }.toImmutableList()
+    var selection by remember { mutableStateOf(initialSelection) }
+    // KMK --> Search / sort / collapse controls from Edit Categories.
+    var searchQuery by remember { mutableStateOf("") }
+    var sortMode by remember { mutableStateOf(CategoryManagerSort.MANUAL) }
+    var collapsedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+
+    val rows = remember(selection, sortMode, searchQuery, collapsedIds) {
+        buildSetCategoryRows(
+            selection = selection,
+            sortOrder = categorySortOrderOf(sortMode),
+            query = searchQuery.trim(),
+            collapsedIds = collapsedIds,
+        )
     }
-    var selection by remember(orderedInitial) { mutableStateOf(orderedInitial) }
-    val allIds = remember(selection) { selection.mapTo(mutableSetOf()) { it.value.id } }
-    val parentIdById = remember(selection) { selection.associate { it.value.id to it.value.parentId } }
-    val subCountByParent = remember(selection, allIds) {
-        selection
-            .filter { it.value.parentId != 0L && it.value.parentId in allIds }
-            .groupingBy { it.value.parentId }
-            .eachCount()
-    }
-    var collapsedParents by remember { mutableStateOf(emptySet<Long>()) }
-    val visibleSelection = remember(selection, collapsedParents, parentIdById) {
-        selection.filter { checkbox ->
-            var cursor = parentIdById[checkbox.value.id] ?: 0L
-            var hidden = false
-            var hops = 0
-            while (cursor != 0L && hops++ <= parentIdById.size) {
-                if (cursor in collapsedParents) {
-                    hidden = true
-                    break
-                }
-                cursor = parentIdById[cursor] ?: 0L
-            }
-            !hidden
-        }
+    val hasHierarchy = remember(selection) {
+        val ids = selection.mapTo(mutableSetOf()) { it.value.id }
+        selection.any { it.value.parentId != 0L && it.value.parentId in ids }
     }
     // KMK <--
     AlertDialog(
@@ -306,17 +318,17 @@ fun ChangeCategoryDialog(
                 tachiyomi.presentation.core.components.material.TextButton(
                     onClick = {
                         onDismissRequest()
-                        // KMK --> Include ancestor chain when any subcategory is checked.
-                        val addIds = selection
+                        val parentIdById = selection.associate { it.value.id to it.value.parentId }
+                        val included = selection
                             .filter { it is CheckboxState.State.Checked || it is CheckboxState.TriState.Include }
                             .flatMap { it.value.id.withAncestorChain(parentIdById) }
-                            .distinct()
-                        val removeIds = selection
-                            .filter { it is CheckboxState.State.None || it is CheckboxState.TriState.None }
-                            .map { it.value.id }
-                            .filterNot { it in addIds }
-                        onConfirm(addIds, removeIds)
-                        // KMK <--
+                            .toSet()
+                        val excluded = (
+                            selection
+                                .filter { it is CheckboxState.State.None || it is CheckboxState.TriState.None }
+                                .mapTo(mutableSetOf()) { it.value.id }
+                            ) - included
+                        onConfirm(included.toList(), excluded.toList())
                     },
                 ) {
                     Text(text = stringResource(MR.strings.action_ok))
@@ -330,53 +342,60 @@ fun ChangeCategoryDialog(
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
             ) {
-                visibleSelection.forEach { checkbox ->
+                // KMK -->
+                CategorySearchField(
+                    query = searchQuery,
+                    onQuery = { searchQuery = it },
+                    placeholder = KMR.strings.category_manager_search,
+                )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    CategorySortModeDropdown(
+                        sortMode = sortMode,
+                        onSortMode = { sortMode = it },
+                        modes = SET_CATEGORY_SORT_MODES,
+                        sortTitle = KMR.strings.set_categories_sort,
+                    )
+                    if (hasHierarchy) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TextButton(onClick = { collapsedIds = emptySet() }) {
+                                Text(stringResource(KMR.strings.category_manager_expand_all))
+                            }
+                            TextButton(onClick = {
+                                val ids = selection.mapTo(mutableSetOf()) { it.value.id }
+                                collapsedIds = selection
+                                    .map { it.value }
+                                    .filter { it.parentId != 0L && it.parentId in ids }
+                                    .mapTo(mutableSetOf()) { it.parentId }
+                            }) {
+                                Text(stringResource(KMR.strings.category_manager_collapse_all))
+                            }
+                        }
+                    }
+                }
+                // KMK <--
+                rows.forEach { row ->
+                    val checkbox = row.state
                     val onChange: (CheckboxState<Category>) -> Unit = {
                         val index = selection.indexOf(it)
                         if (index != -1) {
                             val mutableList = selection.toMutableList()
-                            val nextState = it.next()
-                            mutableList[index] = nextState
-                            // KMK --> Auto-check parent chain when selecting a subcategory.
-                            val isSelected = nextState is CheckboxState.State.Checked ||
-                                nextState is CheckboxState.TriState.Include
-                            if (isSelected && it.value.parentId != 0L) {
-                                val ancestors = it.value.id.withAncestorChain(parentIdById) - it.value.id
-                                for (i in mutableList.indices) {
-                                    val candidate = mutableList[i]
-                                    if (candidate.value.id in ancestors) {
-                                        mutableList[i] = when (candidate) {
-                                            is CheckboxState.State -> CheckboxState.State.Checked(candidate.value)
-                                            is CheckboxState.TriState -> CheckboxState.TriState.Include(candidate.value)
-                                        }
-                                    }
-                                }
-                            }
-                            // KMK <--
+                            mutableList[index] = it.next()
                             selection = mutableList.toList().toImmutableList()
                         }
                     }
-                    // KMK --> Compute nesting depth for visual indentation.
-                    val isSubcategory = checkbox.value.parentId != 0L && checkbox.value.parentId in allIds
-                    val subCount = subCountByParent[checkbox.value.id] ?: 0
-                    val isCollapsed = checkbox.value.id in collapsedParents
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { onChange(checkbox) }
-                            .padding(start = if (isSubcategory) MaterialTheme.padding.medium else 0.dp),
+                            .padding(
+                                start = if (checkbox.value.parentId != 0L) MaterialTheme.padding.medium else 0.dp,
+                            ),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (isSubcategory) {
-                            Icon(
-                                imageVector = Icons.Outlined.SubdirectoryArrowRight,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .padding(end = 2.dp)
-                                    .size(16.dp),
-                            )
-                        }
                         when (checkbox) {
                             is CheckboxState.TriState -> {
                                 TriStateCheckbox(
@@ -399,29 +418,36 @@ fun ChangeCategoryDialog(
                                 .padding(horizontal = MaterialTheme.padding.small),
                         )
 
-                        if (subCount > 0) {
-                            IconButton(
-                                onClick = {
-                                    collapsedParents = if (isCollapsed) {
-                                        collapsedParents - checkbox.value.id
-                                    } else {
-                                        collapsedParents + checkbox.value.id
-                                    }
-                                },
-                                modifier = Modifier.size(32.dp),
-                            ) {
+                        // KMK -->
+                        if (checkbox.value.parentId != 0L) {
+                            CategoryTypeBadge(type = checkbox.value.type)
+                        }
+                        if (row.isTopLevel && row.subCount > 0) {
+                            IconButton(onClick = {
+                                collapsedIds = if (row.collapsed) {
+                                    collapsedIds - checkbox.value.id
+                                } else {
+                                    collapsedIds + checkbox.value.id
+                                }
+                            }) {
                                 Icon(
-                                    imageVector = if (isCollapsed) {
+                                    imageVector = if (row.collapsed) {
                                         Icons.Outlined.ExpandMore
                                     } else {
                                         Icons.Outlined.ExpandLess
                                     },
-                                    contentDescription = null,
+                                    contentDescription = stringResource(
+                                        if (row.collapsed) {
+                                            KMR.strings.category_set_expand
+                                        } else {
+                                            KMR.strings.category_set_collapse
+                                        },
+                                    ),
                                 )
                             }
                         }
+                        // KMK <--
                     }
-                    // KMK <--
                 }
             }
         },
@@ -429,13 +455,142 @@ fun ChangeCategoryDialog(
 }
 
 // KMK -->
-private fun Long.withAncestorChain(parentIdById: Map<Long, Long>): Set<Long> {
-    val result = mutableSetOf(this)
+private val SET_CATEGORY_SORT_MODES = listOf(
+    CategoryManagerSort.MANUAL,
+    CategoryManagerSort.AZ,
+    CategoryManagerSort.ZA,
+    CategoryManagerSort.DATE_ADDED_NEWEST,
+    CategoryManagerSort.DATE_ADDED_OLDEST,
+    CategoryManagerSort.DATE_MODIFIED_NEWEST,
+    CategoryManagerSort.DATE_MODIFIED_OLDEST,
+)
+
+internal val ALL_CATEGORY_SORT_MODES = listOf(
+    CategoryManagerSort.MANUAL,
+    CategoryManagerSort.AZ,
+    CategoryManagerSort.ZA,
+    CategoryManagerSort.MOST_ITEMS,
+    CategoryManagerSort.LEAST_ITEMS,
+    CategoryManagerSort.DATE_ADDED_NEWEST,
+    CategoryManagerSort.DATE_ADDED_OLDEST,
+    CategoryManagerSort.DATE_MODIFIED_NEWEST,
+    CategoryManagerSort.DATE_MODIFIED_OLDEST,
+)
+
+internal data class SetCategoryRow(
+    val state: CheckboxState<Category>,
+    val isTopLevel: Boolean,
+    val subCount: Int = 0,
+    val collapsed: Boolean = false,
+)
+
+internal fun buildSetCategoryRows(
+    selection: List<CheckboxState<Category>>,
+    sortOrder: CategorySortOrder,
+    query: String,
+    collapsedIds: Set<Long>,
+): List<SetCategoryRow> {
+    if (selection.isEmpty()) return emptyList()
+    val ordered = selection.map { it.value }.sortedByHierarchy(sortOrder)
+    val byId = selection.associateBy { it.value.id }
+    val ids = ordered.mapTo(mutableSetOf()) { it.id }
+    val subsByParent = mutableMapOf<Long, MutableList<Category>>()
+    val orphans = mutableListOf<Category>()
+    ordered.filter { it.parentId != 0L }.forEach { sub ->
+        if (sub.parentId in ids) {
+            subsByParent.getOrPut(sub.parentId) { mutableListOf() }.add(sub)
+        } else {
+            orphans.add(sub)
+        }
+    }
+    return buildList {
+        ordered.filter { it.parentId == 0L }.forEach { parent ->
+            val subs = subsByParent[parent.id].orEmpty()
+            if (query.isEmpty()) {
+                val collapsed = parent.id in collapsedIds && subs.isNotEmpty()
+                add(
+                    SetCategoryRow(
+                        byId.getValue(parent.id),
+                        isTopLevel = true,
+                        subCount = subs.size,
+                        collapsed = collapsed,
+                    ),
+                )
+                if (!collapsed) {
+                    subs.forEach { add(SetCategoryRow(byId.getValue(it.id), isTopLevel = false)) }
+                }
+            } else {
+                val parentMatches = parent.name.contains(query, ignoreCase = true)
+                val matching = subs.filter { it.name.contains(query, ignoreCase = true) }
+                if (parentMatches || matching.isNotEmpty()) {
+                    add(SetCategoryRow(byId.getValue(parent.id), isTopLevel = true, subCount = subs.size))
+                    (if (parentMatches) subs else matching).forEach {
+                        add(SetCategoryRow(byId.getValue(it.id), isTopLevel = false))
+                    }
+                }
+            }
+        }
+        orphans.forEach { sub ->
+            if (query.isEmpty() || sub.name.contains(query, ignoreCase = true)) {
+                add(SetCategoryRow(byId.getValue(sub.id), isTopLevel = false))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CategorySortModeDropdown(
+    sortMode: Int,
+    onSortMode: (Int) -> Unit,
+    modes: List<Int>,
+    sortTitle: StringResource = KMR.strings.category_manager_sort,
+    modifier: Modifier = Modifier,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val labels = remember {
+        mapOf(
+            CategoryManagerSort.MANUAL to KMR.strings.category_manager_sort_manual,
+            CategoryManagerSort.AZ to KMR.strings.category_manager_sort_az,
+            CategoryManagerSort.ZA to KMR.strings.category_manager_sort_za,
+            CategoryManagerSort.MOST_ITEMS to KMR.strings.category_manager_sort_most,
+            CategoryManagerSort.LEAST_ITEMS to KMR.strings.category_manager_sort_least,
+            CategoryManagerSort.DATE_ADDED_NEWEST to KMR.strings.category_manager_sort_date_added_newest,
+            CategoryManagerSort.DATE_ADDED_OLDEST to KMR.strings.category_manager_sort_date_added_oldest,
+            CategoryManagerSort.DATE_MODIFIED_NEWEST to KMR.strings.category_manager_sort_date_modified_newest,
+            CategoryManagerSort.DATE_MODIFIED_OLDEST to KMR.strings.category_manager_sort_date_modified_oldest,
+        )
+    }
+    Box(modifier = modifier) {
+        TextButton(onClick = { menuOpen = true }) {
+            Text(
+                "${stringResource(sortTitle)}: ${stringResource(labels[sortMode] ?: KMR.strings.category_manager_sort_manual)}",
+            )
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            modes.forEach { mode ->
+                labels[mode]?.let { labelRes ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(labelRes)) },
+                        onClick = {
+                            menuOpen = false
+                            onSortMode(mode)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+internal fun Long.withAncestorChain(parentIdById: Map<Long, Long>): Set<Long> {
+    val chain = mutableSetOf(this)
     var cursor = parentIdById[this] ?: 0L
-    var hops = 0
-    while (cursor != 0L && hops++ <= parentIdById.size && result.add(cursor)) {
+    while (cursor != 0L && chain.add(cursor)) {
         cursor = parentIdById[cursor] ?: 0L
     }
-    return result
+    return chain
 }
+
+internal fun Long.withAncestorChain(categories: List<Category>): Set<Long> =
+    withAncestorChain(categories.associate { it.id to it.parentId })
 // KMK <--

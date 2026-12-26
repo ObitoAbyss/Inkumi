@@ -477,12 +477,29 @@ class MangaRestorer(
     }
 
     private suspend fun restoreTracking(manga: Manga, backupTracks: List<BackupTracking>) {
-        val dbTrackByTrackerId = getTracks.await(manga.id).associateBy { it.trackerId }
+        val dbTracks = getTracks.await(manga.id)
+        // KMK --> Key by trackerId + accountId so multi-account tracks never overwrite each other.
+        val dbTrackByKey = dbTracks.associateBy { it.trackerId to it.accountId }
+        val defaultAniListAccountId = runCatching {
+            uy.kohesive.injekt.Injekt.get<eu.kanade.tachiyomi.data.track.TrackerManager>()
+                .aniList.defaultAccountId()
+        }.getOrNull().orEmpty()
 
         val (existingTracks, newTracks) = backupTracks
             .mapNotNull {
-                val track = it.getTrackImpl()
-                val dbTrack = dbTrackByTrackerId[track.trackerId]
+                val rawTrack = it.getTrackImpl()
+                val resolvedAccountId = if (
+                    rawTrack.trackerId == eu.kanade.tachiyomi.data.track.TrackerManager.ANILIST &&
+                    rawTrack.accountId.isBlank() &&
+                    defaultAniListAccountId.isNotBlank()
+                ) {
+                    defaultAniListAccountId
+                } else {
+                    rawTrack.accountId
+                }
+                val track = rawTrack.copy(accountId = resolvedAccountId)
+                val dbTrack = dbTrackByKey[track.trackerId to track.accountId]
+                    ?: dbTrackByKey[track.trackerId to ""]?.takeIf { track.accountId.isNotBlank() }
                     ?: // New track
                     return@mapNotNull track.copy(
                         id = 0, // Let DB assign new ID
@@ -496,12 +513,15 @@ class MangaRestorer(
 
                 // Update to an existing track
                 dbTrack.copy(
+                    accountId = track.accountId.ifBlank { dbTrack.accountId },
                     remoteId = track.remoteId,
                     libraryId = track.libraryId,
                     lastChapterRead = max(dbTrack.lastChapterRead, track.lastChapterRead),
+                    rereadCount = max(dbTrack.rereadCount, track.rereadCount),
                 )
             }
             .partition { it.id > 0 }
+        // KMK <--
 
         if (newTracks.isNotEmpty()) {
             insertTrack.awaitAll(newTracks)

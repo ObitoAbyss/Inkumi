@@ -27,6 +27,9 @@ data class BackupTracking(
     @ProtoNumber(11) var finishedReadingDate: Long = 0,
     @ProtoNumber(12) var private: Boolean = false,
     @ProtoNumber(100) var mediaId: Long = 0,
+    // KMK --> Matches archive/hyoukan-base proto field number.
+    @ProtoNumber(103) var accountId: String = "",
+    // KMK <--
 ) {
 
     @Suppress("DEPRECATION")
@@ -50,6 +53,9 @@ data class BackupTracking(
             finishDate = this@BackupTracking.finishedReadingDate,
             remoteUrl = this@BackupTracking.trackingUrl,
             private = this@BackupTracking.private,
+            // KMK -->
+            accountId = this@BackupTracking.accountId,
+            // KMK <--
         )
     }
 }
@@ -70,7 +76,7 @@ val backupTrackMapper = {
         finishDate: Long,
         private: Boolean,
         // KMK -->
-        _: String,
+        accountId: String,
         _: Long,
     // KMK <--
     ->
@@ -88,5 +94,8 @@ val backupTrackMapper = {
         finishedReadingDate = finishDate,
         trackingUrl = remoteUrl,
         private = private,
+        // KMK -->
+        accountId = accountId,
+        // KMK <--
     )
 }

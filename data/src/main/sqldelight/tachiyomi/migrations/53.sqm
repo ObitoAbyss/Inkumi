@@ -1,0 +1,5 @@
+-- KMK --> Subcategory role type and timestamps for category sorting.
+ALTER TABLE categories ADD COLUMN type INTEGER;
+ALTER TABLE categories ADD COLUMN date_added INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE categories ADD COLUMN date_modified INTEGER NOT NULL DEFAULT 0;
+-- KMK <--

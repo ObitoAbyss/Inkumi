@@ -123,6 +123,11 @@ object SettingsLibraryScreen : SearchableSettings {
                 ),
                 // KMK --> Subcategory display & refresh settings
                 Preference.PreferenceItem.SwitchPreference(
+                    preference = libraryPreferences.subcategoryFolderLayout,
+                    title = stringResource(KMR.strings.pref_subcategory_folder_layout),
+                    subtitle = stringResource(KMR.strings.pref_subcategory_folder_layout_summary),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
                     preference = libraryPreferences.hideSubcategoryAllChip,
                     title = stringResource(KMR.strings.pref_hide_subcategory_all_chip),
                 ),

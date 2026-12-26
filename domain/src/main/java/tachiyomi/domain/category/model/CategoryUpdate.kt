@@ -9,5 +9,6 @@ data class CategoryUpdate(
     val hidden: Boolean? = null,
     val parentId: Long? = null,
     val excludeFromAll: Boolean? = null,
+    val type: Int? = null,
     // KMK <--
 )

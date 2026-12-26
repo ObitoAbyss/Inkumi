@@ -73,11 +73,24 @@ class Discord(id: Long) : ConnectionsService(id) {
         saveAccounts(accounts)
     }
 
-    fun removeAccount(accountId: String) {
+    // KMK -->
+    fun removeAccount(accountId: String): Boolean {
         val accounts = getAccounts().toMutableList()
+        val wasActive = accounts.firstOrNull { it.id == accountId }?.isActive == true
         accounts.removeAll { it.id == accountId }
         saveAccounts(accounts)
+
+        if (wasActive) {
+            val nextActive = accounts.firstOrNull { it.isActive }
+            if (nextActive != null) {
+                connectionsPreferences.connectionsToken(this).set(nextActive.token)
+            } else {
+                logout()
+            }
+        }
+        return wasActive
     }
+    // KMK <--
 
     fun setActiveAccount(accountId: String) {
         val accounts = getAccounts().toMutableList()

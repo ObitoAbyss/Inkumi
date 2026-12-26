@@ -37,6 +37,7 @@ class CategoryRepositoryImpl(
 
     // SY -->
     override suspend fun insert(category: Category): Long {
+        val nowSeconds = System.currentTimeMillis() / 1000L
         return handler.awaitOneExecutable(true) {
             categoriesQueries.insert(
                 name = category.name,
@@ -48,6 +49,9 @@ class CategoryRepositoryImpl(
                 trackStatus = category.trackStatus?.toLong(),
                 updateInterval = category.updateInterval?.toLong(),
                 excludeFromAll = if (category.excludeFromAll) 1L else 0L,
+                type = category.type?.toLong(),
+                dateAdded = if (category.dateAdded != Category.DATE_UNKNOWN) category.dateAdded else nowSeconds,
+                dateModified = if (category.dateModified != Category.DATE_UNKNOWN) category.dateModified else nowSeconds,
                 // KMK <--
             )
             categoriesQueries.selectLastInsertedRowId()
@@ -78,6 +82,7 @@ class CategoryRepositoryImpl(
             hidden = update.hidden?.let { if (it) 1L else 0L },
             parentId = update.parentId,
             excludeFromAll = update.excludeFromAll?.let { if (it) 1L else 0L },
+            type = update.type?.toLong(),
             // KMK <--
             categoryId = update.id,
         )
@@ -91,20 +96,30 @@ class CategoryRepositoryImpl(
 
     override suspend fun delete(categoryId: Long) {
         handler.await(inTransaction = true) {
+            // KMK --> Promote any child subcategories to root before deleting so none are orphaned.
+            categoriesQueries.clearParentForChildren(categoryId = categoryId)
+            // KMK <--
             categoriesQueries.delete(
                 categoryId = categoryId,
             )
-            // KMK --> Re-parent any orphaned subcategories safely to root.
-            categoriesQueries.resetOrphanedParents()
-            // KMK <--
         }
     }
 
     // KMK -->
     override suspend fun getSubcategories(parentId: Long): List<Category> {
-        return handler.awaitList {
-            categoriesQueries.getSubcategories(parentId, CategoryMapper::mapCategory)
-        }
+        return handler.awaitList { categoriesQueries.getSubcategories(parentId, CategoryMapper::mapCategory) }
+    }
+
+    override fun getSubcategoriesAsFlow(parentId: Long): Flow<List<Category>> {
+        return handler.subscribeToList { categoriesQueries.getSubcategories(parentId, CategoryMapper::mapCategory) }
+    }
+
+    override suspend fun getTopLevelCategories(): List<Category> {
+        return handler.awaitList { categoriesQueries.getTopLevelCategories(CategoryMapper::mapCategory) }
+    }
+
+    override suspend fun getMangaIdsInCategoryTree(categoryId: Long): List<Long> {
+        return handler.awaitList { categoriesQueries.getMangaIdsInCategoryTree(categoryId) }
     }
 
     override suspend fun updateTrackStatus(categoryId: Long, trackStatus: Int?) {
@@ -125,9 +140,24 @@ class CategoryRepositoryImpl(
         }
     }
 
+    override suspend fun updateType(categoryId: Long, type: Int?) {
+        handler.await {
+            categoriesQueries.updateType(
+                type = type?.toLong(),
+                categoryId = categoryId,
+            )
+        }
+    }
+
     override suspend fun resetOrphanedParents() {
         handler.await {
             categoriesQueries.resetOrphanedParents()
+        }
+    }
+
+    override suspend fun deleteOrphanedSubcategories() {
+        handler.await {
+            categoriesQueries.deleteOrphanedSubcategories()
         }
     }
     // KMK <--

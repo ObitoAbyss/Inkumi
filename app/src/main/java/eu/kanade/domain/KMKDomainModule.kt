@@ -6,10 +6,13 @@ import tachiyomi.data.libraryUpdateError.LibraryUpdateErrorWithRelationsReposito
 import tachiyomi.data.libraryUpdateErrorMessage.LibraryUpdateErrorMessageRepositoryImpl
 import tachiyomi.data.series.SeriesGroupRepositoryImpl
 import tachiyomi.domain.category.interactor.GetCategoryUpdateInterval
+import tachiyomi.domain.category.interactor.MergeCategories
 import tachiyomi.domain.category.interactor.SetCategoryParent
 import tachiyomi.domain.category.interactor.SetCategoryTrackStatus
+import tachiyomi.domain.category.interactor.SetCategoryType
 import tachiyomi.domain.category.interactor.SetCategoryUpdateInterval
 import tachiyomi.domain.category.interactor.SyncCategoriesWithTrackStatus
+import tachiyomi.domain.category.interactor.UpdateCategory
 import tachiyomi.domain.category.service.CategoryReaderPreferences
 import tachiyomi.domain.libraryUpdateError.interactor.DeleteLibraryUpdateErrors
 import tachiyomi.domain.libraryUpdateError.interactor.GetLibraryUpdateErrorWithRelations
@@ -60,7 +63,10 @@ class KMKDomainModule : InjektModule {
         addFactory { GetCategoryUpdateInterval(get()) }
         addFactory { SetCategoryUpdateInterval(get()) }
         addFactory { SetCategoryTrackStatus(get()) }
+        addFactory { SetCategoryType(get()) }
         addFactory { SetCategoryParent(get()) }
+        addFactory { UpdateCategory(get()) }
+        addFactory { MergeCategories(get(), get()) }
         addFactory { SyncCategoriesWithTrackStatus(get(), get()) }
     }
 }

@@ -30,6 +30,9 @@ class TrackChapter(
      */
     suspend fun await(context: Context, mangaId: Long, chapterNumber: Double, setupJobOnFailure: Boolean = true) {
         withNonCancellableContext {
+            // KMK -->
+            trackerManager.aniList.adoptLegacyTracksIfNeeded()
+            // KMK <--
             val tracks = getTracks.await(mangaId)
             if (tracks.isEmpty()) return@withNonCancellableContext
 
@@ -37,7 +40,7 @@ class TrackChapter(
                 val service = trackerManager.get(track.trackerId)
                 if (
                     service == null ||
-                    !service.isLoggedIn ||
+                    !service.isAccountLoggedIn(track.accountId) ||
                     chapterNumber <= track.lastChapterRead /* SY --> */ ||
                     (service is MdList && track.status == FollowStatus.UNFOLLOWED.long)/* SY <-- */
                 ) {
@@ -50,8 +53,15 @@ class TrackChapter(
                             val updatedTrack = service.refresh(track.toDbTrack())
                                 .toDomainTrack(idRequired = true)!!
                                 .copy(lastChapterRead = chapterNumber)
-                            service.update(updatedTrack.toDbTrack(), true)
-                            insertTrack.await(updatedTrack)
+                            val remoteUpdated = service.update(updatedTrack.toDbTrack(), true)
+                            // KMK --> Preserve account_id assigned by multi-account trackers.
+                            val finalTrack = if (updatedTrack.accountId.isBlank() && remoteUpdated.account_id.isNotBlank()) {
+                                updatedTrack.copy(accountId = remoteUpdated.account_id)
+                            } else {
+                                updatedTrack
+                            }
+                            insertTrack.await(finalTrack)
+                            // KMK <--
                             delayedTrackingStore.remove(track.id)
                         } catch (e: Exception) {
                             delayedTrackingStore.add(track.id, chapterNumber)

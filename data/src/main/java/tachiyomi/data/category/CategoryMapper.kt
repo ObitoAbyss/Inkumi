@@ -14,6 +14,9 @@ object CategoryMapper {
         trackStatus: Long?,
         updateInterval: Long?,
         excludeFromAll: Long,
+        type: Long?,
+        dateAdded: Long,
+        dateModified: Long,
         // KMK <--
     ): Category {
         return Category(
@@ -27,6 +30,9 @@ object CategoryMapper {
             trackStatus = trackStatus?.toInt(),
             updateInterval = updateInterval?.toInt(),
             excludeFromAll = excludeFromAll == 1L,
+            type = type?.toInt(),
+            dateAdded = dateAdded,
+            dateModified = dateModified,
             // KMK <--
         )
     }

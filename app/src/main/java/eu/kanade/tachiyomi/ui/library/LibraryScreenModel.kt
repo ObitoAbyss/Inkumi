@@ -96,6 +96,7 @@ import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.launchNonCancellable
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.lang.withUIContext
+import tachiyomi.domain.category.interactor.CreateCategoryWithName
 import tachiyomi.domain.category.interactor.GetCategories
 import tachiyomi.domain.category.interactor.SetMangaCategories
 import tachiyomi.domain.category.model.Category
@@ -1533,10 +1534,22 @@ class LibraryScreenModel(
 
     fun updateActiveCategoryIndex(index: Int) {
         val newIndex = mutableState.updateAndGet { state ->
+            val newCategory = state.displayedCategories.getOrNull(index)
+            val newSubId = if (newCategory?.id != state.activeCategory?.id) {
+                defaultSubcategoryFor(
+                    category = newCategory,
+                    categories = state.libraryData.categories,
+                    hideAllChip = libraryPreferences.hideSubcategoryAllChip.get(),
+                    useFolderLayout = libraryPreferences.subcategoryFolderLayout.get(),
+                )
+            } else {
+                state.activeSubCategoryId
+            }
             state.copy(
                 activeCategoryIndex = index,
                 // KMK -->
-                activeCategoryId = state.displayedCategories.getOrNull(index)?.id,
+                activeCategoryId = newCategory?.id,
+                activeSubCategoryId = newSubId,
                 // KMK <--
             )
         }
@@ -1544,6 +1557,73 @@ class LibraryScreenModel(
 
         libraryPreferences.lastUsedCategory.set(newIndex)
     }
+
+    // KMK -->
+    fun selectSubcategory(id: Long?) {
+        mutableState.update { it.copy(activeSubCategoryId = id) }
+    }
+
+    private fun defaultSubcategoryFor(
+        category: Category?,
+        categories: List<Category>,
+        hideAllChip: Boolean,
+        useFolderLayout: Boolean,
+    ): Long? {
+        if (category == null || !hideAllChip || useFolderLayout) return null
+        return categories
+            .filter { it.parentId == category.id && !it.hidden && it.name.isNotBlank() }
+            .minByOrNull { it.order }
+            ?.id
+    }
+
+    fun openCreateSubcategoryDialog() {
+        val activeCategory = state.value.activeCategory ?: return
+        val parent = if (activeCategory.parentId == 0L) {
+            activeCategory
+        } else {
+            state.value.libraryData.categories.firstOrNull { it.id == activeCategory.parentId } ?: return
+        }
+        if (parent.isSystemCategory) return
+        val selected = state.value.selectedManga
+        val suggestedArtist = selected.mapNotNull { it.artist?.trim()?.takeIf(String::isNotEmpty) }.distinct().singleOrNull()
+        val suggestedAuthor = selected.mapNotNull { it.author?.trim()?.takeIf(String::isNotEmpty) }.distinct().singleOrNull()
+        mutableState.update {
+            it.copy(
+                dialog = Dialog.CreateSubcategory(
+                    parent = parent,
+                    mangaIds = selected.map(Manga::id),
+                    suggestedArtist = suggestedArtist,
+                    suggestedAuthor = suggestedAuthor,
+                ),
+            )
+        }
+    }
+
+    fun createSubcategoryFromSelection(
+        parent: Category,
+        mangaIds: List<Long>,
+        name: String,
+        type: Int?,
+    ) {
+        screenModelScope.launchIO {
+            val createCategoryWithName = Injekt.get<CreateCategoryWithName>()
+            val result = createCategoryWithName.await(
+                name = name,
+                parentId = parent.id,
+                type = type,
+            )
+            if (result is CreateCategoryWithName.Result.Success) {
+                val newSubId = result.category.id
+                mangaIds.forEach { mangaId ->
+                    val existing = state.value.libraryData.favoritesById[mangaId]?.libraryManga?.categories.orEmpty()
+                    val updated = (existing + parent.id + newSubId).filter { it != 0L }.distinct()
+                    setMangaCategories.await(mangaId, updated)
+                }
+            }
+            clearSelection()
+        }
+    }
+    // KMK <--
 
     fun openChangeCategoryDialog() {
         screenModelScope.launchIO {
@@ -1795,6 +1875,12 @@ class LibraryScreenModel(
         // KMK -->
         data class ResetInfoManga(val manga: List<Manga>) : Dialog
         data class GroupIntoSeries(val mangaIds: List<Long>) : Dialog
+        data class CreateSubcategory(
+            val parent: Category,
+            val mangaIds: List<Long>,
+            val suggestedArtist: String?,
+            val suggestedAuthor: String?,
+        ) : Dialog
         data class SeriesActions(val folder: LibraryDisplayEntry.SeriesFolder) : Dialog
         data class RenameSeries(val seriesId: Long, val currentName: String) : Dialog
         data class SeriesCover(val folder: LibraryDisplayEntry.SeriesFolder) : Dialog
@@ -2035,6 +2121,7 @@ class LibraryScreenModel(
         val seriesGroups: ImmutableList<SeriesGroupWithMembers> = persistentListOf(),
         val seriesCoverPaths: Map<Long, String> = emptyMap(),
         val openSeriesId: Long? = null,
+        val activeSubCategoryId: Long? = null,
         // KMK <--
     ) {
         /**
@@ -2145,9 +2232,51 @@ class LibraryScreenModel(
             )
         }
 
+        fun getSubcategoriesForCategory(category: Category): List<Category> {
+            return libraryData.categories
+                .filter { it.parentId == category.id }
+                .sortedBy { it.order }
+        }
+
+        fun getFolderData(category: Category): Pair<List<Pair<Category, List<LibraryItem>>>, List<LibraryDisplayEntry>> {
+            val subs = getSubcategoriesForCategory(category)
+                .filterNot(Category::hidden)
+                .filter { it.name.isNotBlank() }
+            if (subs.isEmpty()) return emptyList<Pair<Category, List<LibraryItem>>>() to emptyList()
+            val subIds = subs.mapTo(mutableSetOf()) { it.id }
+            val parentItems = getItemsForCategory(category)
+            val folders = subs.map { sub ->
+                val items = libraryData.favorites.filter { sub.id in it.libraryManga.categories }
+                sub to items
+            }
+            val inAnySub = libraryData.favorites
+                .filter { item -> item.libraryManga.categories.any { it in subIds } }
+                .mapTo(mutableSetOf()) { it.id }
+            val looseMangaIds = parentItems.map { it.id }.filterNot { it in inAnySub }
+            val activeIds = looseMangaIds.toSet()
+            val activeMembersBySeries = seriesGroups.associate { entry ->
+                entry.group.id to SeriesFolderPolicy.orderedActiveMemberIds(entry, activeIds)
+            }
+            val looseEntries = SeriesFolderPolicy.foldCategoryItems(
+                orderedCategoryMangaIds = looseMangaIds,
+                seriesByMangaId = seriesByMangaId,
+                activeMembersBySeriesId = activeMembersBySeries,
+                isSearching = !searchQuery.isNullOrBlank(),
+            ).mapNotNull { entry ->
+                when (entry) {
+                    is SeriesFolderPolicy.FoldedEntry.MangaEntry -> {
+                        val item = libraryData.favoritesById[entry.mangaId] ?: return@mapNotNull null
+                        LibraryDisplayEntry.MangaItem(item = item)
+                    }
+                    is SeriesFolderPolicy.FoldedEntry.FolderEntry -> buildSeriesFolder(entry.seriesId)
+                }
+            }
+            return folders to looseEntries
+        }
+
         fun getDisplayEntriesForCategory(category: Category): List<LibraryDisplayEntry> {
             val isSearching = !searchQuery.isNullOrBlank()
-            return getFoldedEntriesForCategory(category).mapNotNull { entry ->
+            val entries = getFoldedEntriesForCategory(category).mapNotNull { entry ->
                 when (entry) {
                     is SeriesFolderPolicy.FoldedEntry.MangaEntry -> {
                         val item = libraryData.favoritesById[entry.mangaId] ?: return@mapNotNull null
@@ -2159,6 +2288,28 @@ class LibraryScreenModel(
                     is SeriesFolderPolicy.FoldedEntry.FolderEntry -> {
                         buildSeriesFolder(entry.seriesId)
                     }
+                }
+            }
+            val activeSub = activeSubCategoryId
+            if (activeSub != null && category.id == activeCategory?.id) {
+                return entries.filter { entry ->
+                    when (entry) {
+                        is LibraryDisplayEntry.MangaItem -> activeSub in entry.item.libraryManga.categories
+                        is LibraryDisplayEntry.SeriesFolder -> entry.members.any { activeSub in it.libraryManga.categories }
+                    }
+                }
+            }
+            val excludedSubIds = getSubcategoriesForCategory(category)
+                .filter { it.excludeFromAll }
+                .mapTo(mutableSetOf()) { it.id }
+            if (excludedSubIds.isEmpty()) return entries
+            return entries.filterNot { entry ->
+                when (entry) {
+                    is LibraryDisplayEntry.MangaItem -> {
+                        val cats = entry.item.libraryManga.categories
+                        cats.any { it in excludedSubIds } && category.id !in cats
+                    }
+                    is LibraryDisplayEntry.SeriesFolder -> false
                 }
             }
         }

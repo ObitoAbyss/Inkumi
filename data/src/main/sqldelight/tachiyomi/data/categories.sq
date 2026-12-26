@@ -12,12 +12,15 @@ CREATE TABLE categories(
     parent_id INTEGER NOT NULL DEFAULT 0,
     track_status INTEGER,
     update_interval INTEGER,
-    exclude_from_all INTEGER NOT NULL DEFAULT 0
+    exclude_from_all INTEGER NOT NULL DEFAULT 0,
+    type INTEGER,
+    date_added INTEGER NOT NULL DEFAULT 0,
+    date_modified INTEGER NOT NULL DEFAULT 0
     -- KMK <--
 );
 
 -- Insert system category
-INSERT OR IGNORE INTO categories(_id, name, sort, flags, manga_order, hidden, parent_id, track_status, update_interval, exclude_from_all) VALUES (0, "", -1, 0, "", 0, 0, NULL, NULL, 0);
+INSERT OR IGNORE INTO categories(_id, name, sort, flags, manga_order, hidden, parent_id, track_status, update_interval, exclude_from_all, type, date_added, date_modified) VALUES (0, "", -1, 0, "", 0, 0, NULL, NULL, 0, NULL, 0, 0);
 -- Disallow deletion of default category
 CREATE TRIGGER IF NOT EXISTS system_category_delete_trigger BEFORE DELETE
 ON categories
@@ -28,7 +31,7 @@ BEGIN SELECT CASE
 END;
 
 getCategory:
-SELECT _id,name,sort,flags,hidden,parent_id,track_status,update_interval,exclude_from_all
+SELECT _id,name,sort,flags,hidden,parent_id,track_status,update_interval,exclude_from_all,type,date_added,date_modified
 FROM categories
 WHERE _id = :id
 LIMIT 1;
@@ -44,7 +47,10 @@ hidden,
 parent_id,
 track_status,
 update_interval,
-exclude_from_all
+exclude_from_all,
+type,
+date_added,
+date_modified
 -- KMK <--
 FROM categories
 ORDER BY sort;
@@ -60,7 +66,10 @@ C.hidden,
 C.parent_id,
 C.track_status,
 C.update_interval,
-C.exclude_from_all
+C.exclude_from_all,
+C.type,
+C.date_added,
+C.date_modified
 -- KMK <--
 FROM categories C
 JOIN mangas_categories MC
@@ -78,10 +87,37 @@ hidden,
 parent_id,
 track_status,
 update_interval,
-exclude_from_all
+exclude_from_all,
+type,
+date_added,
+date_modified
 FROM categories
 WHERE parent_id = :parentId
 ORDER BY sort;
+
+getTopLevelCategories:
+SELECT
+_id AS id,
+name,
+sort AS `order`,
+flags,
+hidden,
+parent_id,
+track_status,
+update_interval,
+exclude_from_all,
+type,
+date_added,
+date_modified
+FROM categories
+WHERE parent_id = 0
+ORDER BY sort;
+
+getMangaIdsInCategoryTree:
+SELECT MC.manga_id
+FROM mangas_categories MC
+JOIN categories C ON C._id = MC.category_id
+WHERE C._id = :categoryId OR C.parent_id = :categoryId;
 
 updateTrackStatus:
 UPDATE categories
@@ -93,16 +129,30 @@ UPDATE categories
 SET update_interval = :updateInterval
 WHERE _id = :categoryId;
 
+updateType:
+UPDATE categories
+SET type = :type
+WHERE _id = :categoryId;
+
+clearParentForChildren:
+UPDATE categories
+SET parent_id = 0
+WHERE parent_id = :categoryId;
+
 resetOrphanedParents:
 UPDATE categories
 SET parent_id = 0
 WHERE parent_id != 0
   AND parent_id NOT IN (SELECT _id FROM categories);
+
+deleteOrphanedSubcategories:
+DELETE FROM categories
+WHERE parent_id != 0 AND parent_id NOT IN (SELECT _id FROM categories);
 -- KMK <--
 
 insert:
-INSERT INTO categories(name, sort, flags, manga_order, hidden, parent_id, track_status, update_interval, exclude_from_all)
-VALUES (:name, :order, :flags, "", :hidden, :parentId, :trackStatus, :updateInterval, :excludeFromAll);
+INSERT INTO categories(name, sort, flags, manga_order, hidden, parent_id, track_status, update_interval, exclude_from_all, type, date_added, date_modified)
+VALUES (:name, :order, :flags, "", :hidden, :parentId, :trackStatus, :updateInterval, :excludeFromAll, :type, :dateAdded, :dateModified);
 
 delete:
 DELETE FROM categories
@@ -116,7 +166,12 @@ SET name = coalesce(:name, name),
     -- KMK -->
     hidden = coalesce(:hidden, hidden),
     parent_id = coalesce(:parentId, parent_id),
-    exclude_from_all = coalesce(:excludeFromAll, exclude_from_all)
+    exclude_from_all = coalesce(:excludeFromAll, exclude_from_all),
+    type = coalesce(:type, type),
+    date_modified = CASE
+        WHEN :name IS NOT NULL AND :name != name THEN strftime('%s', 'now')
+        ELSE date_modified
+    END
     -- KMK <--
 WHERE _id = :categoryId;
 

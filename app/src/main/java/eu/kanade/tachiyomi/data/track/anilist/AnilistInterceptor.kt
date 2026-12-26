@@ -7,7 +7,13 @@ import okhttp3.Interceptor
 import okhttp3.Response
 import java.io.IOException
 
-class AnilistInterceptor(val anilist: Anilist, private var token: String?) : Interceptor {
+class AnilistInterceptor(
+    val anilist: Anilist,
+    // KMK -->
+    private val accountId: String = "",
+    // KMK <--
+    private var token: String? = null,
+) : Interceptor {
 
     /**
      * OAuth object used for authenticated requests.
@@ -23,39 +29,60 @@ class AnilistInterceptor(val anilist: Anilist, private var token: String?) : Int
     override fun intercept(chain: Interceptor.Chain): Response {
         val originalRequest = chain.request()
 
-        if (token.isNullOrEmpty()) {
+        if (oauth == null) {
+            oauth = anilist.loadOAuth(accountId)
+        }
+        val activeToken = token?.takeIf { it.isNotEmpty() } ?: oauth?.accessToken
+        if (activeToken.isNullOrEmpty()) {
             throw Exception("Not authenticated with Anilist")
         }
-        if (oauth == null) {
-            oauth = anilist.loadOAuth()
-        }
-        // Refresh access token if null or expired.
-        if (oauth!!.isExpired()) {
-            anilist.logout()
-            throw IOException("Token expired")
-        }
-
-        // Throw on null auth.
-        if (oauth == null) {
+        val currentOauth = oauth
+        if (currentOauth == null) {
             throw IOException("No authentication token")
+        }
+        if (currentOauth.isExpired()) {
+            // KMK -->
+            val label = anilist.accountFor(accountId)?.displayName ?: accountId.ifBlank { "AniList" }
+            if (accountId.isNotBlank()) {
+                anilist.markAccountExpired(accountId)
+            } else {
+                anilist.logout()
+            }
+            throw IOException("AniList ($label) session expired — please re-login")
+            // KMK <--
         }
 
         // Add the authorization header to the original request.
         val authRequest = originalRequest.newBuilder()
-            .addHeader("Authorization", "Bearer ${oauth!!.accessToken}")
-            .header("User-Agent", "Komikku v${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})")
+            .addHeader("Authorization", "Bearer ${currentOauth.accessToken}")
+            .header("User-Agent", "Inkumi v${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})")
             .build()
 
-        return chain.proceed(authRequest)
+        val response = chain.proceed(authRequest)
+        if (response.code == 401) {
+            // KMK -->
+            val label = anilist.accountFor(accountId)?.displayName ?: accountId.ifBlank { "AniList" }
+            response.close()
+            if (accountId.isNotBlank()) {
+                anilist.markAccountExpired(accountId)
+            } else {
+                anilist.logout()
+            }
+            throw IOException("AniList ($label) session expired — please re-login")
+            // KMK <--
+        }
+        return response
     }
 
     /**
      * Called when the user authenticates with Anilist for the first time. Sets the refresh token
      * and the oauth object.
      */
-    fun setAuth(oauth: ALOAuth?) {
+    fun setAuth(oauth: ALOAuth?, persist: Boolean = true) {
         token = oauth?.accessToken
         this.oauth = oauth
-        anilist.saveOAuth(oauth)
+        if (persist) {
+            anilist.saveOAuth(oauth, accountId)
+        }
     }
 }

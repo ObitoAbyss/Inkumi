@@ -38,6 +38,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -87,50 +88,55 @@ fun TrackInfoDialogHome(
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
         trackItems.forEach { item ->
-            if (item.track != null) {
-                val supportsScoring = item.tracker.getScoreList().isNotEmpty()
-                val supportsReadingDates = item.tracker.supportsReadingDates
-                val supportsPrivate = item.tracker.supportsPrivateTracking
-                TrackInfoItem(
-                    title = item.track.title,
-                    tracker = item.tracker,
-                    status = item.tracker.getStatus(item.track.status),
-                    onStatusClick = { onStatusClick(item) },
-                    chapters = "${item.track.lastChapterRead.toInt()}".let {
-                        val totalChapters = item.track.totalChapters
-                        if (totalChapters > 0) {
-                            // Add known total chapter count
-                            "$it / $totalChapters"
-                        } else {
-                            it
+            key(item.tracker.id to item.accountId) {
+                if (item.track != null) {
+                    val supportsScoring = item.tracker.getScoreList(item.track).isNotEmpty()
+                    val supportsReadingDates = item.tracker.supportsReadingDates
+                    val supportsPrivate = item.tracker.supportsPrivateTracking
+                    TrackInfoItem(
+                        title = item.accountLabel?.let { "${item.track.title} ($it)" } ?: item.track.title,
+                        tracker = item.tracker,
+                        status = item.tracker.getStatus(item.track.status),
+                        onStatusClick = { onStatusClick(item) },
+                        chapters = "${item.track.lastChapterRead.toInt()}".let {
+                            val totalChapters = item.track.totalChapters
+                            if (totalChapters > 0) {
+                                // Add known total chapter count
+                                "$it / $totalChapters"
+                            } else {
+                                it
+                            }
+                        },
+                        onChaptersClick = { onChapterClick(item) },
+                        score = item.tracker.displayScore(item.track)
+                            .takeIf { supportsScoring && item.track.score != 0.0 },
+                        onScoreClick = { onScoreClick(item) }
+                            .takeIf { supportsScoring },
+                        startDate = remember(item.track.startDate) {
+                            dateFormat.format(item.track.startDate.toLocalDate())
                         }
-                    },
-                    onChaptersClick = { onChapterClick(item) },
-                    score = item.tracker.displayScore(item.track)
-                        .takeIf { supportsScoring && item.track.score != 0.0 },
-                    onScoreClick = { onScoreClick(item) }
-                        .takeIf { supportsScoring },
-                    startDate = remember(item.track.startDate) { dateFormat.format(item.track.startDate.toLocalDate()) }
-                        .takeIf { supportsReadingDates && item.track.startDate != 0L },
-                    onStartDateClick = { onStartDateEdit(item) } // TODO
-                        .takeIf { supportsReadingDates },
-                    endDate = dateFormat.format(item.track.finishDate.toLocalDate())
-                        .takeIf { supportsReadingDates && item.track.finishDate != 0L },
-                    onEndDateClick = { onEndDateEdit(item) }
-                        .takeIf { supportsReadingDates },
-                    onNewSearch = { onNewSearch(item) },
-                    onOpenInBrowser = { onOpenInBrowser(item) },
-                    onRemoved = { onRemoved(item) },
-                    onCopyLink = { onCopyLink(item) },
-                    private = item.track.private,
-                    onTogglePrivate = { onTogglePrivate(item) }
-                        .takeIf { supportsPrivate },
-                )
-            } else {
-                TrackInfoItemEmpty(
-                    tracker = item.tracker,
-                    onNewSearch = { onNewSearch(item) },
-                )
+                            .takeIf { supportsReadingDates && item.track.startDate != 0L },
+                        onStartDateClick = { onStartDateEdit(item) } // TODO
+                            .takeIf { supportsReadingDates },
+                        endDate = dateFormat.format(item.track.finishDate.toLocalDate())
+                            .takeIf { supportsReadingDates && item.track.finishDate != 0L },
+                        onEndDateClick = { onEndDateEdit(item) }
+                            .takeIf { supportsReadingDates },
+                        onNewSearch = { onNewSearch(item) },
+                        onOpenInBrowser = { onOpenInBrowser(item) },
+                        onRemoved = { onRemoved(item) },
+                        onCopyLink = { onCopyLink(item) },
+                        private = item.track.private,
+                        onTogglePrivate = { onTogglePrivate(item) }
+                            .takeIf { supportsPrivate },
+                    )
+                } else {
+                    TrackInfoItemEmpty(
+                        tracker = item.tracker,
+                        accountLabel = item.accountLabel,
+                        onNewSearch = { onNewSearch(item) },
+                    )
+                }
             }
         }
     }
@@ -301,6 +307,9 @@ private fun TrackDetailsItem(
 @Composable
 private fun TrackInfoItemEmpty(
     tracker: Tracker,
+    // KMK -->
+    accountLabel: String? = null,
+    // KMK <--
     onNewSearch: () -> Unit,
 ) {
     Row(
@@ -313,7 +322,12 @@ private fun TrackInfoItemEmpty(
                 .padding(start = 16.dp)
                 .weight(1f),
         ) {
-            Text(text = stringResource(MR.strings.add_tracking))
+            val label = if (!accountLabel.isNullOrBlank()) {
+                "${stringResource(MR.strings.add_tracking)} ($accountLabel)"
+            } else {
+                stringResource(MR.strings.add_tracking)
+            }
+            Text(text = label)
         }
     }
 }
