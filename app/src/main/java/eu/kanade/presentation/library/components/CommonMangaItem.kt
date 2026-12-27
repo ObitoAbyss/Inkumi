@@ -101,6 +101,7 @@ fun MangaCompactGridItem(
     // KMK <--
     sharedElementMangaId: Long? = null,
     sharedElementInstanceKey: String? = null,
+    coverSharedModifier: Modifier = Modifier,
     modifier: Modifier = Modifier,
 ) {
     // KMK --> modular: censor state via CompositionLocal, not per-item globalAppGraph collector (was 202 collectors)
@@ -131,6 +132,7 @@ fun MangaCompactGridItem(
                     MangaCover.Book(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .then(coverSharedModifier)
                             .mangaCoverSharedElement(
                                 mangaId = sharedElementMangaId,
                                 instanceKey = sharedElementInstanceKey,
@@ -245,6 +247,7 @@ fun MangaComfortableGridItem(
     // KMK <--
     sharedElementMangaId: Long? = null,
     sharedElementInstanceKey: String? = null,
+    coverSharedModifier: Modifier = Modifier,
     modifier: Modifier = Modifier,
 ) {
     val censorEnabled = LocalCensorEnabled.current
@@ -274,6 +277,7 @@ fun MangaComfortableGridItem(
                             MangaCover.Panorama(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .then(coverSharedModifier)
                                     .mangaCoverSharedElement(
                                         mangaId = sharedElementMangaId,
                                         instanceKey = sharedElementInstanceKey,
@@ -292,6 +296,7 @@ fun MangaComfortableGridItem(
                             MangaCover.Book(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .then(coverSharedModifier)
                                     .mangaCoverSharedElement(
                                         mangaId = sharedElementMangaId,
                                         instanceKey = sharedElementInstanceKey,
@@ -467,6 +472,7 @@ fun MangaListItem(
     // KMK <--
     sharedElementMangaId: Long? = null,
     sharedElementInstanceKey: String? = null,
+    coverSharedModifier: Modifier = Modifier,
     modifier: Modifier = Modifier,
 ) {
     val censorEnabled = LocalCensorEnabled.current
@@ -496,6 +502,7 @@ fun MangaListItem(
             MangaCover.Square(
                 modifier = Modifier
                     .fillMaxHeight()
+                    .then(coverSharedModifier)
                     .mangaCoverSharedElement(
                         mangaId = sharedElementMangaId,
                         instanceKey = sharedElementInstanceKey,

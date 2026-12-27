@@ -21,6 +21,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -63,6 +64,8 @@ import eu.kanade.presentation.library.components.SyncFavoritesWarningDialog
 import eu.kanade.presentation.library.components.rememberLibraryScrollPositionStore
 import eu.kanade.presentation.manga.components.LibraryBottomActionMenu
 import eu.kanade.presentation.more.onboarding.GETTING_STARTED_URL
+import eu.kanade.presentation.util.ActiveSharedFolder
+import eu.kanade.presentation.util.LocalFolderAnimatedVisibilityScope
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
 import eu.kanade.tachiyomi.data.connections.discord.DiscordScreen
@@ -484,137 +487,100 @@ fun LibraryTab() {
                     targetState = activeSeriesFolder,
                     contentKey = { it?.seriesId },
                     transitionSpec = {
-                        when {
-                            reducedMotion -> {
-                                androidx.compose.animation.EnterTransition.None togetherWith
-                                    androidx.compose.animation.ExitTransition.None
-                            }
-                            targetState != null && initialState == null -> {
-                                (
-                                    fadeIn(tween(tachiyomi.presentation.core.motion.InkumiMotion.TAB_DURATION)) +
-                                        slideInHorizontally(
-                                            tween(
-                                                tachiyomi.presentation.core.motion.InkumiMotion.SHEET_ENTER,
-                                                easing = tachiyomi.presentation.core.motion.InkumiMotion.EMPHASIZED_DECELERATE,
-                                            ),
-                                        ) { it / 6 }
-                                    ) togetherWith (
-                                    fadeOut(tween(tachiyomi.presentation.core.motion.InkumiMotion.SHORT_DURATION)) +
-                                        slideOutHorizontally(
-                                            tween(
-                                                tachiyomi.presentation.core.motion.InkumiMotion.TAB_DURATION,
-                                                easing = tachiyomi.presentation.core.motion.InkumiMotion.EMPHASIZED_ACCELERATE,
-                                            ),
-                                        ) { -it / 8 }
-                                    )
-                            }
-                            targetState == null && initialState != null -> {
-                                (
-                                    fadeIn(tween(tachiyomi.presentation.core.motion.InkumiMotion.TAB_DURATION)) +
-                                        slideInHorizontally(
-                                            tween(
-                                                tachiyomi.presentation.core.motion.InkumiMotion.SHEET_ENTER,
-                                                easing = tachiyomi.presentation.core.motion.InkumiMotion.EMPHASIZED_DECELERATE,
-                                            ),
-                                        ) { -it / 8 }
-                                    ) togetherWith (
-                                    fadeOut(tween(tachiyomi.presentation.core.motion.InkumiMotion.SHORT_DURATION)) +
-                                        slideOutHorizontally(
-                                            tween(
-                                                tachiyomi.presentation.core.motion.InkumiMotion.TAB_DURATION,
-                                                easing = tachiyomi.presentation.core.motion.InkumiMotion.EMPHASIZED_ACCELERATE,
-                                            ),
-                                        ) { it / 6 }
-                                    )
-                            }
-                            else -> {
-                                fadeIn(tween(tachiyomi.presentation.core.motion.InkumiMotion.SHORT_DURATION)) togetherWith
-                                    fadeOut(tween(tachiyomi.presentation.core.motion.InkumiMotion.MICRO_DURATION))
-                            }
+                        if (reducedMotion) {
+                            androidx.compose.animation.EnterTransition.None togetherWith
+                                androidx.compose.animation.ExitTransition.None
+                        } else {
+                            fadeIn(tween(240)) togetherWith fadeOut(tween(180))
                         }
                     },
                     label = "SeriesFolderContentTransition",
                 ) { folder ->
-                    if (folder != null) {
-                        SeriesFolderContent(
-                            folder = folder,
-                            selection = state.selection,
-                            contentPadding = contentPadding,
-                            getDisplayMode = { screenModel.getDisplayMode() },
-                            getColumnsForOrientation = { screenModel.getColumnsForOrientation(it) },
-                            onClickManga = { manga ->
-                                val selectionCategory = state.activeCategory ?: state.displayedCategories.firstOrNull()
-                                if (state.selection.isNotEmpty() && selectionCategory != null) {
-                                    screenModel.toggleSelection(selectionCategory, manga)
-                                } else if (canNavigate()) {
-                                    backStack.add(MangaRoute(manga.manga.id))
-                                }
-                            },
-                            onLongClickManga = { manga ->
-                                val selectionCategory = state.activeCategory ?: state.displayedCategories.firstOrNull()
-                                if (selectionCategory != null) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    screenModel.toggleRangeSelection(selectionCategory, manga)
-                                }
-                            },
-                            onContinueReadingClicked = onContinueReadingClick,
-                            onRefresh = {
-                                val started = screenModel.updateSeriesFolderChapters(folder.seriesId)
-                                scope.launch {
-                                    val msgRes = if (started) {
-                                        KMR.strings.updating_series
-                                    } else {
-                                        MR.strings.update_already_running
+                    CompositionLocalProvider(LocalFolderAnimatedVisibilityScope provides this) {
+                        if (folder != null) {
+                            SeriesFolderContent(
+                                folder = folder,
+                                selection = state.selection,
+                                contentPadding = contentPadding,
+                                getDisplayMode = { screenModel.getDisplayMode() },
+                                getColumnsForOrientation = { screenModel.getColumnsForOrientation(it) },
+                                onClickManga = { manga ->
+                                    val selectionCategory = state.activeCategory ?: state.displayedCategories.firstOrNull()
+                                    if (state.selection.isNotEmpty() && selectionCategory != null) {
+                                        screenModel.toggleSelection(selectionCategory, manga)
+                                    } else if (canNavigate()) {
+                                        backStack.add(MangaRoute(manga.manga.id))
                                     }
-                                    snackbarHostState.showSnackbar(context.stringResource(msgRes))
-                                }
-                                started
-                            },
-                            onAddTitles = { screenModel.openAddTitlesToSeriesDialog(folder.seriesId) },
-                            scrollPositionStore = scrollPositionStore,
-                        )
-                    } else {
-                        LibraryContent(
-                            categories = state.displayedCategories,
-                            // KMK -->
-                            activeCategoryIndex = state.coercedActiveCategoryIndex,
-                            getSubcategoriesForCategory = screenModel::getSubcategoriesForCategory,
-                            activeSubCategoryId = state.activeSubCategoryId,
-                            onSelectSubcategory = screenModel::selectSubcategory,
-                            useFolderLayout = useFolderLayout,
-                            getFolderData = { state.getFolderViewData(it) },
-                            showAllChip = !hideAllChip,
-                            // KMK <--
-                            searchQuery = state.searchQuery,
-                            selection = state.selection,
-                            contentPadding = contentPadding,
-                            currentPage = state.coercedActiveCategoryIndex,
-                            hasActiveFilters = state.hasActiveFilters,
-                            showPageTabs = state.showCategoryTabs || !state.searchQuery.isNullOrEmpty(),
-                            onChangeCurrentPage = screenModel::updateActiveCategoryIndex,
-                            onClickManga = { if (canNavigate()) backStack.add(MangaRoute(it)) },
-                            onContinueReadingClicked = onContinueReadingClick,
-                            onToggleSelection = screenModel::toggleSelection,
-                            onToggleRangeSelection = { category, manga ->
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                screenModel.toggleRangeSelection(category, manga)
-                            },
-                            onRefresh = { onClickRefresh(state.activeCategory) },
-                            onGlobalSearchClicked = {
-                                if (canNavigate()) backStack.add(GlobalSearchRoute(screenModel.state.value.searchQuery ?: ""))
-                            },
-                            getItemCountForCategory = { state.getItemCountForCategory(it) },
-                            getDisplayMode = { screenModel.getDisplayMode() },
-                            getColumnsForOrientation = { screenModel.getColumnsForOrientation(it) },
-                            getItemsForCategory = { state.getDisplayEntriesForCategory(it) },
-                            onOpenSeriesFolder = screenModel::openSeriesFolder,
-                            onLongClickSeriesFolder = { seriesId ->
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                screenModel.openSeriesFolderActions(seriesId)
-                            },
-                            onToggleSeriesFolderSelection = screenModel::toggleSeriesFolderSelection,
-                            scrollPositionStore = scrollPositionStore,
-                        )
+                                },
+                                onLongClickManga = { manga ->
+                                    val selectionCategory = state.activeCategory ?: state.displayedCategories.firstOrNull()
+                                    if (selectionCategory != null) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        screenModel.toggleRangeSelection(selectionCategory, manga)
+                                    }
+                                },
+                                onContinueReadingClicked = onContinueReadingClick,
+                                onRefresh = {
+                                    val started = screenModel.updateSeriesFolderChapters(folder.seriesId)
+                                    scope.launch {
+                                        val msgRes = if (started) {
+                                            KMR.strings.updating_series
+                                        } else {
+                                            MR.strings.update_already_running
+                                        }
+                                        snackbarHostState.showSnackbar(context.stringResource(msgRes))
+                                    }
+                                    started
+                                },
+                                onAddTitles = { screenModel.openAddTitlesToSeriesDialog(folder.seriesId) },
+                                scrollPositionStore = scrollPositionStore,
+                            )
+                        } else {
+                            LibraryContent(
+                                categories = state.displayedCategories,
+                                // KMK -->
+                                activeCategoryIndex = state.coercedActiveCategoryIndex,
+                                getSubcategoriesForCategory = screenModel::getSubcategoriesForCategory,
+                                activeSubCategoryId = state.activeSubCategoryId,
+                                onSelectSubcategory = screenModel::selectSubcategory,
+                                useFolderLayout = useFolderLayout,
+                                getFolderData = { state.getFolderViewData(it) },
+                                showAllChip = !hideAllChip,
+                                // KMK <--
+                                searchQuery = state.searchQuery,
+                                selection = state.selection,
+                                contentPadding = contentPadding,
+                                currentPage = state.coercedActiveCategoryIndex,
+                                hasActiveFilters = state.hasActiveFilters,
+                                showPageTabs = state.showCategoryTabs || !state.searchQuery.isNullOrEmpty(),
+                                onChangeCurrentPage = screenModel::updateActiveCategoryIndex,
+                                onClickManga = { if (canNavigate()) backStack.add(MangaRoute(it)) },
+                                onContinueReadingClicked = onContinueReadingClick,
+                                onToggleSelection = screenModel::toggleSelection,
+                                onToggleRangeSelection = { category, manga ->
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    screenModel.toggleRangeSelection(category, manga)
+                                },
+                                onRefresh = { onClickRefresh(state.activeCategory) },
+                                onGlobalSearchClicked = {
+                                    if (canNavigate()) backStack.add(GlobalSearchRoute(screenModel.state.value.searchQuery ?: ""))
+                                },
+                                getItemCountForCategory = { state.getItemCountForCategory(it) },
+                                getDisplayMode = { screenModel.getDisplayMode() },
+                                getColumnsForOrientation = { screenModel.getColumnsForOrientation(it) },
+                                getItemsForCategory = { state.getDisplayEntriesForCategory(it) },
+                                onOpenSeriesFolder = { seriesId ->
+                                    ActiveSharedFolder.selectSeries(seriesId)
+                                    screenModel.openSeriesFolder(seriesId)
+                                },
+                                onLongClickSeriesFolder = { seriesId ->
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    screenModel.openSeriesFolderActions(seriesId)
+                                },
+                                onToggleSeriesFolderSelection = screenModel::toggleSeriesFolderSelection,
+                                scrollPositionStore = scrollPositionStore,
+                            )
+                        }
                     }
                 }
             }
@@ -734,7 +700,10 @@ fun LibraryTab() {
                 SeriesFolderActionsDialog(
                     folder = folder,
                     onDismissRequest = onDismissRequest,
-                    onOpenSeries = { screenModel.openSeriesFolder(folder.seriesId) },
+                    onOpenSeries = {
+                        ActiveSharedFolder.selectSeries(folder.seriesId)
+                        screenModel.openSeriesFolder(folder.seriesId)
+                    },
                     onSelectAll = { screenModel.toggleSeriesFolderSelection(folder.seriesId) },
                     onUpdateSeries = {
                         val started = screenModel.updateSeriesFolderChapters(folder.seriesId)

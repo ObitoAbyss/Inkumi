@@ -32,6 +32,12 @@ val LocalSharedTransitionScope = compositionLocalOf<SharedTransitionScope?> { nu
 val LocalRootNavAnimatedContentScope = compositionLocalOf<AnimatedVisibilityScope?> { null }
 
 /**
+ * Exposes the `AnimatedContent` [AnimatedVisibilityScope] for Series Folder and Subcategory/Group
+ * Folder open/close transitions so folder cover flights never collide with `MangaRoute` transitions.
+ */
+val LocalFolderAnimatedVisibilityScope = compositionLocalOf<AnimatedVisibilityScope?> { null }
+
+/**
  * True only for the currently selected tab inside `HomeScreen`'s nested `NavDisplay`. Prevents
  * an exiting tab during the 220ms fade-through from holding an active shared-element key.
  */
@@ -77,6 +83,39 @@ object ActiveSharedManga {
     }
 }
 
+/**
+ * Tracks the single Series Folder or Subcategory/Group Folder currently opening or closing so
+ * only that folder tile and its matching member cards attach shared-element modifiers.
+ */
+object ActiveSharedFolder {
+    var seriesId: Long? by mutableStateOf(null)
+        private set
+
+    var groupCategoryId: Long? by mutableStateOf(null)
+        private set
+
+    var groupMatchMangaIds: Set<Long> by mutableStateOf(emptySet())
+        private set
+
+    fun selectSeries(seriesId: Long) {
+        this.seriesId = seriesId
+        this.groupCategoryId = null
+        this.groupMatchMangaIds = emptySet()
+    }
+
+    fun selectGroup(categoryId: Long, previewMangaIds: Set<Long>) {
+        this.groupCategoryId = categoryId
+        this.groupMatchMangaIds = previewMangaIds
+        this.seriesId = null
+    }
+
+    fun clear() {
+        seriesId = null
+        groupCategoryId = null
+        groupMatchMangaIds = emptySet()
+    }
+}
+
 /** Stable shared-element key for a manga cover transitioning to/from `MangaRoute`. */
 fun mangaCoverSharedKey(mangaId: Long): String = "manga-cover-$mangaId"
 
@@ -116,6 +155,74 @@ fun Modifier.mangaCoverSharedElement(
     return with(sharedTransitionScope) {
         this@mangaCoverSharedElement.sharedElement(
             sharedContentState = rememberSharedContentState(key = mangaCoverSharedKey(mangaId)),
+            animatedVisibilityScope = animatedContentScope,
+            boundsTransform = MangaCoverBoundsTransform,
+            clipInOverlayDuringTransition = OverlayClip(shape),
+        )
+    }
+}
+
+/**
+ * Attaches a Series Folder open/close shared transition strictly for the active folder in
+ * [ActiveSharedFolder]. Uses `.sharedBounds(...)` for custom covers (morphing into the first card)
+ * and `.sharedElement(...)` for collage thumbnails and picked member covers.
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun Modifier.seriesFolderSharedElement(
+    seriesId: Long?,
+    mangaId: Long? = null,
+    isCustomCover: Boolean = false,
+): Modifier {
+    if (seriesId == null || ActiveSharedFolder.seriesId != seriesId) return this
+    if (!isCustomCover && (mangaId == null || mangaId <= 0L)) return this
+    val sharedTransitionScope = LocalSharedTransitionScope.current ?: return this
+    val animatedContentScope = LocalFolderAnimatedVisibilityScope.current ?: return this
+    if (rememberReducedMotion()) return this
+    val shape = MaterialTheme.shapes.extraSmall
+    val key = if (isCustomCover) {
+        "series-folder-$seriesId-custom"
+    } else {
+        "series-folder-$seriesId-manga-$mangaId"
+    }
+    return with(sharedTransitionScope) {
+        if (isCustomCover) {
+            this@seriesFolderSharedElement.sharedBounds(
+                sharedContentState = rememberSharedContentState(key = key),
+                animatedVisibilityScope = animatedContentScope,
+                boundsTransform = MangaCoverBoundsTransform,
+                clipInOverlayDuringTransition = OverlayClip(shape),
+            )
+        } else {
+            this@seriesFolderSharedElement.sharedElement(
+                sharedContentState = rememberSharedContentState(key = key),
+                animatedVisibilityScope = animatedContentScope,
+                boundsTransform = MangaCoverBoundsTransform,
+                clipInOverlayDuringTransition = OverlayClip(shape),
+            )
+        }
+    }
+}
+
+/**
+ * Attaches a Subcategory/Group Folder 2×2 collage open/close shared element transition strictly
+ * for the active folder in [ActiveSharedFolder].
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun Modifier.groupFolderSharedElement(
+    categoryId: Long?,
+    mangaId: Long?,
+): Modifier {
+    if (categoryId == null || ActiveSharedFolder.groupCategoryId != categoryId) return this
+    if (mangaId == null || mangaId <= 0L) return this
+    val sharedTransitionScope = LocalSharedTransitionScope.current ?: return this
+    val animatedContentScope = LocalFolderAnimatedVisibilityScope.current ?: return this
+    if (rememberReducedMotion()) return this
+    val shape = MaterialTheme.shapes.extraSmall
+    return with(sharedTransitionScope) {
+        this@groupFolderSharedElement.sharedElement(
+            sharedContentState = rememberSharedContentState(key = "group-folder-$categoryId-manga-$mangaId"),
             animatedVisibilityScope = animatedContentScope,
             boundsTransform = MangaCoverBoundsTransform,
             clipInOverlayDuringTransition = OverlayClip(shape),

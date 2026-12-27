@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import eu.kanade.core.preference.PreferenceMutableState
 import eu.kanade.tachiyomi.ui.library.LibraryDisplayEntry
+import eu.kanade.tachiyomi.ui.library.SeriesFolderPolicy
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -120,6 +121,25 @@ fun SeriesFolderContent(
                     },
                 ) {
                     val baseScrollKey = "series-${folder.seriesId}"
+                    val isCustomCover = folder.coverChoice is SeriesFolderPolicy.CoverChoice.CustomFile ||
+                        folder.coverChoice is SeriesFolderPolicy.CoverChoice.CustomUrl
+                    val matchMangaIds = remember(folder.coverChoice, folder.coverManga, folder.previewCovers) {
+                        when (folder.coverChoice) {
+                            is SeriesFolderPolicy.CoverChoice.CustomFile,
+                            is SeriesFolderPolicy.CoverChoice.CustomUrl,
+                            -> emptySet()
+                            is SeriesFolderPolicy.CoverChoice.MemberManga -> {
+                                val picked = folder.coverManga?.mangaId
+                                if (picked != null) {
+                                    setOf(picked)
+                                } else {
+                                    folder.previewCovers.take(4).map { it.first.mangaId }.toSet()
+                                }
+                            }
+                            is SeriesFolderPolicy.CoverChoice.Collage ->
+                                folder.previewCovers.take(4).map { it.first.mangaId }.toSet()
+                        }
+                    }
                     when (displayMode) {
                         LibraryDisplayMode.List -> {
                             val listState = rememberStoredLazyListState(scrollPositionStore, "$baseScrollKey-list")
@@ -134,6 +154,9 @@ fun SeriesFolderContent(
                                 onGlobalSearchClicked = {},
                                 enableSharedElement = true,
                                 listState = listState,
+                                seriesFolderSharedId = folder.seriesId,
+                                seriesFolderCustomCover = isCustomCover,
+                                seriesFolderMatchMangaIds = matchMangaIds,
                             )
                         }
 
@@ -152,6 +175,9 @@ fun SeriesFolderContent(
                                 onGlobalSearchClicked = {},
                                 enableSharedElement = true,
                                 gridState = gridState,
+                                seriesFolderSharedId = folder.seriesId,
+                                seriesFolderCustomCover = isCustomCover,
+                                seriesFolderMatchMangaIds = matchMangaIds,
                             )
                         }
 
@@ -169,6 +195,9 @@ fun SeriesFolderContent(
                                 onGlobalSearchClicked = {},
                                 enableSharedElement = true,
                                 gridState = gridState,
+                                seriesFolderSharedId = folder.seriesId,
+                                seriesFolderCustomCover = isCustomCover,
+                                seriesFolderMatchMangaIds = matchMangaIds,
                             )
                         }
 
@@ -187,6 +216,9 @@ fun SeriesFolderContent(
                                 usePanoramaCover = true,
                                 enableSharedElement = true,
                                 gridState = gridState,
+                                seriesFolderSharedId = folder.seriesId,
+                                seriesFolderCustomCover = isCustomCover,
+                                seriesFolderMatchMangaIds = matchMangaIds,
                             )
                         }
 
@@ -203,6 +235,9 @@ fun SeriesFolderContent(
                                 onGlobalSearchClicked = {},
                                 enableSharedElement = true,
                                 gridState = gridState,
+                                seriesFolderSharedId = folder.seriesId,
+                                seriesFolderCustomCover = isCustomCover,
+                                seriesFolderMatchMangaIds = matchMangaIds,
                             )
                         }
                     }

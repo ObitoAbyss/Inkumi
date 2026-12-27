@@ -4,13 +4,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.util.ActiveSharedManga
+import eu.kanade.presentation.util.groupFolderSharedElement
+import eu.kanade.presentation.util.seriesFolderSharedElement
 import eu.kanade.tachiyomi.ui.library.LibraryDisplayEntry
 import exh.util.isLewd
 import tachiyomi.domain.library.model.LibraryManga
@@ -33,6 +35,11 @@ internal fun LibraryList(
     onLongClickSeriesFolder: (Long) -> Unit = {},
     enableSharedElement: Boolean = false,
     listState: LazyListState = rememberLazyListState(),
+    seriesFolderSharedId: Long? = null,
+    seriesFolderCustomCover: Boolean = false,
+    seriesFolderMatchMangaIds: Set<Long> = emptySet(),
+    groupFolderSharedId: Long? = null,
+    groupFolderMatchMangaIds: Set<Long> = emptySet(),
 ) {
     val isSearching = !searchQuery.isNullOrBlank()
     val reducedMotion = rememberReducedMotion()
@@ -51,16 +58,16 @@ internal fun LibraryList(
             }
         }
 
-        items(
+        itemsIndexed(
             items = items,
-            key = { it.key },
-            contentType = { entry ->
+            key = { _, entry -> entry.key },
+            contentType = { _, entry ->
                 when (entry) {
                     is LibraryDisplayEntry.MangaItem -> "library_list_item"
                     is LibraryDisplayEntry.SeriesFolder -> "library_series_folder_list_item"
                 }
             },
-        ) { entry ->
+        ) { index, entry ->
             val itemModifier = if (reducedMotion) {
                 Modifier
             } else {
@@ -82,6 +89,15 @@ internal fun LibraryList(
                         )
                     }
                     val instanceKey = "library-list-${manga.id}"
+                    val folderCoverModifier = when {
+                        seriesFolderSharedId != null && seriesFolderCustomCover && index == 0 ->
+                            Modifier.seriesFolderSharedElement(seriesId = seriesFolderSharedId, isCustomCover = true)
+                        seriesFolderSharedId != null && manga.id in seriesFolderMatchMangaIds ->
+                            Modifier.seriesFolderSharedElement(seriesId = seriesFolderSharedId, mangaId = manga.id)
+                        groupFolderSharedId != null && manga.id in groupFolderMatchMangaIds ->
+                            Modifier.groupFolderSharedElement(categoryId = groupFolderSharedId, mangaId = manga.id)
+                        else -> Modifier
+                    }
                     MangaListItem(
                         isSelected = manga.id in selection,
                         title = manga.title,
@@ -89,6 +105,7 @@ internal fun LibraryList(
                         coverData = coverData,
                         sharedElementMangaId = manga.id.takeIf { enableSharedElement },
                         sharedElementInstanceKey = instanceKey.takeIf { enableSharedElement },
+                        coverSharedModifier = folderCoverModifier,
                         badge = {
                             if (isSearching && entry.seriesName != null) {
                                 SeriesTagBadge(seriesName = entry.seriesName)

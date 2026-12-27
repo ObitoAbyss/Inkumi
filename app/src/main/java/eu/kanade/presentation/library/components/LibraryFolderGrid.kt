@@ -32,7 +32,9 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.presentation.util.ActiveSharedFolder
 import eu.kanade.presentation.util.ActiveSharedManga
+import eu.kanade.presentation.util.groupFolderSharedElement
 import eu.kanade.tachiyomi.ui.library.LibraryDisplayEntry
 import eu.kanade.tachiyomi.ui.library.LibraryItem
 import exh.util.isLewd
@@ -89,7 +91,11 @@ internal fun LibraryFolderGrid(
             LibraryFolderItem(
                 category = category,
                 items = items,
-                onClick = { onClickFolder(category) },
+                onClick = {
+                    val previewIds = items.take(FOLDER_PREVIEW_COUNT).map { it.libraryManga.manga.id }.toSet()
+                    ActiveSharedFolder.selectGroup(category.id, previewIds)
+                    onClickFolder(category)
+                },
                 isListMode = displayMode == LibraryDisplayMode.List,
                 modifier = if (reducedMotion) {
                     Modifier
@@ -359,6 +365,7 @@ private fun GridFolderTile(
                         MangaCover.Square(
                             data = coverData,
                             modifier = Modifier.weight(1f)
+                                .groupFolderSharedElement(categoryId = category.id, mangaId = manga.id)
                                 .then(if (previewShouldCensor) Modifier.blur(12.dp) else Modifier),
                             shape = MaterialTheme.shapes.extraSmall,
                         )
@@ -452,7 +459,12 @@ private fun ListModeFolderTile(category: Category, items: List<LibraryItem>) {
                                     ogUrl = item.libraryManga.manga.thumbnailUrl,
                                     lastModified = item.libraryManga.manga.coverLastModified,
                                 ),
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .groupFolderSharedElement(
+                                        categoryId = category.id,
+                                        mangaId = item.libraryManga.manga.id,
+                                    ),
                                 shape = MaterialTheme.shapes.extraSmall,
                             )
                         }

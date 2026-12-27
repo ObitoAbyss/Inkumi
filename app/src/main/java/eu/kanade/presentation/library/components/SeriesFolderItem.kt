@@ -60,6 +60,7 @@ internal fun SeriesFolderCompactGridItem(
                     alpha = coverAlpha,
                     isSelected = isSelected,
                     shouldCensor = shouldCensor,
+                    sharedSeriesId = entry.seriesId,
                 )
             },
             badgesStart = coverBadgeStart,
@@ -119,6 +120,7 @@ internal fun SeriesFolderComfortableGridItem(
                         alpha = coverAlpha,
                         isSelected = isSelected,
                         shouldCensor = shouldCensor,
+                        sharedSeriesId = entry.seriesId,
                     )
                 },
                 badgesStart = coverBadgeStart,
@@ -184,6 +186,7 @@ internal fun SeriesFolderListItem(
                 isSelected = isSelected,
                 shouldCensor = shouldCensor,
                 size = MangaCover.Size.Big,
+                sharedSeriesId = entry.seriesId,
             )
         }
         Text(

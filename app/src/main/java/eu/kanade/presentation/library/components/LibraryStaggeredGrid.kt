@@ -14,7 +14,7 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
-import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -31,7 +31,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.SubcomposeAsyncImage
 import eu.kanade.presentation.util.ActiveSharedManga
+import eu.kanade.presentation.util.groupFolderSharedElement
 import eu.kanade.presentation.util.mangaCoverSharedElement
+import eu.kanade.presentation.util.seriesFolderSharedElement
 import eu.kanade.tachiyomi.ui.library.LibraryDisplayEntry
 import eu.kanade.tachiyomi.ui.library.LibraryItem
 import tachiyomi.domain.library.model.LibraryManga
@@ -70,6 +72,11 @@ internal fun LibraryStaggeredGrid(
     onLongClickSeriesFolder: (Long) -> Unit = {},
     enableSharedElement: Boolean = false,
     gridState: LazyStaggeredGridState = rememberLazyStaggeredGridState(),
+    seriesFolderSharedId: Long? = null,
+    seriesFolderCustomCover: Boolean = false,
+    seriesFolderMatchMangaIds: Set<Long> = emptySet(),
+    groupFolderSharedId: Long? = null,
+    groupFolderMatchMangaIds: Set<Long> = emptySet(),
 ) {
     val isSearching = !searchQuery.isNullOrBlank()
     val reducedMotion = rememberReducedMotion()
@@ -101,16 +108,16 @@ internal fun LibraryStaggeredGrid(
             }
         }
 
-        items(
+        itemsIndexed(
             items = items,
-            key = { it.key },
-            contentType = { entry ->
+            key = { _, entry -> entry.key },
+            contentType = { _, entry ->
                 when (entry) {
                     is LibraryDisplayEntry.MangaItem -> "library_staggered_item"
                     is LibraryDisplayEntry.SeriesFolder -> "library_series_folder_staggered_item"
                 }
             },
-        ) { entry ->
+        ) { index, entry ->
             val itemModifier = if (reducedMotion) {
                 Modifier
             } else {
@@ -132,6 +139,15 @@ internal fun LibraryStaggeredGrid(
                         )
                     }
                     val instanceKey = "library-staggered-${manga.id}"
+                    val folderCoverModifier = when {
+                        seriesFolderSharedId != null && seriesFolderCustomCover && index == 0 ->
+                            Modifier.seriesFolderSharedElement(seriesId = seriesFolderSharedId, isCustomCover = true)
+                        seriesFolderSharedId != null && manga.id in seriesFolderMatchMangaIds ->
+                            Modifier.seriesFolderSharedElement(seriesId = seriesFolderSharedId, mangaId = manga.id)
+                        groupFolderSharedId != null && manga.id in groupFolderMatchMangaIds ->
+                            Modifier.groupFolderSharedElement(categoryId = groupFolderSharedId, mangaId = manga.id)
+                        else -> Modifier
+                    }
                     LibraryStaggeredGridItem(
                         item = libraryItem,
                         coverData = coverData,
@@ -148,6 +164,7 @@ internal fun LibraryStaggeredGrid(
                         onLongClick = { onLongClick(libraryItem.libraryManga) },
                         sharedElementMangaId = manga.id.takeIf { enableSharedElement },
                         sharedElementInstanceKey = instanceKey.takeIf { enableSharedElement },
+                        coverSharedModifier = folderCoverModifier,
                         modifier = itemModifier,
                     )
                 }
@@ -194,6 +211,7 @@ private fun SeriesFolderStaggeredItem(
             alpha = if (isSelected) GRID_SELECTED_COVER_ALPHA else 1f,
             isSelected = isSelected,
             shouldCensor = shouldCensor,
+            sharedSeriesId = entry.seriesId,
         )
 
         Text(
@@ -230,6 +248,7 @@ private fun LibraryStaggeredGridItem(
     onLongClick: () -> Unit,
     sharedElementMangaId: Long? = null,
     sharedElementInstanceKey: String? = null,
+    coverSharedModifier: Modifier = Modifier,
     modifier: Modifier = Modifier,
 ) {
     val manga = item.libraryManga.manga
@@ -248,6 +267,7 @@ private fun LibraryStaggeredGridItem(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(coverRatio)
+                .then(coverSharedModifier)
                 .mangaCoverSharedElement(
                     mangaId = sharedElementMangaId,
                     instanceKey = sharedElementInstanceKey,

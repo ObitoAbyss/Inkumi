@@ -1,6 +1,13 @@
 package eu.kanade.presentation.library.components
 
 import android.content.res.Configuration
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,6 +24,7 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -32,6 +40,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import eu.kanade.core.preference.PreferenceMutableState
+import eu.kanade.presentation.util.ActiveSharedFolder
+import eu.kanade.presentation.util.LocalFolderAnimatedVisibilityScope
 import eu.kanade.tachiyomi.ui.library.LibraryDisplayEntry
 import eu.kanade.tachiyomi.ui.library.LibraryItem
 import mihon.app.di.globalAppGraph
@@ -39,6 +49,7 @@ import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.motion.rememberReducedMotion
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.util.plus
 
@@ -224,140 +235,169 @@ fun LibraryPager(
 
         val isCurrentPage = page == state.currentPage
         val baseScrollKey = "${category.id}-${activeSubCategoryId ?: "root"}"
+        val reducedMotion = rememberReducedMotion()
 
         // KMK -->
         // Home-screen-style folder view: subcategories render as folders while
         // manga outside any subcategory are mixed in alongside them.
-        if (useFolderLayout && activeSubCategoryId == null && searchQuery.isNullOrEmpty()) {
-            val (folders, looseItems) = getFolderData(category)
-            if (folders.isNotEmpty()) {
-                val folderGridState = rememberStoredLazyGridState(scrollPositionStore, "$baseScrollKey-folder")
-                LibraryFolderGrid(
-                    folders = folders,
-                    looseItems = looseItems,
-                    columns = columns,
-                    displayMode = displayMode,
-                    contentPadding = contentPadding,
-                    selection = selection,
-                    searchQuery = searchQuery,
-                    onGlobalSearchClicked = onGlobalSearchClicked,
-                    onClickFolder = { onSelectSubcategory(it.id) },
-                    onClickManga = { onClickManga(category, it) },
-                    onLongClickManga = { onLongClickManga(category, it) },
-                    onClickContinueReading = onClickContinueReading,
-                    onClickSeriesFolder = onClickSeriesFolder,
-                    onLongClickSeriesFolder = onLongClickSeries,
-                    enableSharedElement = isCurrentPage,
-                    gridState = folderGridState,
-                )
-                return@HorizontalPager
-            }
+        val folderData = if (useFolderLayout && activeSubCategoryId == null && searchQuery.isNullOrEmpty()) {
+            getFolderData(category).takeIf { it.first.isNotEmpty() }
+        } else {
+            null
         }
-        // KMK <--
+        val onClickMangaItem: (LibraryManga) -> Unit = { onClickManga(category, it) }
+        val onLongClickMangaItem: (LibraryManga) -> Unit = { onLongClickManga(category, it) }
 
-        val onClickManga: (LibraryManga) -> Unit = { onClickManga(category, it) }
-        val onLongClickManga: (LibraryManga) -> Unit = { onLongClickManga(category, it) }
-
-        when (displayMode) {
-            LibraryDisplayMode.List -> {
-                val listState = rememberStoredLazyListState(scrollPositionStore, "$baseScrollKey-list")
-                LibraryList(
-                    items = items,
-                    contentPadding = contentPadding,
-                    selection = selection,
-                    onClick = onClickManga,
-                    onLongClick = onLongClickManga,
-                    onClickContinueReading = onClickContinueReading,
-                    searchQuery = searchQuery,
-                    onGlobalSearchClicked = onGlobalSearchClicked,
-                    onClickSeriesFolder = onClickSeriesFolder,
-                    onLongClickSeriesFolder = onLongClickSeries,
-                    enableSharedElement = isCurrentPage,
-                    listState = listState,
-                )
-            }
-            LibraryDisplayMode.CompactGrid, LibraryDisplayMode.CoverOnlyGrid -> {
-                val gridState = rememberStoredLazyGridState(scrollPositionStore, "$baseScrollKey-compact")
-                LibraryCompactGrid(
-                    items = items,
-                    showTitle = displayMode is LibraryDisplayMode.CompactGrid,
-                    columns = columns,
-                    contentPadding = contentPadding,
-                    selection = selection,
-                    onClick = onClickManga,
-                    onLongClick = onLongClickManga,
-                    onClickContinueReading = onClickContinueReading,
-                    searchQuery = searchQuery,
-                    onGlobalSearchClicked = onGlobalSearchClicked,
-                    onClickSeriesFolder = onClickSeriesFolder,
-                    onLongClickSeriesFolder = onLongClickSeries,
-                    enableSharedElement = isCurrentPage,
-                    gridState = gridState,
-                )
-            }
-            LibraryDisplayMode.ComfortableGrid -> {
-                val gridState = rememberStoredLazyGridState(scrollPositionStore, "$baseScrollKey-comf")
-                LibraryComfortableGrid(
-                    items = items,
-                    columns = columns,
-                    contentPadding = contentPadding,
-                    selection = selection,
-                    onClick = onClickManga,
-                    onLongClick = onLongClickManga,
-                    onClickContinueReading = onClickContinueReading,
-                    searchQuery = searchQuery,
-                    onGlobalSearchClicked = onGlobalSearchClicked,
-                    onClickSeriesFolder = onClickSeriesFolder,
-                    onLongClickSeriesFolder = onLongClickSeries,
-                    enableSharedElement = isCurrentPage,
-                    gridState = gridState,
-                )
-            }
-            // KMK -->
-            LibraryDisplayMode.ComfortableGridPanorama -> {
-                val gridState = rememberStoredLazyGridState(scrollPositionStore, "$baseScrollKey-comf-pano")
-                LibraryComfortableGrid(
-                    items = items,
-                    columns = columns,
-                    contentPadding = contentPadding,
-                    selection = selection,
-                    onClick = onClickManga,
-                    onLongClick = onLongClickManga,
-                    onClickContinueReading = onClickContinueReading,
-                    searchQuery = searchQuery,
-                    onGlobalSearchClicked = onGlobalSearchClicked,
-                    usePanoramaCover = true,
-                    onClickSeriesFolder = onClickSeriesFolder,
-                    onLongClickSeriesFolder = onLongClickSeries,
-                    enableSharedElement = isCurrentPage,
-                    gridState = gridState,
-                )
-            }
-            LibraryDisplayMode.StaggeredGrid -> {
-                // KMK --> Keyed on the page, so it marks once per visit rather than on every
-                // recomposition of the grid.
-                LaunchedEffect(page) {
-                    runCatching {
-                        globalAppGraph.rotatingAchievementPool.markProgress("rotating_daily_extra_6")
+        AnimatedContent(
+            targetState = Triple(folderData != null, activeSubCategoryId, displayMode),
+            contentKey = { (isFolder, subId, mode) -> "$isFolder-$subId-${mode::class.simpleName}" },
+            transitionSpec = {
+                if (reducedMotion) {
+                    EnterTransition.None togetherWith ExitTransition.None
+                } else {
+                    fadeIn(tween(240)) togetherWith fadeOut(tween(180))
+                }
+            },
+            label = "LibraryFolderTransition",
+        ) { (showingFolders, subId, currentMode) ->
+            CompositionLocalProvider(LocalFolderAnimatedVisibilityScope provides this) {
+                if (showingFolders && folderData != null) {
+                    val (folders, looseItems) = folderData
+                    val folderGridState = rememberStoredLazyGridState(scrollPositionStore, "$baseScrollKey-folder")
+                    LibraryFolderGrid(
+                        folders = folders,
+                        looseItems = looseItems,
+                        columns = columns,
+                        displayMode = currentMode,
+                        contentPadding = contentPadding,
+                        selection = selection,
+                        searchQuery = searchQuery,
+                        onGlobalSearchClicked = onGlobalSearchClicked,
+                        onClickFolder = { onSelectSubcategory(it.id) },
+                        onClickManga = onClickMangaItem,
+                        onLongClickManga = onLongClickMangaItem,
+                        onClickContinueReading = onClickContinueReading,
+                        onClickSeriesFolder = onClickSeriesFolder,
+                        onLongClickSeriesFolder = onLongClickSeries,
+                        enableSharedElement = isCurrentPage,
+                        gridState = folderGridState,
+                    )
+                } else {
+                    val groupSharedId = subId?.takeIf { useFolderLayout && isCurrentPage && ActiveSharedFolder.groupCategoryId == it }
+                    val groupMatchIds = if (groupSharedId != null) ActiveSharedFolder.groupMatchMangaIds else emptySet()
+                    when (currentMode) {
+                        LibraryDisplayMode.List -> {
+                            val listState = rememberStoredLazyListState(scrollPositionStore, "$baseScrollKey-list")
+                            LibraryList(
+                                items = items,
+                                contentPadding = contentPadding,
+                                selection = selection,
+                                onClick = onClickMangaItem,
+                                onLongClick = onLongClickMangaItem,
+                                onClickContinueReading = onClickContinueReading,
+                                searchQuery = searchQuery,
+                                onGlobalSearchClicked = onGlobalSearchClicked,
+                                onClickSeriesFolder = onClickSeriesFolder,
+                                onLongClickSeriesFolder = onLongClickSeries,
+                                enableSharedElement = isCurrentPage,
+                                listState = listState,
+                                groupFolderSharedId = groupSharedId,
+                                groupFolderMatchMangaIds = groupMatchIds,
+                            )
+                        }
+                        LibraryDisplayMode.CompactGrid, LibraryDisplayMode.CoverOnlyGrid -> {
+                            val gridState = rememberStoredLazyGridState(scrollPositionStore, "$baseScrollKey-compact")
+                            LibraryCompactGrid(
+                                items = items,
+                                showTitle = currentMode is LibraryDisplayMode.CompactGrid,
+                                columns = columns,
+                                contentPadding = contentPadding,
+                                selection = selection,
+                                onClick = onClickMangaItem,
+                                onLongClick = onLongClickMangaItem,
+                                onClickContinueReading = onClickContinueReading,
+                                searchQuery = searchQuery,
+                                onGlobalSearchClicked = onGlobalSearchClicked,
+                                onClickSeriesFolder = onClickSeriesFolder,
+                                onLongClickSeriesFolder = onLongClickSeries,
+                                enableSharedElement = isCurrentPage,
+                                gridState = gridState,
+                                groupFolderSharedId = groupSharedId,
+                                groupFolderMatchMangaIds = groupMatchIds,
+                            )
+                        }
+                        LibraryDisplayMode.ComfortableGrid -> {
+                            val gridState = rememberStoredLazyGridState(scrollPositionStore, "$baseScrollKey-comf")
+                            LibraryComfortableGrid(
+                                items = items,
+                                columns = columns,
+                                contentPadding = contentPadding,
+                                selection = selection,
+                                onClick = onClickMangaItem,
+                                onLongClick = onLongClickMangaItem,
+                                onClickContinueReading = onClickContinueReading,
+                                searchQuery = searchQuery,
+                                onGlobalSearchClicked = onGlobalSearchClicked,
+                                onClickSeriesFolder = onClickSeriesFolder,
+                                onLongClickSeriesFolder = onLongClickSeries,
+                                enableSharedElement = isCurrentPage,
+                                gridState = gridState,
+                                groupFolderSharedId = groupSharedId,
+                                groupFolderMatchMangaIds = groupMatchIds,
+                            )
+                        }
+                        // KMK -->
+                        LibraryDisplayMode.ComfortableGridPanorama -> {
+                            val gridState = rememberStoredLazyGridState(scrollPositionStore, "$baseScrollKey-comf-pano")
+                            LibraryComfortableGrid(
+                                items = items,
+                                columns = columns,
+                                contentPadding = contentPadding,
+                                selection = selection,
+                                onClick = onClickMangaItem,
+                                onLongClick = onLongClickMangaItem,
+                                onClickContinueReading = onClickContinueReading,
+                                searchQuery = searchQuery,
+                                onGlobalSearchClicked = onGlobalSearchClicked,
+                                usePanoramaCover = true,
+                                onClickSeriesFolder = onClickSeriesFolder,
+                                onLongClickSeriesFolder = onLongClickSeries,
+                                enableSharedElement = isCurrentPage,
+                                gridState = gridState,
+                                groupFolderSharedId = groupSharedId,
+                                groupFolderMatchMangaIds = groupMatchIds,
+                            )
+                        }
+                        LibraryDisplayMode.StaggeredGrid -> {
+                            // KMK --> Keyed on the page, so it marks once per visit rather than on every
+                            // recomposition of the grid.
+                            LaunchedEffect(page) {
+                                runCatching {
+                                    globalAppGraph.rotatingAchievementPool.markProgress("rotating_daily_extra_6")
+                                }
+                            }
+                            val gridState = rememberStoredLazyStaggeredGridState(scrollPositionStore, "$baseScrollKey-staggered")
+                            LibraryStaggeredGrid(
+                                items = items,
+                                columns = columns,
+                                contentPadding = contentPadding,
+                                selection = selection,
+                                searchQuery = searchQuery,
+                                onGlobalSearchClicked = onGlobalSearchClicked,
+                                onClick = onClickMangaItem,
+                                onLongClick = onLongClickMangaItem,
+                                onClickSeriesFolder = onClickSeriesFolder,
+                                onLongClickSeriesFolder = onLongClickSeries,
+                                enableSharedElement = isCurrentPage,
+                                gridState = gridState,
+                                groupFolderSharedId = groupSharedId,
+                                groupFolderMatchMangaIds = groupMatchIds,
+                            )
+                        }
+                        // KMK <--
                     }
                 }
-                val gridState = rememberStoredLazyStaggeredGridState(scrollPositionStore, "$baseScrollKey-staggered")
-                LibraryStaggeredGrid(
-                    items = items,
-                    columns = columns,
-                    contentPadding = contentPadding,
-                    selection = selection,
-                    searchQuery = searchQuery,
-                    onGlobalSearchClicked = onGlobalSearchClicked,
-                    onClick = onClickManga,
-                    onLongClick = onLongClickManga,
-                    onClickSeriesFolder = onClickSeriesFolder,
-                    onLongClickSeriesFolder = onLongClickSeries,
-                    enableSharedElement = isCurrentPage,
-                    gridState = gridState,
-                )
             }
-            // KMK <--
         }
     }
 }
