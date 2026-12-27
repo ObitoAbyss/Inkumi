@@ -49,6 +49,7 @@ fun SeriesFolderContent(
     onContinueReadingClicked: ((LibraryManga) -> Unit)?,
     onRefresh: () -> Boolean,
     onAddTitles: () -> Unit,
+    scrollPositionStore: LibraryScrollPositionStore = rememberLibraryScrollPositionStore(),
 ) {
     val censorEnabled by globalAppGraph.uiPreferences.censorLewdManga().collectAsState()
     val displayMode by getDisplayMode()
@@ -118,8 +119,10 @@ fun SeriesFolderContent(
                         }
                     },
                 ) {
+                    val baseScrollKey = "series-${folder.seriesId}"
                     when (displayMode) {
                         LibraryDisplayMode.List -> {
+                            val listState = rememberStoredLazyListState(scrollPositionStore, "$baseScrollKey-list")
                             LibraryList(
                                 items = entries,
                                 contentPadding = innerPadding,
@@ -129,10 +132,13 @@ fun SeriesFolderContent(
                                 onClickContinueReading = onContinueReadingClicked,
                                 searchQuery = null,
                                 onGlobalSearchClicked = {},
+                                enableSharedElement = true,
+                                listState = listState,
                             )
                         }
 
                         LibraryDisplayMode.CompactGrid, LibraryDisplayMode.CoverOnlyGrid -> {
+                            val gridState = rememberStoredLazyGridState(scrollPositionStore, "$baseScrollKey-compact")
                             LibraryCompactGrid(
                                 items = entries,
                                 showTitle = displayMode is LibraryDisplayMode.CompactGrid,
@@ -144,10 +150,13 @@ fun SeriesFolderContent(
                                 onClickContinueReading = onContinueReadingClicked,
                                 searchQuery = null,
                                 onGlobalSearchClicked = {},
+                                enableSharedElement = true,
+                                gridState = gridState,
                             )
                         }
 
                         LibraryDisplayMode.ComfortableGrid -> {
+                            val gridState = rememberStoredLazyGridState(scrollPositionStore, "$baseScrollKey-comf")
                             LibraryComfortableGrid(
                                 items = entries,
                                 columns = columns,
@@ -158,10 +167,13 @@ fun SeriesFolderContent(
                                 onClickContinueReading = onContinueReadingClicked,
                                 searchQuery = null,
                                 onGlobalSearchClicked = {},
+                                enableSharedElement = true,
+                                gridState = gridState,
                             )
                         }
 
                         LibraryDisplayMode.ComfortableGridPanorama -> {
+                            val gridState = rememberStoredLazyGridState(scrollPositionStore, "$baseScrollKey-comf-pano")
                             LibraryComfortableGrid(
                                 items = entries,
                                 columns = columns,
@@ -173,10 +185,13 @@ fun SeriesFolderContent(
                                 searchQuery = null,
                                 onGlobalSearchClicked = {},
                                 usePanoramaCover = true,
+                                enableSharedElement = true,
+                                gridState = gridState,
                             )
                         }
 
                         LibraryDisplayMode.StaggeredGrid -> {
+                            val gridState = rememberStoredLazyStaggeredGridState(scrollPositionStore, "$baseScrollKey-staggered")
                             LibraryStaggeredGrid(
                                 items = entries,
                                 columns = columns,
@@ -186,6 +201,8 @@ fun SeriesFolderContent(
                                 onLongClick = onLongClickManga,
                                 searchQuery = null,
                                 onGlobalSearchClicked = {},
+                                enableSharedElement = true,
+                                gridState = gridState,
                             )
                         }
                     }

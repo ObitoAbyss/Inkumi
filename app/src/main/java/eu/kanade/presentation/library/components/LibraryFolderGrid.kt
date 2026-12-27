@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -68,12 +70,14 @@ internal fun LibraryFolderGrid(
     onClickSeriesFolder: (Long) -> Unit = {},
     onLongClickSeriesFolder: (Long) -> Unit = {},
     enableSharedElement: Boolean = false,
+    gridState: LazyGridState = rememberLazyGridState(),
 ) {
     val reducedMotion = rememberReducedMotion()
     LazyLibraryGrid(
         modifier = Modifier.fillMaxSize(),
         columns = if (displayMode == LibraryDisplayMode.List) 1 else columns,
         contentPadding = contentPadding,
+        state = gridState,
     ) {
         globalSearchItem(searchQuery, onGlobalSearchClicked)
 

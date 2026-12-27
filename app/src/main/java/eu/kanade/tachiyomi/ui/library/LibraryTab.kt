@@ -60,6 +60,7 @@ import eu.kanade.presentation.library.components.SeriesFolderToolbar
 import eu.kanade.presentation.library.components.SyncFavoritesConfirmDialog
 import eu.kanade.presentation.library.components.SyncFavoritesProgressDialog
 import eu.kanade.presentation.library.components.SyncFavoritesWarningDialog
+import eu.kanade.presentation.library.components.rememberLibraryScrollPositionStore
 import eu.kanade.presentation.manga.components.LibraryBottomActionMenu
 import eu.kanade.presentation.more.onboarding.GETTING_STARTED_URL
 import eu.kanade.tachiyomi.R
@@ -477,6 +478,7 @@ fun LibraryTab() {
                     null
                 }
                 val activeSeriesFolder = state.activeSeriesFolder
+                val scrollPositionStore = rememberLibraryScrollPositionStore()
                 val reducedMotion = tachiyomi.presentation.core.motion.rememberReducedMotion()
                 AnimatedContent(
                     targetState = activeSeriesFolder,
@@ -569,6 +571,7 @@ fun LibraryTab() {
                                 started
                             },
                             onAddTitles = { screenModel.openAddTitlesToSeriesDialog(folder.seriesId) },
+                            scrollPositionStore = scrollPositionStore,
                         )
                     } else {
                         LibraryContent(
@@ -610,6 +613,7 @@ fun LibraryTab() {
                                 screenModel.openSeriesFolderActions(seriesId)
                             },
                             onToggleSeriesFolderSelection = screenModel::toggleSeriesFolderSelection,
+                            scrollPositionStore = scrollPositionStore,
                         )
                     }
                 }

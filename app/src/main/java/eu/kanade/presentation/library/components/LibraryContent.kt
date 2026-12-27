@@ -81,6 +81,7 @@ fun LibraryContent(
     onOpenSeriesFolder: (Long) -> Unit,
     onLongClickSeriesFolder: (Long) -> Unit,
     onToggleSeriesFolderSelection: (Long) -> Unit,
+    scrollPositionStore: LibraryScrollPositionStore = rememberLibraryScrollPositionStore(),
     // INKUMI <--
 ) {
     val topStartEndPadding = remember(contentPadding) {
@@ -248,6 +249,7 @@ fun LibraryContent(
                         onOpenSeriesFolder = onOpenSeriesFolder,
                         onLongClickSeriesFolder = onLongClickSeriesFolder,
                         onToggleSeriesFolderSelection = onToggleSeriesFolderSelection,
+                        scrollPositionStore = scrollPositionStore,
                         // INKUMI <--
                     )
                 }

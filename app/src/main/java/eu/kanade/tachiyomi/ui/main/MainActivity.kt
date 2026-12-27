@@ -13,6 +13,8 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.tween
@@ -464,7 +466,7 @@ class MainActivity : BaseActivity() {
                                             ?.metadata
                                             ?.contains(SharedElementHeroKey) == true
                                         if (isHero) {
-                                            fadeIn(tween(200, delayMillis = 70)) togetherWith fadeOut(tween(110))
+                                            fadeIn(tween(220)) togetherWith ExitTransition.KeepUntilTransitionsFinished
                                         } else {
                                             materialSharedAxisXIn(
                                                 forward = true,
@@ -480,7 +482,7 @@ class MainActivity : BaseActivity() {
                                             ?.metadata
                                             ?.contains(SharedElementHeroKey) == true
                                         if (isHero) {
-                                            fadeIn(tween(200, delayMillis = 70)) togetherWith fadeOut(tween(110))
+                                            EnterTransition.None togetherWith fadeOut(tween(200))
                                         } else {
                                             materialSharedAxisXIn(
                                                 forward = false,
@@ -496,7 +498,7 @@ class MainActivity : BaseActivity() {
                                             ?.metadata
                                             ?.contains(SharedElementHeroKey) == true
                                         if (isHero) {
-                                            fadeIn(tween(200, delayMillis = 70)) togetherWith fadeOut(tween(110))
+                                            EnterTransition.None togetherWith fadeOut(tween(200))
                                         } else {
                                             materialSharedAxisXIn(
                                                 forward = false,

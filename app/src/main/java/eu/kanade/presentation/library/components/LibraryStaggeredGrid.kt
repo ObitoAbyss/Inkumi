@@ -10,10 +10,12 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -67,6 +69,7 @@ internal fun LibraryStaggeredGrid(
     onClickSeriesFolder: (Long) -> Unit = {},
     onLongClickSeriesFolder: (Long) -> Unit = {},
     enableSharedElement: Boolean = false,
+    gridState: LazyStaggeredGridState = rememberLazyStaggeredGridState(),
 ) {
     val isSearching = !searchQuery.isNullOrBlank()
     val reducedMotion = rememberReducedMotion()
@@ -81,6 +84,7 @@ internal fun LibraryStaggeredGrid(
     LazyVerticalStaggeredGrid(
         columns = if (columns == 0) StaggeredGridCells.Adaptive(128.dp) else StaggeredGridCells.Fixed(columns),
         modifier = Modifier.fillMaxSize(),
+        state = gridState,
         contentPadding = contentPadding,
         verticalItemSpacing = LibraryStaggeredGridDefaults.VERTICAL_SPACER,
         horizontalArrangement = Arrangement.spacedBy(LibraryStaggeredGridDefaults.HORIZONTAL_SPACER),

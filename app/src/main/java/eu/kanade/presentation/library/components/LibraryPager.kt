@@ -8,6 +8,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.rememberScrollState
@@ -15,8 +19,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.mapSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -32,6 +41,100 @@ import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.util.plus
+
+/**
+ * Bundle-safe scroll-position store hoisted above `AnimatedContent` / `NavDisplay` so returning
+ * from `MangaRoute` or closing a Series/Subcategory folder restores each view's exact scroll pixel.
+ */
+class LibraryScrollPositionStore(initial: Map<String, IntArray> = emptyMap()) {
+    private val positions = initial.mapValuesTo(mutableMapOf()) { it.value.copyOf() }
+
+    fun indexOf(key: String): Int = positions[key]?.getOrElse(0) { 0 } ?: 0
+
+    fun offsetOf(key: String): Int = positions[key]?.getOrElse(1) { 0 } ?: 0
+
+    fun save(key: String, index: Int, offset: Int) {
+        positions[key] = intArrayOf(index, offset)
+    }
+
+    companion object {
+        val Saver: Saver<LibraryScrollPositionStore, Any> = mapSaver(
+            save = { store -> store.positions.mapValues { (_, v) -> v.copyOf() } },
+            restore = { map ->
+                LibraryScrollPositionStore(
+                    map.mapNotNull { (k, v) -> (v as? IntArray)?.let { k to it } }.toMap(),
+                )
+            },
+        )
+    }
+}
+
+@Composable
+fun rememberLibraryScrollPositionStore(): LibraryScrollPositionStore =
+    rememberSaveable(saver = LibraryScrollPositionStore.Saver) { LibraryScrollPositionStore() }
+
+@Composable
+internal fun rememberStoredLazyGridState(
+    store: LibraryScrollPositionStore,
+    key: String,
+): LazyGridState {
+    val gridState = remember(key) {
+        LazyGridState(
+            firstVisibleItemIndex = store.indexOf(key),
+            firstVisibleItemScrollOffset = store.offsetOf(key),
+        )
+    }
+    LaunchedEffect(gridState, key) {
+        snapshotFlow {
+            gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset
+        }.collect { (index, offset) ->
+            store.save(key, index, offset)
+        }
+    }
+    return gridState
+}
+
+@Composable
+internal fun rememberStoredLazyListState(
+    store: LibraryScrollPositionStore,
+    key: String,
+): LazyListState {
+    val listState = remember(key) {
+        LazyListState(
+            firstVisibleItemIndex = store.indexOf(key),
+            firstVisibleItemScrollOffset = store.offsetOf(key),
+        )
+    }
+    LaunchedEffect(listState, key) {
+        snapshotFlow {
+            listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+        }.collect { (index, offset) ->
+            store.save(key, index, offset)
+        }
+    }
+    return listState
+}
+
+@Composable
+internal fun rememberStoredLazyStaggeredGridState(
+    store: LibraryScrollPositionStore,
+    key: String,
+): LazyStaggeredGridState {
+    val gridState = key(key) {
+        rememberLazyStaggeredGridState(
+            initialFirstVisibleItemIndex = store.indexOf(key),
+            initialFirstVisibleItemScrollOffset = store.offsetOf(key),
+        )
+    }
+    LaunchedEffect(gridState, key) {
+        snapshotFlow {
+            gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset
+        }.collect { (index, offset) ->
+            store.save(key, index, offset)
+        }
+    }
+    return gridState
+}
 
 @Composable
 fun LibraryPager(
@@ -58,6 +161,7 @@ fun LibraryPager(
     onOpenSeriesFolder: (Long) -> Unit,
     onLongClickSeriesFolder: (Long) -> Unit,
     onToggleSeriesFolderSelection: (Long) -> Unit,
+    scrollPositionStore: LibraryScrollPositionStore = rememberLibraryScrollPositionStore(),
     // INKUMI <--
 ) {
     HorizontalPager(
@@ -119,6 +223,7 @@ fun LibraryPager(
         }
 
         val isCurrentPage = page == state.currentPage
+        val baseScrollKey = "${category.id}-${activeSubCategoryId ?: "root"}"
 
         // KMK -->
         // Home-screen-style folder view: subcategories render as folders while
@@ -126,6 +231,7 @@ fun LibraryPager(
         if (useFolderLayout && activeSubCategoryId == null && searchQuery.isNullOrEmpty()) {
             val (folders, looseItems) = getFolderData(category)
             if (folders.isNotEmpty()) {
+                val folderGridState = rememberStoredLazyGridState(scrollPositionStore, "$baseScrollKey-folder")
                 LibraryFolderGrid(
                     folders = folders,
                     looseItems = looseItems,
@@ -142,6 +248,7 @@ fun LibraryPager(
                     onClickSeriesFolder = onClickSeriesFolder,
                     onLongClickSeriesFolder = onLongClickSeries,
                     enableSharedElement = isCurrentPage,
+                    gridState = folderGridState,
                 )
                 return@HorizontalPager
             }
@@ -153,6 +260,7 @@ fun LibraryPager(
 
         when (displayMode) {
             LibraryDisplayMode.List -> {
+                val listState = rememberStoredLazyListState(scrollPositionStore, "$baseScrollKey-list")
                 LibraryList(
                     items = items,
                     contentPadding = contentPadding,
@@ -165,9 +273,11 @@ fun LibraryPager(
                     onClickSeriesFolder = onClickSeriesFolder,
                     onLongClickSeriesFolder = onLongClickSeries,
                     enableSharedElement = isCurrentPage,
+                    listState = listState,
                 )
             }
             LibraryDisplayMode.CompactGrid, LibraryDisplayMode.CoverOnlyGrid -> {
+                val gridState = rememberStoredLazyGridState(scrollPositionStore, "$baseScrollKey-compact")
                 LibraryCompactGrid(
                     items = items,
                     showTitle = displayMode is LibraryDisplayMode.CompactGrid,
@@ -182,9 +292,11 @@ fun LibraryPager(
                     onClickSeriesFolder = onClickSeriesFolder,
                     onLongClickSeriesFolder = onLongClickSeries,
                     enableSharedElement = isCurrentPage,
+                    gridState = gridState,
                 )
             }
             LibraryDisplayMode.ComfortableGrid -> {
+                val gridState = rememberStoredLazyGridState(scrollPositionStore, "$baseScrollKey-comf")
                 LibraryComfortableGrid(
                     items = items,
                     columns = columns,
@@ -198,10 +310,12 @@ fun LibraryPager(
                     onClickSeriesFolder = onClickSeriesFolder,
                     onLongClickSeriesFolder = onLongClickSeries,
                     enableSharedElement = isCurrentPage,
+                    gridState = gridState,
                 )
             }
             // KMK -->
             LibraryDisplayMode.ComfortableGridPanorama -> {
+                val gridState = rememberStoredLazyGridState(scrollPositionStore, "$baseScrollKey-comf-pano")
                 LibraryComfortableGrid(
                     items = items,
                     columns = columns,
@@ -216,6 +330,7 @@ fun LibraryPager(
                     onClickSeriesFolder = onClickSeriesFolder,
                     onLongClickSeriesFolder = onLongClickSeries,
                     enableSharedElement = isCurrentPage,
+                    gridState = gridState,
                 )
             }
             LibraryDisplayMode.StaggeredGrid -> {
@@ -226,6 +341,7 @@ fun LibraryPager(
                         globalAppGraph.rotatingAchievementPool.markProgress("rotating_daily_extra_6")
                     }
                 }
+                val gridState = rememberStoredLazyStaggeredGridState(scrollPositionStore, "$baseScrollKey-staggered")
                 LibraryStaggeredGrid(
                     items = items,
                     columns = columns,
@@ -238,6 +354,7 @@ fun LibraryPager(
                     onClickSeriesFolder = onClickSeriesFolder,
                     onLongClickSeriesFolder = onLongClickSeries,
                     enableSharedElement = isCurrentPage,
+                    gridState = gridState,
                 )
             }
             // KMK <--
