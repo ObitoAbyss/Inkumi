@@ -72,7 +72,7 @@ jobs:
       - name: Write client_secrets.json
         if: github.repository == github.event.pull_request.head.repo.full_name
         env:
-          GOOGLE_CLIENT_SECRETS_JSON: ${{ secrets.GOOGLE_CLIENT_SECRETS_JSON }}
+          GOOGLE_CLIENT_SECRETS_JSON: ${{ secrets.GOOGLE_DRIVE_CLIENT_SECRETS }}
         run: |
           mkdir -p app/src/main/assets
           if [ -n "$GOOGLE_CLIENT_SECRETS_JSON" ]; then
