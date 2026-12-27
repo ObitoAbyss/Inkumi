@@ -2,15 +2,15 @@ package eu.kanade.presentation.browse.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastAny
 import androidx.paging.LoadState
@@ -44,6 +44,7 @@ fun BrowseSourceCompactGrid(
     // KMK -->
     selection: List<Manga>,
     // KMK <--
+    loadingCellCount: Int = 3,
 ) {
     // First page in flight with nothing to show: draw the grid's own cells *instead of* the grid.
     // Nesting a lazy grid inside a lazy grid item throws, so this cannot be a full-span item.
@@ -52,13 +53,10 @@ fun BrowseSourceCompactGrid(
         return
     }
 
-    // Read through a derivedStateOf so the count changing is the only thing that recomposes this
-    // grid; reading layoutInfo directly would recompose on every scroll.
-    val loadingCellCount by remember(gridState) { derivedStateOf { gridState.layoutInfo.maxSpan } }
-
     LazyVerticalGrid(
         state = gridState,
         columns = columns,
+        modifier = Modifier.fillMaxSize(),
         contentPadding = contentPadding + PaddingValues(8.dp),
         verticalArrangement = Arrangement.spacedBy(CommonMangaItemDefaults.GridVerticalSpacer),
         horizontalArrangement = Arrangement.spacedBy(CommonMangaItemDefaults.GridHorizontalSpacer),

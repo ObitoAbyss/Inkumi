@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -28,8 +29,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
-import coil3.compose.SubcomposeAsyncImage
 import eu.kanade.presentation.manga.components.MangaCover.Companion.COVER_TEMPLATE_SIZE_BIG
 import eu.kanade.presentation.manga.components.MangaCover.Companion.COVER_TEMPLATE_SIZE_MEDIUM
 import eu.kanade.presentation.manga.components.MangaCover.Companion.COVER_TEMPLATE_SIZE_NORMAL
@@ -82,7 +83,8 @@ enum class MangaCover(val ratio: Float) {
         // KMK <--
     ) {
         // KMK -->
-        var succeed by remember { mutableStateOf(false) }
+        var loadState by remember { mutableStateOf<AsyncImagePainter.State>(AsyncImagePainter.State.Empty) }
+        val succeed = loadState is AsyncImagePainter.State.Success
         /** True w/h of the decoded cover once [useImageRatio] has seen it; null keeps the template ratio. */
         var imageRatio by remember { mutableStateOf<Float?>(null) }
         // KMK <--
@@ -105,78 +107,72 @@ enum class MangaCover(val ratio: Float) {
                 },
             )
 
-        SubcomposeAsyncImage(
-            model = data,
-            // KMK -->
-            loading = {
-                Box(
-                    modifier = modifierColored,
-                ) {
-                    if (showLoadingSpinner) {
-                        CircularProgressIndicator(
-                            color = tint?.let { Color(it) } ?: CoverPlaceholderOnBgColor,
-                            modifier = Modifier
-                                .size(
-                                    when (size) {
-                                        Size.Big -> COVER_TEMPLATE_SIZE_BIG
-                                        Size.Medium -> COVER_TEMPLATE_SIZE_MEDIUM
-                                        else -> COVER_TEMPLATE_SIZE_NORMAL
-                                    },
-                                )
-                                .align(Alignment.Center),
-                            strokeWidth = when (size) {
-                                Size.Normal -> 3.dp
-                                else -> 2.dp
+        Box(modifier = modifierColored) {
+            AsyncImage(
+                model = data,
+                contentDescription = contentDescription,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = scale,
+                // KMK -->
+                onLoading = { loadState = it },
+                onError = { loadState = it },
+                onSuccess = { result ->
+                    loadState = result
+                    if (useImageRatio) {
+                        val image = result.result.image
+                        if (image.width > 0 && image.height > 0) {
+                            imageRatio = (image.width.toFloat() / image.height)
+                                .coerceIn(DomainMangaCover.MIN_COVER_RATIO, DomainMangaCover.MAX_COVER_RATIO)
+                        }
+                    }
+                    if (onCoverLoaded != null) {
+                        when (data) {
+                            is Manga -> onCoverLoaded(data.asMangaCover(), result)
+                            is DomainMangaCover -> onCoverLoaded(data, result)
+                        }
+                    }
+                },
+                // KMK <--
+            )
+
+            if (loadState is AsyncImagePainter.State.Loading && showLoadingSpinner) {
+                CircularProgressIndicator(
+                    color = tint?.let { Color(it) } ?: CoverPlaceholderOnBgColor,
+                    modifier = Modifier
+                        .size(
+                            when (size) {
+                                Size.Big -> COVER_TEMPLATE_SIZE_BIG
+                                Size.Medium -> COVER_TEMPLATE_SIZE_MEDIUM
+                                else -> COVER_TEMPLATE_SIZE_NORMAL
                             },
                         )
-                    }
-                }
-            },
-            error = {
-                Box(
-                    modifier = modifierColored,
-                ) {
-                    Image(
-                        imageVector = ImageVector.vectorResource(R.drawable.cover_error_vector),
-                        contentDescription = contentDescription,
-                        modifier = Modifier
-                            .size(
-                                when (size) {
-                                    Size.Big -> COVER_TEMPLATE_SIZE_BIG
-                                    Size.Medium -> COVER_TEMPLATE_SIZE_MEDIUM
-                                    else -> COVER_TEMPLATE_SIZE_NORMAL
-                                },
-                            )
-                            .align(Alignment.Center),
-                        colorFilter = ColorFilter.tint(
-                            tint?.let { Color(it) } ?: CoverPlaceholderOnBgColor,
-                        ),
-                    )
-                }
-            },
-            onSuccess = { result ->
-                succeed = true
-                // KMK -->
-                if (useImageRatio) {
-                    val image = result.result.image
-                    if (image.width > 0 && image.height > 0) {
-                        imageRatio = (image.width.toFloat() / image.height)
-                            .coerceIn(DomainMangaCover.MIN_COVER_RATIO, DomainMangaCover.MAX_COVER_RATIO)
-                    }
-                }
-                // KMK <--
-                if (onCoverLoaded != null) {
-                    when (data) {
-                        is Manga -> onCoverLoaded(data.asMangaCover(), result)
-                        is DomainMangaCover -> onCoverLoaded(data, result)
-                    }
-                }
-            },
-            // KMK <--
-            contentDescription = contentDescription,
-            modifier = modifierColored,
-            contentScale = scale,
-        )
+                        .align(Alignment.Center),
+                    strokeWidth = when (size) {
+                        Size.Normal -> 3.dp
+                        else -> 2.dp
+                    },
+                )
+            }
+
+            if (loadState is AsyncImagePainter.State.Error) {
+                Image(
+                    imageVector = ImageVector.vectorResource(R.drawable.cover_error_vector),
+                    contentDescription = contentDescription,
+                    modifier = Modifier
+                        .size(
+                            when (size) {
+                                Size.Big -> COVER_TEMPLATE_SIZE_BIG
+                                Size.Medium -> COVER_TEMPLATE_SIZE_MEDIUM
+                                else -> COVER_TEMPLATE_SIZE_NORMAL
+                            },
+                        )
+                        .align(Alignment.Center),
+                    colorFilter = ColorFilter.tint(
+                        tint?.let { Color(it) } ?: CoverPlaceholderOnBgColor,
+                    ),
+                )
+            }
+        }
     }
 
     companion object {

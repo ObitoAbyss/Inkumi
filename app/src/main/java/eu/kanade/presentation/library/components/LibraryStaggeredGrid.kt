@@ -1,5 +1,6 @@
 package eu.kanade.presentation.library.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,8 +21,11 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -29,7 +33,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.SubcomposeAsyncImage
+import coil3.compose.AsyncImage
+import eu.kanade.presentation.manga.components.CoverPlaceholderColor
 import eu.kanade.presentation.util.ActiveSharedManga
 import eu.kanade.presentation.util.groupFolderSharedElement
 import eu.kanade.presentation.util.mangaCoverSharedElement
@@ -260,10 +265,8 @@ private fun LibraryStaggeredGridItem(
             .selectedBackground(isSelected)
             .padding(4.dp),
     ) {
-        SubcomposeAsyncImage(
-            model = coverData,
-            contentDescription = manga.title,
-            contentScale = ContentScale.Crop,
+        var isLoading by remember { mutableStateOf(false) }
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(coverRatio)
@@ -272,25 +275,32 @@ private fun LibraryStaggeredGridItem(
                     mangaId = sharedElementMangaId,
                     instanceKey = sharedElementInstanceKey,
                 )
-                .clip(MaterialTheme.shapes.extraSmall),
-            loading = {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator()
-                }
-            },
-            onSuccess = { state ->
-                val size = state.painter.intrinsicSize
-                if (size.width > 0f && size.height > 0f) {
-                    onCoverLoaded(
-                        (size.width / size.height)
-                            .coerceIn(LibraryStaggeredGridDefaults.MIN_COVER_RATIO, LibraryStaggeredGridDefaults.MAX_COVER_RATIO),
-                    )
-                }
-            },
-        )
+                .clip(MaterialTheme.shapes.extraSmall)
+                .background(CoverPlaceholderColor),
+            contentAlignment = Alignment.Center,
+        ) {
+            AsyncImage(
+                model = coverData,
+                contentDescription = manga.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+                onLoading = { isLoading = true },
+                onError = { isLoading = false },
+                onSuccess = { state ->
+                    isLoading = false
+                    val size = state.painter.intrinsicSize
+                    if (size.width > 0f && size.height > 0f) {
+                        onCoverLoaded(
+                            (size.width / size.height)
+                                .coerceIn(LibraryStaggeredGridDefaults.MIN_COVER_RATIO, LibraryStaggeredGridDefaults.MAX_COVER_RATIO),
+                        )
+                    }
+                },
+            )
+            if (isLoading) {
+                CircularProgressIndicator()
+            }
+        }
 
         Text(
             text = manga.title,

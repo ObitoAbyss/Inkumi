@@ -90,6 +90,7 @@ fun BrowseSourceContent(
     // KMK <--
     val gridState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
     val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    val loadingCellCount = columnsCount.takeIf { it > 0 } ?: ADAPTIVE_SKELETON_COLUMNS
 
     val errorState = mangaList.loadState.refresh.takeIf { it is LoadState.Error }
         ?: mangaList.loadState.append.takeIf { it is LoadState.Error }
@@ -214,6 +215,7 @@ fun BrowseSourceContent(
                 // KMK -->
                 selection = selection,
                 // KMK <--
+                loadingCellCount = loadingCellCount,
             )
         }
         // KMK -->
@@ -229,6 +231,7 @@ fun BrowseSourceContent(
                 selection = selection,
                 usePanoramaCover = true,
                 // KMK <--
+                loadingCellCount = loadingCellCount,
             )
         }
         LibraryDisplayMode.StaggeredGrid -> {
@@ -240,6 +243,7 @@ fun BrowseSourceContent(
                 onMangaClick = onMangaClick,
                 onMangaLongClick = onMangaLongClick,
                 selection = selection,
+                loadingCellCount = loadingCellCount,
             )
         }
         // KMK <--
@@ -266,6 +270,7 @@ fun BrowseSourceContent(
                 // KMK -->
                 selection = selection,
                 // KMK <--
+                loadingCellCount = loadingCellCount,
             )
         }
     }
