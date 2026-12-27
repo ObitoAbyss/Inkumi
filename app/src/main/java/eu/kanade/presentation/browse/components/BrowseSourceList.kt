@@ -14,6 +14,7 @@ import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import eu.kanade.presentation.library.components.CommonMangaItemDefaults
 import eu.kanade.presentation.library.components.MangaListItem
+import eu.kanade.presentation.util.ActiveSharedManga
 import exh.metadata.metadata.RaisedSearchMetadata
 import exh.metadata.metadata.RankedSearchMetadata
 import exh.util.isLewd
@@ -54,16 +55,23 @@ fun BrowseSourceList(
             val metadata = pair.second
             // SY <--
 
+            val instanceKey = "browse-list-${manga.source}-${manga.id}".takeIf { manga.id > 0L }
             BrowseSourceListItem(
                 manga = manga,
                 // SY -->
                 metadata = metadata,
                 // SY <--
-                onClick = { onMangaClick(manga) },
+                onClick = {
+                    if (selection.isEmpty() && instanceKey != null) {
+                        ActiveSharedManga.select(manga.id, instanceKey)
+                    }
+                    onMangaClick(manga)
+                },
                 onLongClick = { onMangaLongClick(manga) },
                 // KMK -->
                 isSelected = selection.fastAny { selected -> selected.id == manga.id },
                 // KMK <--
+                sharedElementInstanceKey = instanceKey,
             )
         }
 
@@ -86,6 +94,7 @@ internal fun BrowseSourceListItem(
     // KMK -->
     isSelected: Boolean = false,
     // KMK <--
+    sharedElementInstanceKey: String? = null,
 ) {
     MangaListItem(
         title = manga.title,
@@ -97,6 +106,8 @@ internal fun BrowseSourceListItem(
             ogUrl = manga.thumbnailUrl,
             lastModified = manga.coverLastModified,
         ),
+        sharedElementMangaId = manga.id.takeIf { it > 0L && sharedElementInstanceKey != null },
+        sharedElementInstanceKey = sharedElementInstanceKey,
         // KMK -->
         isSelected = isSelected,
         // KMK <--

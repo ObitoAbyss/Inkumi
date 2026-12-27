@@ -54,7 +54,9 @@ import eu.kanade.presentation.manga.components.RatioSwitchToPanorama
 import eu.kanade.presentation.manga.components.composeColor
 import eu.kanade.presentation.manga.components.getSwipeAction
 import eu.kanade.presentation.manga.components.swipeActionThreshold
+import eu.kanade.presentation.util.ActiveSharedManga
 import eu.kanade.presentation.util.animateItemFastScroll
+import eu.kanade.presentation.util.mangaCoverSharedElement
 import eu.kanade.presentation.util.relativeTimeSpanString
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.download.model.Download
@@ -315,12 +317,23 @@ private fun UpdatesUiItem(
                         size = MangaCover.Size.Medium,
                     )
                 } else {
+                    val instanceKey = "updates-${update.chapterId}"
+                    val onCoverClick = onClickCover?.let { click ->
+                        {
+                            ActiveSharedManga.select(update.mangaId, instanceKey)
+                            click()
+                        }
+                    }
                     if (usePanoramaCover && coverIsWide) {
                         MangaCover.Panorama(
                             modifier = Modifier
-                                .width(UpdateItemPanoramaWidth),
+                                .width(UpdateItemPanoramaWidth)
+                                .mangaCoverSharedElement(
+                                    mangaId = update.mangaId,
+                                    instanceKey = instanceKey,
+                                ),
                             data = mangaCover,
-                            onClick = onClickCover,
+                            onClick = onCoverClick,
                             // KMK -->
                             bgColor = bgColor,
                             tint = onBgColor,
@@ -336,10 +349,14 @@ private fun UpdatesUiItem(
                         MangaCover.Book(
                             modifier = Modifier
                                 // KMK -->
-                                .width(UpdateItemWidth),
+                                .width(UpdateItemWidth)
+                                .mangaCoverSharedElement(
+                                    mangaId = update.mangaId,
+                                    instanceKey = instanceKey,
+                                ),
                             // KMK <--
                             data = mangaCover,
-                            onClick = onClickCover,
+                            onClick = onCoverClick,
                             // KMK -->
                             bgColor = bgColor,
                             tint = onBgColor,

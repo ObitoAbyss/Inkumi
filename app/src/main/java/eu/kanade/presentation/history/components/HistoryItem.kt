@@ -35,7 +35,9 @@ import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.manga.components.MangaCoverHide
 import eu.kanade.presentation.manga.components.RatioSwitchToPanorama
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
+import eu.kanade.presentation.util.ActiveSharedManga
 import eu.kanade.presentation.util.formatChapterNumber
+import eu.kanade.presentation.util.mangaCoverSharedElement
 import eu.kanade.tachiyomi.util.lang.toTimestampString
 import exh.debug.DebugToggles
 import tachiyomi.domain.history.model.HistoryWithRelations
@@ -100,12 +102,21 @@ fun HistoryItem(
                 size = MangaCover.Size.Medium,
             )
         } else {
+            val instanceKey = "history-${history.id}"
+            val onCoverClick = {
+                ActiveSharedManga.select(history.mangaId, instanceKey)
+                onClickCover()
+            }
             if (usePanoramaCover && coverIsWide) {
                 MangaCover.Panorama(
                     modifier = Modifier.fillMaxHeight()
+                        .mangaCoverSharedElement(
+                            mangaId = history.mangaId,
+                            instanceKey = instanceKey,
+                        )
                         // KMK -->
                         .combinedClickable(
-                            onClick = onClickCover,
+                            onClick = onCoverClick,
                             onLongClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 onLongClick()
@@ -127,9 +138,13 @@ fun HistoryItem(
                 // KMK <--
                 MangaCover.Book(
                     modifier = Modifier.fillMaxHeight()
+                        .mangaCoverSharedElement(
+                            mangaId = history.mangaId,
+                            instanceKey = instanceKey,
+                        )
                         // KMK -->
                         .combinedClickable(
-                            onClick = onClickCover,
+                            onClick = onCoverClick,
                             onLongClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 onLongClick()

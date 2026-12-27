@@ -162,7 +162,10 @@ fun FeedShimmer(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun MangaDetailTabletShimmer(modifier: Modifier = Modifier) {
+fun MangaDetailTabletShimmer(
+    modifier: Modifier = Modifier,
+    coverModifier: Modifier = Modifier,
+) {
     TwoPanelBox(
         modifier = modifier,
         startContent = {
@@ -172,7 +175,7 @@ fun MangaDetailTabletShimmer(modifier: Modifier = Modifier) {
             ) {
                 Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)) {
                     Box(
-                        modifier = Modifier
+                        modifier = coverModifier
                             .size(120.dp, 180.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .shimmer(),
@@ -208,7 +211,10 @@ fun MangaDetailTabletShimmer(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun MangaDetailShimmer(modifier: Modifier = Modifier) {
+fun MangaDetailShimmer(
+    modifier: Modifier = Modifier,
+    coverModifier: Modifier = Modifier,
+) {
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -218,7 +224,7 @@ fun MangaDetailShimmer(modifier: Modifier = Modifier) {
     ) {
         Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)) {
             Box(
-                modifier = Modifier
+                modifier = coverModifier
                     .size(120.dp, 180.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .shimmer(),

@@ -464,7 +464,7 @@ class MainActivity : BaseActivity() {
                                             ?.metadata
                                             ?.contains(SharedElementHeroKey) == true
                                         if (isHero) {
-                                            fadeIn(tween(220)) togetherWith fadeOut(tween(180))
+                                            fadeIn(tween(280)) togetherWith fadeOut(tween(220))
                                         } else {
                                             materialSharedAxisXIn(
                                                 forward = true,
@@ -480,7 +480,7 @@ class MainActivity : BaseActivity() {
                                             ?.metadata
                                             ?.contains(SharedElementHeroKey) == true
                                         if (isHero) {
-                                            fadeIn(tween(220)) togetherWith fadeOut(tween(180))
+                                            fadeIn(tween(280)) togetherWith fadeOut(tween(220))
                                         } else {
                                             materialSharedAxisXIn(
                                                 forward = false,
@@ -496,7 +496,7 @@ class MainActivity : BaseActivity() {
                                             ?.metadata
                                             ?.contains(SharedElementHeroKey) == true
                                         if (isHero) {
-                                            fadeIn(tween(220)) togetherWith fadeOut(tween(180))
+                                            fadeIn(tween(280)) togetherWith fadeOut(tween(220))
                                         } else {
                                             materialSharedAxisXIn(
                                                 forward = false,

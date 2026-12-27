@@ -58,7 +58,6 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import eu.kanade.presentation.components.DropdownMenu
 import eu.kanade.presentation.util.mangaCoverSharedElement
-import eu.kanade.presentation.util.mangaCoverSharedKey
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.util.system.copyToClipboard
@@ -105,6 +104,12 @@ fun MangaInfoBox(
     val displayManga = if (shouldCensor) manga.copy(ogTitle = stringResource(KMR.strings.censored_title)) else manga
     val titleOverride = if (shouldCensor) null else displayTitle
     // KMK <--
+    val context = LocalContext.current
+    val coverRequest = remember(context, manga.id, manga.thumbnailUrl, manga.coverLastModified) {
+        ImageRequest.Builder(context)
+            .data(manga)
+            .build()
+    }
     Box(modifier = modifier) {
         // Backdrop
         val backdropGradientColors = listOf(
@@ -112,9 +117,7 @@ fun MangaInfoBox(
             MaterialTheme.colorScheme.background,
         )
         AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current)
-                .data(manga)
-                .build(),
+            model = coverRequest,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             // KMK -->
@@ -149,6 +152,7 @@ fun MangaInfoBox(
                 MangaAndSourceTitlesSmall(
                     appBarPadding = appBarPadding,
                     manga = displayManga,
+                    coverRequest = coverRequest,
                     sourceName = sourceName,
                     isStubSource = isStubSource,
                     // KMK -->
@@ -171,6 +175,7 @@ fun MangaInfoBox(
                 MangaAndSourceTitlesLarge(
                     appBarPadding = appBarPadding,
                     manga = displayManga,
+                    coverRequest = coverRequest,
                     sourceName = sourceName,
                     isStubSource = isStubSource,
                     // KMK -->
@@ -197,6 +202,7 @@ fun MangaInfoBox(
 private fun MangaAndSourceTitlesLarge(
     appBarPadding: Dp,
     manga: Manga,
+    coverRequest: ImageRequest,
     sourceName: String,
     isStubSource: Boolean,
     // KMK -->
@@ -229,11 +235,9 @@ private fun MangaAndSourceTitlesLarge(
             MangaCover.Panorama(
                 modifier = Modifier
                     .fillMaxWidth(0.65f)
-                    .mangaCoverSharedElement(mangaCoverSharedKey(manga.id))
+                    .mangaCoverSharedElement(mangaId = manga.id, isDestination = true)
                     .then(if (shouldCensorLarge) Modifier.blur(16.dp) else Modifier),
-                data = ImageRequest.Builder(LocalContext.current)
-                    .data(manga)
-                    .build(),
+                data = coverRequest,
                 contentDescription = stringResource(MR.strings.manga_cover),
                 onClick = onCoverClick,
                 // KMK -->
@@ -253,11 +257,9 @@ private fun MangaAndSourceTitlesLarge(
             MangaCover.Book(
                 modifier = Modifier
                     .fillMaxWidth(0.65f)
-                    .mangaCoverSharedElement(mangaCoverSharedKey(manga.id))
+                    .mangaCoverSharedElement(mangaId = manga.id, isDestination = true)
                     .then(if (shouldCensorLarge) Modifier.blur(16.dp) else Modifier),
-                data = ImageRequest.Builder(LocalContext.current)
-                    .data(manga)
-                    .build(),
+                data = coverRequest,
                 contentDescription = stringResource(MR.strings.manga_cover),
                 onClick = onCoverClick,
                 // KMK -->
@@ -299,6 +301,7 @@ private fun MangaAndSourceTitlesLarge(
 private fun MangaAndSourceTitlesSmall(
     appBarPadding: Dp,
     manga: Manga,
+    coverRequest: ImageRequest,
     sourceName: String,
     isStubSource: Boolean,
     // KMK -->
@@ -333,13 +336,11 @@ private fun MangaAndSourceTitlesSmall(
             MangaCover.Panorama(
                 modifier = Modifier
                     .sizeIn(maxHeight = 100.dp)
-                    .mangaCoverSharedElement(mangaCoverSharedKey(manga.id))
+                    .mangaCoverSharedElement(mangaId = manga.id, isDestination = true)
                     .then(if (shouldCensorSmall) Modifier.blur(16.dp) else Modifier)
                     .align(if (topAlignCover) Alignment.Top else Alignment.CenterVertically),
                 // KMK <--
-                data = ImageRequest.Builder(LocalContext.current)
-                    .data(manga)
-                    .build(),
+                data = coverRequest,
                 contentDescription = stringResource(MR.strings.manga_cover),
                 onClick = onCoverClick,
                 // KMK -->
@@ -359,13 +360,11 @@ private fun MangaAndSourceTitlesSmall(
             MangaCover.Book(
                 modifier = Modifier
                     .sizeIn(maxWidth = 100.dp)
-                    .mangaCoverSharedElement(mangaCoverSharedKey(manga.id))
+                    .mangaCoverSharedElement(mangaId = manga.id, isDestination = true)
                     .then(if (shouldCensorSmall) Modifier.blur(16.dp) else Modifier)
                     .align(if (topAlignCover) Alignment.Top else Alignment.CenterVertically),
                 // KMK <--
-                data = ImageRequest.Builder(LocalContext.current)
-                    .data(manga)
-                    .build(),
+                data = coverRequest,
                 contentDescription = stringResource(MR.strings.manga_cover),
                 onClick = onCoverClick,
                 // KMK -->

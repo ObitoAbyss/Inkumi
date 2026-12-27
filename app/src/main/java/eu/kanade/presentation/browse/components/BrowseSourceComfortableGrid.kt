@@ -17,6 +17,7 @@ import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import eu.kanade.presentation.library.components.CommonMangaItemDefaults
 import eu.kanade.presentation.library.components.MangaComfortableGridItem
+import eu.kanade.presentation.util.ActiveSharedManga
 import exh.metadata.metadata.RaisedSearchMetadata
 import exh.metadata.metadata.RankedSearchMetadata
 import exh.util.isLewd
@@ -80,17 +81,24 @@ fun BrowseSourceComfortableGrid(
             val metadata = pair.second
             // SY <--
 
+            val instanceKey = "browse-comf-${manga.source}-${manga.id}".takeIf { manga.id > 0L }
             BrowseSourceComfortableGridItem(
                 manga = manga,
                 // SY -->
                 metadata = metadata,
                 // SY <--
-                onClick = { onMangaClick(manga) },
+                onClick = {
+                    if (selection.isEmpty() && instanceKey != null) {
+                        ActiveSharedManga.select(manga.id, instanceKey)
+                    }
+                    onMangaClick(manga)
+                },
                 onLongClick = { onMangaLongClick(manga) },
                 // KMK -->
                 isSelected = selection.fastAny { selected -> selected.id == manga.id },
                 usePanoramaCover = usePanoramaCover,
                 // KMK <--
+                sharedElementInstanceKey = instanceKey,
             )
         }
 
@@ -119,6 +127,7 @@ internal fun BrowseSourceComfortableGridItem(
     isSelected: Boolean = false,
     usePanoramaCover: Boolean,
     // KMK <--
+    sharedElementInstanceKey: String? = null,
 ) {
     MangaComfortableGridItem(
         title = manga.title,
@@ -130,6 +139,8 @@ internal fun BrowseSourceComfortableGridItem(
             ogUrl = manga.thumbnailUrl,
             lastModified = manga.coverLastModified,
         ),
+        sharedElementMangaId = manga.id.takeIf { it > 0L && sharedElementInstanceKey != null },
+        sharedElementInstanceKey = sharedElementInstanceKey,
         // KMK -->
         isSelected = isSelected,
         usePanoramaCover = usePanoramaCover,

@@ -6,7 +6,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import eu.kanade.presentation.util.mangaCoverSharedKey
+import eu.kanade.presentation.util.ActiveSharedManga
 import eu.kanade.tachiyomi.ui.library.LibraryDisplayEntry
 import exh.util.isLewd
 import tachiyomi.domain.library.model.LibraryManga
@@ -68,12 +68,14 @@ internal fun LibraryCompactGrid(
                             lastModified = manga.coverLastModified,
                         )
                     }
+                    val instanceKey = "library-compact-${manga.id}"
                     MangaCompactGridItem(
                         isSelected = manga.id in selection,
                         title = manga.title.takeIf { showTitle },
                         isLewd = manga.isLewd(),
                         coverData = coverData,
-                        sharedElementKey = if (enableSharedElement) mangaCoverSharedKey(manga.id) else null,
+                        sharedElementMangaId = manga.id.takeIf { enableSharedElement },
+                        sharedElementInstanceKey = instanceKey.takeIf { enableSharedElement },
                         coverBadgeStart = {
                             DownloadsBadge(count = libraryItem.downloadCount)
                             UnreadBadge(count = libraryItem.unreadCount)
@@ -94,7 +96,12 @@ internal fun LibraryCompactGrid(
                             // KMK <--
                         },
                         onLongClick = { onLongClick(libraryItem.libraryManga) },
-                        onClick = { onClick(libraryItem.libraryManga) },
+                        onClick = {
+                            if (selection.isEmpty() && enableSharedElement) {
+                                ActiveSharedManga.select(manga.id, instanceKey)
+                            }
+                            onClick(libraryItem.libraryManga)
+                        },
                         onClickContinueReading = if (onClickContinueReading != null && libraryItem.unreadCount > 0) {
                             { onClickContinueReading(libraryItem.libraryManga) }
                         } else {

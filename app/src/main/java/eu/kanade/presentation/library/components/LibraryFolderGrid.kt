@@ -30,7 +30,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.manga.components.MangaCover
-import eu.kanade.presentation.util.mangaCoverSharedKey
+import eu.kanade.presentation.util.ActiveSharedManga
 import eu.kanade.tachiyomi.ui.library.LibraryDisplayEntry
 import eu.kanade.tachiyomi.ui.library.LibraryItem
 import exh.util.isLewd
@@ -128,7 +128,13 @@ internal fun LibraryFolderGrid(
                         DownloadsBadge(count = libraryItem.downloadCount)
                         UnreadBadge(count = libraryItem.unreadCount)
                     }
-                    val sharedElementKey = if (enableSharedElement) mangaCoverSharedKey(manga.id) else null
+                    val instanceKey = "library-folder-${manga.id}"
+                    val onLooseMangaClick = {
+                        if (selection.isEmpty() && enableSharedElement) {
+                            ActiveSharedManga.select(manga.id, instanceKey)
+                        }
+                        onClickManga(libraryItem.libraryManga)
+                    }
                     when (displayMode) {
                         LibraryDisplayMode.List -> {
                             MangaListItem(
@@ -136,7 +142,8 @@ internal fun LibraryFolderGrid(
                                 title = manga.title,
                                 isLewd = manga.isLewd(),
                                 coverData = coverData,
-                                sharedElementKey = sharedElementKey,
+                                sharedElementMangaId = manga.id.takeIf { enableSharedElement },
+                                sharedElementInstanceKey = instanceKey.takeIf { enableSharedElement },
                                 badge = {
                                     badges()
                                     LanguageBadge(
@@ -147,7 +154,7 @@ internal fun LibraryFolderGrid(
                                     SourceIconBadge(source = libraryItem.source)
                                 },
                                 onLongClick = { onLongClickManga(libraryItem.libraryManga) },
-                                onClick = { onClickManga(libraryItem.libraryManga) },
+                                onClick = onLooseMangaClick,
                                 onClickContinueReading = if (onClickContinueReading != null && libraryItem.unreadCount > 0) {
                                     { onClickContinueReading(libraryItem.libraryManga) }
                                 } else {
@@ -163,7 +170,8 @@ internal fun LibraryFolderGrid(
                                 title = manga.title,
                                 isLewd = manga.isLewd(),
                                 coverData = coverData,
-                                sharedElementKey = sharedElementKey,
+                                sharedElementMangaId = manga.id.takeIf { enableSharedElement },
+                                sharedElementInstanceKey = instanceKey.takeIf { enableSharedElement },
                                 coverBadgeStart = { badges() },
                                 coverBadgeEnd = {
                                     LanguageBadge(
@@ -175,7 +183,7 @@ internal fun LibraryFolderGrid(
                                 },
                                 usePanoramaCover = displayMode == LibraryDisplayMode.ComfortableGridPanorama,
                                 onLongClick = { onLongClickManga(libraryItem.libraryManga) },
-                                onClick = { onClickManga(libraryItem.libraryManga) },
+                                onClick = onLooseMangaClick,
                                 onClickContinueReading = if (onClickContinueReading != null && libraryItem.unreadCount > 0) {
                                     { onClickContinueReading(libraryItem.libraryManga) }
                                 } else {
@@ -191,7 +199,8 @@ internal fun LibraryFolderGrid(
                                 title = manga.title.takeIf { displayMode == LibraryDisplayMode.CompactGrid },
                                 isLewd = manga.isLewd(),
                                 coverData = coverData,
-                                sharedElementKey = sharedElementKey,
+                                sharedElementMangaId = manga.id.takeIf { enableSharedElement },
+                                sharedElementInstanceKey = instanceKey.takeIf { enableSharedElement },
                                 coverBadgeStart = { badges() },
                                 coverBadgeEnd = {
                                     LanguageBadge(
@@ -202,7 +211,7 @@ internal fun LibraryFolderGrid(
                                     SourceIconBadge(source = libraryItem.source)
                                 },
                                 onLongClick = { onLongClickManga(libraryItem.libraryManga) },
-                                onClick = { onClickManga(libraryItem.libraryManga) },
+                                onClick = onLooseMangaClick,
                                 onClickContinueReading = if (onClickContinueReading != null && libraryItem.unreadCount > 0) {
                                     { onClickContinueReading(libraryItem.libraryManga) }
                                 } else {

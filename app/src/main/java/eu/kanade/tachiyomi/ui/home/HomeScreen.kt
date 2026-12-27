@@ -59,6 +59,7 @@ import eu.kanade.domain.ui.model.NavLabelMode
 import eu.kanade.domain.ui.model.NavTabId
 import eu.kanade.domain.ui.model.NavTabPolicy
 import eu.kanade.domain.ui.model.NavigationRailAlignment
+import eu.kanade.presentation.util.LocalIsActiveTab
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.browse.BrowseSwitchToExtensionEventKey
 import eu.kanade.tachiyomi.ui.browse.BrowseTab
@@ -361,23 +362,43 @@ fun HomeScreen() {
                     predictivePopTransitionSpec = { if (reducedMotion) instantTabContentSpec else tabContentSpec },
                     entryProvider = entryProvider {
                         entry<TopLevelRoute.Library> {
-                            LibraryTab()
+                            CompositionLocalProvider(
+                                LocalIsActiveTab provides (topLevelBackStack.topLevelKey == TopLevelRoute.Library),
+                            ) {
+                                LibraryTab()
+                            }
                         }
 
                         entry<TopLevelRoute.Updates> {
-                            UpdatesTab()
+                            CompositionLocalProvider(
+                                LocalIsActiveTab provides (topLevelBackStack.topLevelKey == TopLevelRoute.Updates),
+                            ) {
+                                UpdatesTab()
+                            }
                         }
 
                         entry<TopLevelRoute.History> {
-                            HistoryTab()
+                            CompositionLocalProvider(
+                                LocalIsActiveTab provides (topLevelBackStack.topLevelKey == TopLevelRoute.History),
+                            ) {
+                                HistoryTab()
+                            }
                         }
 
                         entry<TopLevelRoute.Browse> {
-                            BrowseTab()
+                            CompositionLocalProvider(
+                                LocalIsActiveTab provides (topLevelBackStack.topLevelKey == TopLevelRoute.Browse),
+                            ) {
+                                BrowseTab()
+                            }
                         }
 
                         entry<TopLevelRoute.More> {
-                            MoreTab()
+                            CompositionLocalProvider(
+                                LocalIsActiveTab provides (topLevelBackStack.topLevelKey == TopLevelRoute.More),
+                            ) {
+                                MoreTab()
+                            }
                         }
                     },
                     modifier = Modifier.fillMaxSize(),

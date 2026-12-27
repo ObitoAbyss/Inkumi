@@ -21,6 +21,7 @@ import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.library.components.CommonMangaItemDefaults
 import eu.kanade.presentation.library.components.MangaComfortableGridItem
 import eu.kanade.presentation.manga.components.RatioSwitchToPanorama
+import eu.kanade.presentation.util.ActiveSharedManga
 import eu.kanade.presentation.util.formatChapterNumber
 import exh.util.isLewd
 import mihon.app.di.globalAppGraph
@@ -55,17 +56,25 @@ fun GlobalSearchCardRow(
     ) {
         items(titles) {
             val title by getManga(it)
+            val instanceKey = "global-${title.source}-${title.id}".takeIf { title.id > 0L }
             MangaItem(
                 title = title.title,
                 cover = title.asMangaCover(),
                 isFavorite = title.favorite,
                 isLewd = title.isLewd(),
-                onClick = { onClick(title) },
+                onClick = {
+                    if (selection.isEmpty() && instanceKey != null) {
+                        ActiveSharedManga.select(title.id, instanceKey)
+                    }
+                    onClick(title)
+                },
                 onLongClick = { onLongClick(title) },
                 // KMK -->
                 isSelected = selection.fastAny { selected -> selected.id == title.id },
                 latestChapter = latestChapters[it.id],
                 // KMK <--
+                sharedElementMangaId = title.id.takeIf { instanceKey != null },
+                sharedElementInstanceKey = instanceKey,
             )
         }
     }
@@ -84,6 +93,8 @@ internal fun MangaItem(
     usePanoramaCover: Boolean? = null,
     latestChapter: Double? = null,
     // KMK <--
+    sharedElementMangaId: Long? = null,
+    sharedElementInstanceKey: String? = null,
 ) {
     // KMK -->
     val panoramaCover = usePanoramaCover ?: globalAppGraph.uiPreferences.usePanoramaCoverFlow().collectAsState().value
@@ -101,6 +112,8 @@ internal fun MangaItem(
             isLewd = isLewd,
             titleMaxLines = 3,
             coverData = cover,
+            sharedElementMangaId = sharedElementMangaId,
+            sharedElementInstanceKey = sharedElementInstanceKey,
             coverBadgeStart = {
                 InLibraryBadge(enabled = isFavorite)
             },

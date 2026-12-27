@@ -38,6 +38,8 @@ import eu.kanade.presentation.library.components.CommonMangaItemDefaults
 import eu.kanade.presentation.library.components.GRID_SELECTED_COVER_ALPHA
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.manga.components.MangaCoverHide
+import eu.kanade.presentation.util.ActiveSharedManga
+import eu.kanade.presentation.util.mangaCoverSharedElement
 import exh.debug.DebugToggles
 import exh.metadata.MetadataUtil
 import exh.metadata.metadata.EHentaiSearchMetadata
@@ -90,16 +92,23 @@ fun BrowseSourceEHentaiList(
             val manga = pair.first
             val metadata = pair.second
 
+            val instanceKey = "browse-eh-${manga.source}-${manga.id}".takeIf { manga.id > 0L }
             BrowseSourceEHentaiListItem(
                 manga = manga,
                 // SY -->
                 metadata = metadata,
                 // SY <--
-                onClick = { onMangaClick(manga) },
+                onClick = {
+                    if (selection.isEmpty() && instanceKey != null) {
+                        ActiveSharedManga.select(manga.id, instanceKey)
+                    }
+                    onMangaClick(manga)
+                },
                 onLongClick = { onMangaLongClick(manga) },
                 // KMK -->
                 isSelected = selection.fastAny { selected -> selected.id == manga.id },
                 // KMK <--
+                sharedElementInstanceKey = instanceKey,
             )
         }
 
@@ -123,6 +132,7 @@ fun BrowseSourceEHentaiListItem(
     isSelected: Boolean = false,
     libraryColored: Boolean = true,
     // KMK <--
+    sharedElementInstanceKey: String? = null,
 ) {
     if (metadata !is EHentaiSearchMetadata) return
     // KMK -->
@@ -224,7 +234,11 @@ fun BrowseSourceEHentaiListItem(
                 // KMK <--
                 MangaCover.Book(
                     modifier = Modifier
-                        .fillMaxHeight(),
+                        .fillMaxHeight()
+                        .mangaCoverSharedElement(
+                            mangaId = manga.id.takeIf { it > 0L && sharedElementInstanceKey != null },
+                            instanceKey = sharedElementInstanceKey,
+                        ),
                     // KMK -->
                     alpha = if (isSelected) GRID_SELECTED_COVER_ALPHA else coverAlpha,
                     bgColor = bgColor ?: MaterialTheme.colorScheme.surface.takeIf { isSelected },

@@ -99,7 +99,8 @@ fun MangaCompactGridItem(
     libraryColored: Boolean = true,
     isLewd: Boolean = false,
     // KMK <--
-    sharedElementKey: String? = null,
+    sharedElementMangaId: Long? = null,
+    sharedElementInstanceKey: String? = null,
     modifier: Modifier = Modifier,
 ) {
     // KMK --> modular: censor state via CompositionLocal, not per-item globalAppGraph collector (was 202 collectors)
@@ -130,7 +131,10 @@ fun MangaCompactGridItem(
                     MangaCover.Book(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .mangaCoverSharedElement(sharedElementKey)
+                            .mangaCoverSharedElement(
+                                mangaId = sharedElementMangaId,
+                                instanceKey = sharedElementInstanceKey,
+                            )
                             .then(if (shouldCensor) Modifier.blur(16.dp) else Modifier),
                         data = coverData,
                         // KMK -->
@@ -239,7 +243,8 @@ fun MangaComfortableGridItem(
     fitToPanoramaCover: Boolean = false,
     isLewd: Boolean = false,
     // KMK <--
-    sharedElementKey: String? = null,
+    sharedElementMangaId: Long? = null,
+    sharedElementInstanceKey: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val censorEnabled = LocalCensorEnabled.current
@@ -269,7 +274,10 @@ fun MangaComfortableGridItem(
                             MangaCover.Panorama(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .mangaCoverSharedElement(sharedElementKey)
+                                    .mangaCoverSharedElement(
+                                        mangaId = sharedElementMangaId,
+                                        instanceKey = sharedElementInstanceKey,
+                                    )
                                     .then(if (shouldCensor) Modifier.blur(16.dp) else Modifier),
                                 data = coverData,
                                 alpha = if (isSelected) GRID_SELECTED_COVER_ALPHA else coverAlpha,
@@ -284,7 +292,10 @@ fun MangaComfortableGridItem(
                             MangaCover.Book(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .mangaCoverSharedElement(sharedElementKey)
+                                    .mangaCoverSharedElement(
+                                        mangaId = sharedElementMangaId,
+                                        instanceKey = sharedElementInstanceKey,
+                                    )
                                     .then(if (shouldCensor) Modifier.blur(16.dp) else Modifier),
                                 data = coverData,
                                 alpha = if (isSelected) GRID_SELECTED_COVER_ALPHA else coverAlpha,
@@ -454,7 +465,8 @@ fun MangaListItem(
     libraryColored: Boolean = true,
     isLewd: Boolean = false,
     // KMK <--
-    sharedElementKey: String? = null,
+    sharedElementMangaId: Long? = null,
+    sharedElementInstanceKey: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val censorEnabled = LocalCensorEnabled.current
@@ -484,7 +496,10 @@ fun MangaListItem(
             MangaCover.Square(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .mangaCoverSharedElement(sharedElementKey)
+                    .mangaCoverSharedElement(
+                        mangaId = sharedElementMangaId,
+                        instanceKey = sharedElementInstanceKey,
+                    )
                     .then(if (shouldCensor) Modifier.blur(16.dp) else Modifier),
                 data = coverData,
                 alpha = coverAlpha,
