@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.browse.components.EmptyResultItem
 import eu.kanade.presentation.browse.components.GlobalSearchLoadingResultItem
 import eu.kanade.presentation.browse.components.MangaItem
+import eu.kanade.presentation.util.ActiveSharedManga
 import eu.kanade.tachiyomi.ui.manga.RelatedManga
 import eu.kanade.tachiyomi.ui.manga.sequelPrequelEntryKey
 import exh.util.isLewd
@@ -89,14 +90,23 @@ fun RelatedMangaCardRow(
     ) {
         items(mangas, key = { "related-row-${it.id}" }) {
             val manga by getManga(it)
+            val cover = manga.asMangaCover()
+            val instanceKey = "related-row-${manga.id}".takeIf { manga.id > 0L }
             MangaItem(
                 title = manga.title,
-                cover = manga.asMangaCover(),
+                cover = cover,
                 isFavorite = manga.favorite,
                 isLewd = manga.isLewd(),
-                onClick = { onMangaClick(manga) },
+                onClick = {
+                    if (instanceKey != null) {
+                        ActiveSharedManga.select(manga.id, instanceKey, coverData = cover)
+                    }
+                    onMangaClick(manga)
+                },
                 onLongClick = { onMangaLongClick(manga) },
                 isSelected = false,
+                sharedElementMangaId = manga.id.takeIf { instanceKey != null },
+                sharedElementInstanceKey = instanceKey,
             )
         }
         if (loading != null) {

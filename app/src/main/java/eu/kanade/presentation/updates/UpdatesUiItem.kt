@@ -320,7 +320,7 @@ private fun UpdatesUiItem(
                     val instanceKey = "updates-${update.chapterId}"
                     val onCoverClick = onClickCover?.let { click ->
                         {
-                            ActiveSharedManga.select(update.mangaId, instanceKey)
+                            ActiveSharedManga.select(update.mangaId, instanceKey, coverData = mangaCover)
                             click()
                         }
                     }

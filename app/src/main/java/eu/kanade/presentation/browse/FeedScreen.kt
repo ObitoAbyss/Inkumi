@@ -280,6 +280,7 @@ fun FeedItem(
                     onLongClick = onLongClickManga,
                     selection = selection,
                     // KMK <--
+                    keyPrefix = "feed-${item.feed.key}",
                 )
             }
         }
@@ -462,6 +463,7 @@ private fun FeedSuggestionSections(
                 onClick = onClickManga,
                 onLongClick = onLongClickManga,
                 selection = selection,
+                keyPrefix = "feed-suggestion-${section.reason.name}",
             )
         }
     }

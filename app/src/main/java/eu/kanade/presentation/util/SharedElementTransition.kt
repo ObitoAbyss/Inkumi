@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
+import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.presentation.core.motion.InkumiMotion
 import tachiyomi.presentation.core.motion.rememberReducedMotion
 
@@ -52,18 +53,27 @@ object ActiveSharedManga {
     var instanceKey: String? by mutableStateOf(null)
         private set
 
-    fun select(mangaId: Long, instanceKey: String? = null) {
+    var coverData: MangaCover? by mutableStateOf(null)
+        private set
+
+    fun select(
+        mangaId: Long,
+        instanceKey: String? = null,
+        coverData: MangaCover? = null,
+    ) {
         if (mangaId <= 0L) {
             clear()
             return
         }
         this.mangaId = mangaId
         this.instanceKey = instanceKey
+        this.coverData = coverData
     }
 
     fun clear() {
         mangaId = null
         instanceKey = null
+        coverData = null
     }
 }
 

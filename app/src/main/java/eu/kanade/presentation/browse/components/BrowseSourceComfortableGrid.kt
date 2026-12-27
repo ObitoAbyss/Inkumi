@@ -24,6 +24,7 @@ import exh.util.isLewd
 import kotlinx.coroutines.flow.StateFlow
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaCover
+import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.presentation.core.components.Badge
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.plus
@@ -89,7 +90,7 @@ fun BrowseSourceComfortableGrid(
                 // SY <--
                 onClick = {
                     if (selection.isEmpty() && instanceKey != null) {
-                        ActiveSharedManga.select(manga.id, instanceKey)
+                        ActiveSharedManga.select(manga.id, instanceKey, coverData = manga.asMangaCover())
                     }
                     onMangaClick(manga)
                 },

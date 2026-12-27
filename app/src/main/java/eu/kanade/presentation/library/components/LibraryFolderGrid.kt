@@ -131,7 +131,7 @@ internal fun LibraryFolderGrid(
                     val instanceKey = "library-folder-${manga.id}"
                     val onLooseMangaClick = {
                         if (selection.isEmpty() && enableSharedElement) {
-                            ActiveSharedManga.select(manga.id, instanceKey)
+                            ActiveSharedManga.select(manga.id, instanceKey, coverData = coverData)
                         }
                         onClickManga(libraryItem.libraryManga)
                     }

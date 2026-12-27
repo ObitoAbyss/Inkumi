@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
@@ -165,33 +167,36 @@ fun FeedShimmer(modifier: Modifier = Modifier) {
 fun MangaDetailTabletShimmer(
     modifier: Modifier = Modifier,
     coverModifier: Modifier = Modifier,
+    coverContent: (@Composable (Modifier) -> Unit)? = null,
 ) {
     TwoPanelBox(
-        modifier = modifier,
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
         startContent = {
             Column(
-                modifier = Modifier.detailSkeletonInsets().padding(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .detailSkeletonInsets()
+                    .padding(start = 16.dp, top = 16.dp, end = 16.dp),
+                horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
                 verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
             ) {
-                Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)) {
+                val slotModifier = coverModifier.fillMaxWidth(0.65f)
+                if (coverContent != null) {
+                    coverContent(slotModifier)
+                } else {
                     Box(
-                        modifier = coverModifier
-                            .size(120.dp, 180.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                        modifier = slotModifier
+                            .aspectRatio(2f / 3f)
+                            .clip(MaterialTheme.shapes.extraSmall)
                             .shimmer(),
                     )
-                    Column(
-                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        ShimmerBox(height = 18.dp, width = 160.dp)
-                        ShimmerBox(height = 12.dp, width = 100.dp)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        ShimmerBox(height = 10.dp)
-                        ShimmerBox(height = 10.dp, width = 140.dp)
-                    }
                 }
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(4.dp))
+                ShimmerBox(height = 18.dp, width = 180.dp)
+                ShimmerBox(height = 12.dp, width = 120.dp)
+                Spacer(modifier = Modifier.height(4.dp))
                 ShimmerBox(height = 36.dp)
                 ShimmerBox(height = 10.dp)
                 ShimmerBox(height = 10.dp)
@@ -214,21 +219,30 @@ fun MangaDetailTabletShimmer(
 fun MangaDetailShimmer(
     modifier: Modifier = Modifier,
     coverModifier: Modifier = Modifier,
+    coverContent: (@Composable (Modifier) -> Unit)? = null,
 ) {
     Column(
         modifier = modifier
-            .fillMaxWidth()
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .detailSkeletonInsets()
             .padding(16.dp),
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
     ) {
-        Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)) {
-            Box(
-                modifier = coverModifier
-                    .size(120.dp, 180.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .shimmer(),
-            )
+        Row(
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            val slotModifier = coverModifier.size(100.dp, 150.dp)
+            if (coverContent != null) {
+                coverContent(slotModifier)
+            } else {
+                Box(
+                    modifier = slotModifier
+                        .clip(MaterialTheme.shapes.extraSmall)
+                        .shimmer(),
+                )
+            }
             Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
                 ShimmerBox(height = 18.dp, width = 160.dp)
                 ShimmerBox(height = 12.dp, width = 100.dp)

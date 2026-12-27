@@ -305,6 +305,7 @@ fun SourceFeedItem(
                     onLongClick = onLongClickManga,
                     selection = selection,
                     // KMK <--
+                    keyPrefix = "source-feed-${item.id}",
                 )
             }
         }

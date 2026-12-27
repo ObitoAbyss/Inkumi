@@ -18,8 +18,10 @@ import eu.kanade.presentation.browse.RelatedMangaTitle
 import eu.kanade.presentation.browse.RelatedMangasLoadingItem
 import eu.kanade.presentation.browse.header
 import eu.kanade.presentation.library.components.CommonMangaItemDefaults
+import eu.kanade.presentation.util.ActiveSharedManga
 import eu.kanade.tachiyomi.ui.manga.RelatedManga
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.FastScrollLazyVerticalGrid
@@ -108,13 +110,20 @@ fun RelatedMangasComfortableGrid(
                         count = relatedManga.mangaList.size,
                     ) { index ->
                         val manga by getManga(relatedManga.mangaList[index])
+                        val instanceKey = "related-comf-${manga.id}".takeIf { manga.id > 0L }
                         BrowseSourceComfortableGridItem(
                             manga = manga,
-                            onClick = { onMangaClick(manga) },
+                            onClick = {
+                                if (selection.isEmpty() && instanceKey != null) {
+                                    ActiveSharedManga.select(manga.id, instanceKey, coverData = manga.asMangaCover())
+                                }
+                                onMangaClick(manga)
+                            },
                             onLongClick = { onMangaLongClick(manga) },
                             isSelected = selection.fastAny { selected -> selected.id == manga.id },
                             metadata = null,
                             usePanoramaCover = usePanoramaCover,
+                            sharedElementInstanceKey = instanceKey,
                         )
                     }
                 }

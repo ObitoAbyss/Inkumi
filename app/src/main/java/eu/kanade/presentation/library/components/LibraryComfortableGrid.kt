@@ -101,7 +101,7 @@ internal fun LibraryComfortableGrid(
                         onLongClick = { onLongClick(libraryItem.libraryManga) },
                         onClick = {
                             if (selection.isEmpty() && enableSharedElement) {
-                                ActiveSharedManga.select(manga.id, instanceKey)
+                                ActiveSharedManga.select(manga.id, instanceKey, coverData = coverData)
                             }
                             onClick(libraryItem.libraryManga)
                         },

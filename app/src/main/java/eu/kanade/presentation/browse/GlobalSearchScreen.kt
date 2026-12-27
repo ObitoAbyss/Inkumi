@@ -179,6 +179,7 @@ internal fun GlobalSearchContent(
                                     selection = selection,
                                     latestChapters = latestChapters,
                                     // KMK <--
+                                    keyPrefix = "global-${source.id}",
                                 )
                             }
                             is SearchItemResult.Error -> {

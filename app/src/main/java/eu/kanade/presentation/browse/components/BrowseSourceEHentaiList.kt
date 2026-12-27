@@ -100,7 +100,7 @@ fun BrowseSourceEHentaiList(
                 // SY <--
                 onClick = {
                     if (selection.isEmpty() && instanceKey != null) {
-                        ActiveSharedManga.select(manga.id, instanceKey)
+                        ActiveSharedManga.select(manga.id, instanceKey, coverData = manga.asMangaCover())
                     }
                     onMangaClick(manga)
                 },

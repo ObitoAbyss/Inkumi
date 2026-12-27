@@ -44,6 +44,7 @@ fun GlobalSearchCardRow(
     selection: List<Manga>,
     latestChapters: Map<Long, Double> = emptyMap(),
     // KMK <--
+    keyPrefix: String = "global",
 ) {
     if (titles.isEmpty()) {
         EmptyResultItem()
@@ -56,15 +57,16 @@ fun GlobalSearchCardRow(
     ) {
         items(titles) {
             val title by getManga(it)
-            val instanceKey = "global-${title.source}-${title.id}".takeIf { title.id > 0L }
+            val cover = title.asMangaCover()
+            val instanceKey = "$keyPrefix-${title.source}-${title.id}".takeIf { title.id > 0L }
             MangaItem(
                 title = title.title,
-                cover = title.asMangaCover(),
+                cover = cover,
                 isFavorite = title.favorite,
                 isLewd = title.isLewd(),
                 onClick = {
                     if (selection.isEmpty() && instanceKey != null) {
-                        ActiveSharedManga.select(title.id, instanceKey)
+                        ActiveSharedManga.select(title.id, instanceKey, coverData = cover)
                     }
                     onClick(title)
                 },

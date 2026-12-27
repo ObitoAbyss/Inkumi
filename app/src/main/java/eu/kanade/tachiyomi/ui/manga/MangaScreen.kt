@@ -51,6 +51,7 @@ import eu.kanade.presentation.manga.MangaScreen
 import eu.kanade.presentation.manga.components.ClearMangaDialog
 import eu.kanade.presentation.manga.components.CoverCropDialog
 import eu.kanade.presentation.manga.components.DeleteChaptersDialog
+import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.manga.components.MangaCoverDialog
 import eu.kanade.presentation.manga.components.MangaReadingStatsDialog
 import eu.kanade.presentation.manga.components.ScanlatorFilterDialog
@@ -59,6 +60,7 @@ import eu.kanade.presentation.manga.components.StartRereadDialog
 import eu.kanade.presentation.manga.components.StopRereadDialog
 import eu.kanade.presentation.more.settings.screen.SettingsEhRoute
 import eu.kanade.presentation.theme.TachiyomiTheme
+import eu.kanade.presentation.util.ActiveSharedManga
 import eu.kanade.presentation.util.mangaCoverSharedElement
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.Source
@@ -133,15 +135,27 @@ fun MangaScreen(
         mangaId = mangaId,
         isDestination = true,
     )
+    val cachedCoverData = ActiveSharedManga.coverData?.takeIf { ActiveSharedManga.mangaId == mangaId }
+    val shimmerCoverContent: (@Composable (Modifier) -> Unit)? = cachedCoverData?.let { cover ->
+        { mod ->
+            MangaCover.Book(
+                modifier = mod,
+                data = cover,
+                showLoadingSpinner = false,
+            )
+        }
+    }
 
     if (!sourcesLoaded) {
         if (isTabletUi) {
             tachiyomi.presentation.core.components.MangaDetailTabletShimmer(
                 coverModifier = shimmerCoverModifier,
+                coverContent = shimmerCoverContent,
             )
         } else {
             tachiyomi.presentation.core.components.MangaDetailShimmer(
                 coverModifier = shimmerCoverModifier,
+                coverContent = shimmerCoverContent,
             )
         }
         return
@@ -166,10 +180,12 @@ fun MangaScreen(
         if (isTabletUi) {
             tachiyomi.presentation.core.components.MangaDetailTabletShimmer(
                 coverModifier = shimmerCoverModifier,
+                coverContent = shimmerCoverContent,
             )
         } else {
             tachiyomi.presentation.core.components.MangaDetailShimmer(
                 coverModifier = shimmerCoverModifier,
+                coverContent = shimmerCoverContent,
             )
         }
         return

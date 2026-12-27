@@ -104,7 +104,7 @@ fun HistoryItem(
         } else {
             val instanceKey = "history-${history.id}"
             val onCoverClick = {
-                ActiveSharedManga.select(history.mangaId, instanceKey)
+                ActiveSharedManga.select(history.mangaId, instanceKey, coverData = mangaCover)
                 onClickCover()
             }
             if (usePanoramaCover && coverIsWide) {
