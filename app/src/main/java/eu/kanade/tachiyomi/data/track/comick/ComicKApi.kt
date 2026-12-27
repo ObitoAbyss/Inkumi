@@ -17,7 +17,6 @@ import eu.kanade.tachiyomi.network.PATCH
 import eu.kanade.tachiyomi.network.POST
 import eu.kanade.tachiyomi.network.PUT
 import eu.kanade.tachiyomi.network.awaitSuccess
-import eu.kanade.tachiyomi.network.interceptor.rateLimit
 import eu.kanade.tachiyomi.network.jsonMime
 import eu.kanade.tachiyomi.network.parseAs
 import eu.kanade.tachiyomi.util.PkceUtil
@@ -53,8 +52,6 @@ class ComicKApi(
     private val json: Json by lazy { globalAppGraph.json }
 
     private val client = baseClient.newBuilder()
-        // Comick allows 60 requests/minute per app/user; leave headroom.
-        .rateLimit(permits = 55, period = 1.minutes)
         .addInterceptor {
             it.request().newBuilder()
                 .header(

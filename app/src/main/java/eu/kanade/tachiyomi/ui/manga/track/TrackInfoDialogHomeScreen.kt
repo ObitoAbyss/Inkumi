@@ -39,7 +39,10 @@ import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.track.TrackInfoDialogHome
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
+import eu.kanade.tachiyomi.data.track.MultiAccountTracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
+import eu.kanade.tachiyomi.data.track.TrackerRateLimitState
+import eu.kanade.tachiyomi.data.track.TrackerRateLimitedException
 import eu.kanade.tachiyomi.source.online.MetadataSource
 import eu.kanade.tachiyomi.source.online.all.MergedSource
 import eu.kanade.tachiyomi.ui.setting.addSettingsRoute
@@ -212,6 +215,9 @@ fun TrackInfoDialogHomeScreen(
                 errorTrackKeys = state.errorTrackKeys,
                 defaultAniListAccountId = state.defaultAniListAccountId,
                 // KMK <--
+                isRefreshing = state.isRefreshing,
+                statusMessage = state.statusMessage,
+                onRetryRefresh = { screenModel.refreshTrackersManual() },
             )
         }
     }
@@ -261,27 +267,26 @@ class TrackInfoDialogHomeViewModel(
     }
 
     init {
-        // KMK --> Sequenced, not concurrent. These used to be two independent launches, so
-        // the track flow emitted the stale local rows immediately while refreshTrackers()
-        // was still talking to every tracker - the dialog rendered one set of information
-        // and then swapped the whole thing for another a moment later. Refreshing first means
-        // the first (and only) emission already carries the fetched values.
-        // KMK <--
+        // Render cached local DB tracks immediately (no blocking full-screen spinner),
+        // then silently refresh from remote trackers in the background.
         viewModelScope.launch {
-            mutableState.update { it.copy(isLoading = true) }
-            try {
-                // INKUMI --> Adopt legacy single-account AniList rows before mapping UI items.
-                trackerManager.aniList.adoptLegacyTracksIfNeeded()
-                refreshTrackers()
-            } finally {
-                mutableState.update { it.copy(isLoading = false) }
-            }
-
             getTracks.subscribe(mangaId)
                 .catch { logcat(LogPriority.ERROR, it) }
                 .distinctUntilChanged()
                 .map { it.mapToTrackItem() }
                 .collectLatest { trackItems -> mutableState.update { it.copy(trackItems = trackItems) } }
+        }
+        viewModelScope.launch {
+            trackerManager.trackers
+                .filterIsInstance<MultiAccountTracker>()
+                .forEach { it.adoptLegacyTracksIfNeeded() }
+            refreshTrackers(force = false)
+        }
+    }
+
+    fun refreshTrackersManual() {
+        viewModelScope.launch {
+            refreshTrackers(force = true)
         }
     }
 
@@ -403,44 +408,85 @@ class TrackInfoDialogHomeViewModel(
     }
     // SY <--
 
-    private suspend fun refreshTrackers() {
-        val failures = refreshTracks.awaitDetailed(mangaId)
-            .filter { it.tracker != null }
-        failures.forEach { failure ->
-            val tracker = failure.tracker!!
-            val label = if (tracker is eu.kanade.tachiyomi.data.track.anilist.Anilist && failure.accountId.isNotBlank()) {
-                val accountName = tracker.accountFor(failure.accountId)?.displayName ?: failure.accountId
-                "${tracker.name} ($accountName)"
-            } else {
-                tracker.name
-            }
-            logcat(LogPriority.ERROR, failure.error) {
-                "Failed to refresh track data mangaId=$mangaId for $label"
-            }
-            withUIContext {
-                context.toast(
-                    context.stringResource(
-                        MR.strings.track_error,
-                        label,
-                        failure.error.message ?: "",
-                    ),
+    private suspend fun refreshTrackers(force: Boolean) {
+        val expiredKeys = trackerManager.trackers
+            .filterIsInstance<MultiAccountTracker>()
+            .flatMap { tracker -> tracker.expiredAccountIds().map { accountId -> tracker.id to accountId } }
+            .toSet()
+
+        if (!force && !TrackerRateLimitState.shouldAutoRefresh(mangaId)) {
+            mutableState.update { state ->
+                state.copy(
+                    errorTrackKeys = state.errorTrackKeys + expiredKeys,
+                    defaultAniListAccountId = trackerManager.aniList.defaultAccountId(),
                 )
             }
+            return
         }
-        val expiredAniListKeys = trackerManager.aniList.getAccounts()
-            .filter { it.isExpired }
-            .map { trackerManager.aniList.id to it.id }
-            .toSet()
-        // KMK --> remember which (trackerId, accountId) failed so only that entry gets badged
-        mutableState.update { state ->
-            state.copy(
-                errorTrackKeys = failures.mapNotNull { f ->
-                    f.tracker?.let { t -> t.id to f.accountId }
-                }.toSet() + expiredAniListKeys,
-                defaultAniListAccountId = trackerManager.aniList.defaultAccountId(),
-            )
+
+        mutableState.update { it.copy(isRefreshing = true, statusMessage = null) }
+        try {
+            val failures = refreshTracks.awaitDetailed(mangaId)
+                .filter { it.tracker != null }
+
+            failures.forEach { failure ->
+                val tracker = failure.tracker!!
+                val label = if (tracker is MultiAccountTracker && failure.accountId.isNotBlank()) {
+                    val accountName = tracker.getAccountSummaries().firstOrNull { it.id == failure.accountId }?.displayName ?: failure.accountId
+                    "${tracker.name} ($accountName)"
+                } else {
+                    tracker.name
+                }
+                logcat(LogPriority.ERROR, failure.error) {
+                    "Failed to refresh track data mangaId=$mangaId for $label"
+                }
+            }
+
+            val rateLimited = failures.mapNotNull { it.error as? TrackerRateLimitedException }
+            val updatedExpiredKeys = trackerManager.trackers
+                .filterIsInstance<MultiAccountTracker>()
+                .flatMap { tracker -> tracker.expiredAccountIds().map { accountId -> tracker.id to accountId } }
+                .toSet()
+
+            val bannerMessage = when {
+                rateLimited.isNotEmpty() -> {
+                    val maxWait = rateLimited.maxOf { it.retryAfterSeconds }
+                    val services = rateLimited.map { it.trackerName }.distinct().joinToString(", ")
+                    if (maxWait > 0L) {
+                        "$services rate limited — try again in ${maxWait}s"
+                    } else {
+                        "$services rate limited — try again shortly"
+                    }
+                }
+                failures.size == 1 -> {
+                    val f = failures.first()
+                    val t = f.tracker!!
+                    val reason = f.error.message?.takeIf { it.isNotBlank() } ?: "Refresh failed"
+                    "${t.name}: $reason"
+                }
+                failures.size > 1 -> {
+                    val services = failures.mapNotNull { it.tracker?.name }.distinct().joinToString(", ")
+                    "Some trackers failed to refresh ($services)"
+                }
+                else -> null
+            }
+
+            if (failures.isEmpty()) {
+                TrackerRateLimitState.markRefreshed(mangaId)
+            }
+
+            mutableState.update { state ->
+                state.copy(
+                    errorTrackKeys = failures.mapNotNull { f ->
+                        f.tracker?.let { t -> t.id to f.accountId }
+                    }.toSet() + updatedExpiredKeys,
+                    defaultAniListAccountId = trackerManager.aniList.defaultAccountId(),
+                    statusMessage = bannerMessage,
+                )
+            }
+        } finally {
+            mutableState.update { it.copy(isRefreshing = false) }
         }
-        // KMK <--
     }
 
     fun togglePrivate(item: TrackItem) {
@@ -491,8 +537,8 @@ class TrackInfoDialogHomeViewModel(
         return loggedInTrackers
             // Map to TrackItem (INKUMI: expand multi-account AniList into one item per account)
             .flatMap { service ->
-                if (service is eu.kanade.tachiyomi.data.track.anilist.Anilist) {
-                    val accounts = service.getAccounts()
+                if (service is eu.kanade.tachiyomi.data.track.MultiAccountTracker) {
+                    val accounts = service.getAccountSummaries()
                     if (accounts.isNotEmpty()) {
                         accounts.map { account ->
                             TrackItem(
@@ -528,6 +574,8 @@ class TrackInfoDialogHomeViewModel(
         // SY -->
         val isLoading: Boolean = false,
         // SY <--
+        val isRefreshing: Boolean = false,
+        val statusMessage: String? = null,
         // KMK --> (trackerId, accountId) pairs whose last refresh failed or token expired
         val errorTrackKeys: Set<Pair<Long, String>> = emptySet(),
         val defaultAniListAccountId: String = "",

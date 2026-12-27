@@ -51,11 +51,20 @@ class TrackLoginActivity : BaseOAuthLoginActivity() {
         }
     }
 
+    // INKUMI --> Do not wipe existing accounts on cancelled OAuth logins for MultiAccountTracker.
+    private fun logoutOnCancel(tracker: eu.kanade.tachiyomi.data.track.Tracker) {
+        if (tracker is eu.kanade.tachiyomi.data.track.MultiAccountTracker && tracker.getAccountSummaries().isNotEmpty()) {
+            return
+        }
+        tracker.logout()
+    }
+    // INKUMI <--
+
     private suspend fun handleAniList(accessToken: String?) {
         if (accessToken != null) {
             trackerManager.aniList.login(accessToken)
-        } else if (trackerManager.aniList.getAccounts().isEmpty()) {
-            trackerManager.aniList.logout()
+        } else {
+            logoutOnCancel(trackerManager.aniList)
         }
     }
 
@@ -63,7 +72,7 @@ class TrackLoginActivity : BaseOAuthLoginActivity() {
         if (code != null) {
             trackerManager.bangumi.login(code)
         } else {
-            trackerManager.bangumi.logout()
+            logoutOnCancel(trackerManager.bangumi)
         }
     }
 
@@ -87,7 +96,7 @@ class TrackLoginActivity : BaseOAuthLoginActivity() {
                 return
             }
         } else {
-            trackerManager.comicK.logout()
+            logoutOnCancel(trackerManager.comicK)
         }
     }
     // KMK <--
@@ -96,7 +105,7 @@ class TrackLoginActivity : BaseOAuthLoginActivity() {
         if (reference != null) {
             trackerManager.hikka.login(reference)
         } else {
-            trackerManager.hikka.logout()
+            logoutOnCancel(trackerManager.hikka)
         }
     }
 
@@ -110,7 +119,7 @@ class TrackLoginActivity : BaseOAuthLoginActivity() {
             }
             trackerManager.mangaBaka.login(code)
         } else {
-            trackerManager.mangaBaka.logout()
+            logoutOnCancel(trackerManager.mangaBaka)
         }
     }
 
@@ -118,7 +127,7 @@ class TrackLoginActivity : BaseOAuthLoginActivity() {
         if (code != null) {
             trackerManager.myAnimeList.login(code)
         } else {
-            trackerManager.myAnimeList.logout()
+            logoutOnCancel(trackerManager.myAnimeList)
         }
     }
 
@@ -126,7 +135,7 @@ class TrackLoginActivity : BaseOAuthLoginActivity() {
         if (code != null) {
             trackerManager.shikimori.login(code)
         } else {
-            trackerManager.shikimori.logout()
+            logoutOnCancel(trackerManager.shikimori)
         }
     }
 }

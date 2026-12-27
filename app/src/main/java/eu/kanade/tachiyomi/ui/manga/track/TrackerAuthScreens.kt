@@ -126,8 +126,8 @@ class TrackerSearchViewModel(
 
     val supportsPrivateTracking = tracker.supportsPrivateTracking
 
-    val accountSubtitle: String? = if (tracker is eu.kanade.tachiyomi.data.track.anilist.Anilist && accountId.isNotBlank()) {
-        val accountName = tracker.accountFor(accountId)?.displayName ?: accountId
+    val accountSubtitle: String? = if (tracker is eu.kanade.tachiyomi.data.track.MultiAccountTracker && accountId.isNotBlank()) {
+        val accountName = tracker.getAccountSummaries().firstOrNull { it.id == accountId }?.displayName ?: accountId
         "${tracker.name} ($accountName)"
     } else {
         null
@@ -147,7 +147,7 @@ class TrackerSearchViewModel(
 
             val result = withIOContext {
                 try {
-                    val results = if (tracker is eu.kanade.tachiyomi.data.track.anilist.Anilist && accountId.isNotBlank()) {
+                    val results = if (tracker is eu.kanade.tachiyomi.data.track.MultiAccountTracker && accountId.isNotBlank()) {
                         tracker.search(query.sanitize(), accountId)
                     } else {
                         tracker.search(query.sanitize())

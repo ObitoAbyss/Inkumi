@@ -50,6 +50,7 @@ import eu.kanade.domain.track.model.AutoTrackState
 import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
+import eu.kanade.tachiyomi.data.track.MultiAccountTracker
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.util.system.openInBrowser
@@ -99,7 +100,7 @@ data object SettingsTrackingRoute : NavKey, SearchableRoute {
         val priorityTrackerId by trackPreferences.priorityTrackerId().collectAsState()
         val aniListAccounts by remember {
             trackerManager.aniList.accountsFlow
-        }.collectAsState(initial = trackerManager.aniList.getAccounts())
+        }.collectAsState(initial = emptyList())
         val aniListSummary = when {
             aniListAccounts.isEmpty() -> null
             aniListAccounts.size == 1 -> stringResource(
@@ -197,38 +198,67 @@ data object SettingsTrackingRoute : NavKey, SearchableRoute {
                     trackerManager.trackers
                         .filter { it.getLoginMode() != eu.kanade.tachiyomi.data.track.core.TrackerLoginMode.ENHANCED_NOOP }
                         .map { tracker ->
+                            val isAniList = tracker.id == eu.kanade.tachiyomi.data.track.core.TrackerId.ANILIST
+                            val multiAccounts = if (!isAniList && tracker is MultiAccountTracker) {
+                                remember(tracker.id) { tracker.accountSummariesFlow }
+                                    .collectAsState(initial = emptyList()).value
+                            } else {
+                                null
+                            }
+                            val multiSubtitle = when {
+                                isAniList -> aniListSummary
+                                multiAccounts.isNullOrEmpty() -> null
+                                multiAccounts.size == 1 -> stringResource(
+                                    KMR.strings.anilist_accounts_summary_single,
+                                    multiAccounts.first().displayName,
+                                )
+                                else -> {
+                                    val primary = multiAccounts.firstOrNull { it.isDefault } ?: multiAccounts.first()
+                                    stringResource(
+                                        KMR.strings.anilist_accounts_summary_multi,
+                                        multiAccounts.size,
+                                        primary.displayName,
+                                    )
+                                }
+                            }?.let { summary ->
+                                if (!isAniList && multiAccounts?.any { it.isExpired } == true) {
+                                    "$summary · ${stringResource(KMR.strings.anilist_accounts_expired_hint)}"
+                                } else {
+                                    summary
+                                }
+                            }
                             Preference.PreferenceItem.TrackerPreference(
                                 tracker = tracker,
-                                subtitle = if (tracker.id == eu.kanade.tachiyomi.data.track.core.TrackerId.ANILIST) {
-                                    aniListSummary
-                                } else {
-                                    null
-                                },
+                                subtitle = multiSubtitle,
                                 login = {
-                                    when (tracker.getLoginMode()) {
-                                        eu.kanade.tachiyomi.data.track.core.TrackerLoginMode.OAUTH -> {
-                                            if (tracker.id == eu.kanade.tachiyomi.data.track.core.TrackerId.ANILIST) {
-                                                backStack.add(AniListAccountsRoute)
-                                            } else {
+                                    if (isAniList) {
+                                        backStack.add(AniListAccountsRoute)
+                                    } else if (tracker is MultiAccountTracker) {
+                                        backStack.add(MultiAccountTrackerRoute(tracker.id))
+                                    } else {
+                                        when (tracker.getLoginMode()) {
+                                            eu.kanade.tachiyomi.data.track.core.TrackerLoginMode.OAUTH -> {
                                                 tracker.getAuthUrl()?.let { url ->
                                                     context.openInBrowser(url.toUri(), forceDefaultBrowser = true)
                                                 }
                                             }
-                                        }
-                                        eu.kanade.tachiyomi.data.track.core.TrackerLoginMode.CREDENTIALS -> {
-                                            dialog = LoginDialog(tracker, tracker.getUsernameLabel())
-                                        }
-                                        eu.kanade.tachiyomi.data.track.core.TrackerLoginMode.WEBVIEW_COOKIE -> {
-                                            tracker.createCookieLoginIntent(context)?.let { intent ->
-                                                context.startActivity(intent)
+                                            eu.kanade.tachiyomi.data.track.core.TrackerLoginMode.CREDENTIALS -> {
+                                                dialog = LoginDialog(tracker, tracker.getUsernameLabel())
                                             }
+                                            eu.kanade.tachiyomi.data.track.core.TrackerLoginMode.WEBVIEW_COOKIE -> {
+                                                tracker.createCookieLoginIntent(context)?.let { intent ->
+                                                    context.startActivity(intent)
+                                                }
+                                            }
+                                            eu.kanade.tachiyomi.data.track.core.TrackerLoginMode.ENHANCED_NOOP -> Unit
                                         }
-                                        eu.kanade.tachiyomi.data.track.core.TrackerLoginMode.ENHANCED_NOOP -> Unit
                                     }
                                 },
                                 logout = {
-                                    if (tracker.id == eu.kanade.tachiyomi.data.track.core.TrackerId.ANILIST) {
+                                    if (isAniList) {
                                         backStack.add(AniListAccountsRoute)
+                                    } else if (tracker is MultiAccountTracker) {
+                                        backStack.add(MultiAccountTrackerRoute(tracker.id))
                                     } else {
                                         dialog = LogoutDialog(tracker)
                                     }

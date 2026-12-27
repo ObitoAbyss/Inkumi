@@ -4,6 +4,7 @@ import dev.zacsweers.metro.Inject
 import eu.kanade.domain.track.model.toDbTrack
 import eu.kanade.domain.track.model.toDomainTrack
 import eu.kanade.tachiyomi.data.track.EnhancedTracker
+import eu.kanade.tachiyomi.data.track.MultiAccountTracker
 import eu.kanade.tachiyomi.data.track.TrackStatus
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.data.track.TrackerManager
@@ -61,7 +62,9 @@ class RefreshTracks(
      * @return Failed updates.
      */
     suspend fun awaitAllTracks(): List<Pair<Tracker?, Throwable>> {
-        trackerManager.aniList.adoptLegacyTracksIfNeeded()
+        trackerManager.trackers
+            .filterIsInstance<MultiAccountTracker>()
+            .forEach { it.adoptLegacyTracksIfNeeded() }
         val allTracks = getTracks.await()
         if (allTracks.isEmpty()) return emptyList()
 
@@ -106,52 +109,58 @@ class RefreshTracks(
         return awaitDetailed(mangaId, enhancedTrackersOnly).map { it.tracker to it.error }
     }
 
-    // INKUMI --> Preserves accountId on each failure so multi-account trackers badge only the failed account.
+    // INKUMI --> Preserves accountId on each failure and serializes accounts per service to avoid 429 bursts.
     suspend fun awaitDetailed(
         mangaId: Long,
         enhancedTrackersOnly: Boolean = true,
     ): List<RefreshFailure> {
-        trackerManager.aniList.adoptLegacyTracksIfNeeded()
+        trackerManager.trackers
+            .filterIsInstance<MultiAccountTracker>()
+            .forEach { it.adoptLegacyTracksIfNeeded() }
         return supervisorScope {
             return@supervisorScope getTracks.await(mangaId)
                 .map { it to trackerManager.get(it.trackerId) }
                 .filter { (track, service) -> service?.isAccountLoggedIn(track.accountId) == true }
-                .map { (track, service) ->
+                .groupBy { (_, service) -> service!!.id }
+                .values
+                .map { serviceEntries ->
                     async {
-                        return@async try {
-                            val updatedTrack = service!!.refresh(track.toDbTrack()).toDomainTrack()
-                                ?: return@async RefreshFailure(
-                                    service,
-                                    track.accountId,
-                                    IllegalStateException("Failed to convert track data"),
-                                )
-                            insertTrack.await(updatedTrack)
-                            // KMK -->
-                            syncCategories(track, updatedTrack)
-                            // KMK <--
-                            // KMK -->
-                            if (!enhancedTrackersOnly) {
-                                syncChapterProgressWithTrack.sync(mangaId, updatedTrack, service)
-                            } else {
-                                // KMK <--
-                                syncChapterProgressWithTrack.await(mangaId, updatedTrack, service)
-                            }
+                        serviceEntries.mapNotNull { (track, service) ->
+                            try {
+                                val updatedTrack = service!!.refresh(track.toDbTrack()).toDomainTrack()
+                                    ?: return@mapNotNull RefreshFailure(
+                                        service,
+                                        track.accountId,
+                                        IllegalStateException("Failed to convert track data"),
+                                    )
+                                insertTrack.await(updatedTrack)
                                 // KMK -->
-                                ?.let {
-                                    val context = globalAppGraph.context
-                                    withUIContext {
-                                        context.toast(context.stringResource(KMR.strings.sync_progress_from_trackers_up_to_chapter, it))
-                                    }
+                                syncCategories(track, updatedTrack)
+                                // KMK <--
+                                // KMK -->
+                                if (!enhancedTrackersOnly) {
+                                    syncChapterProgressWithTrack.sync(mangaId, updatedTrack, service)
+                                } else {
+                                    // KMK <--
+                                    syncChapterProgressWithTrack.await(mangaId, updatedTrack, service)
                                 }
-                            // KMK <--
-                            null
-                        } catch (e: Throwable) {
-                            RefreshFailure(service, track.accountId, e)
+                                    // KMK -->
+                                    ?.let {
+                                        val context = globalAppGraph.context
+                                        withUIContext {
+                                            context.toast(context.stringResource(KMR.strings.sync_progress_from_trackers_up_to_chapter, it))
+                                        }
+                                    }
+                                // KMK <--
+                                null
+                            } catch (e: Throwable) {
+                                RefreshFailure(service, track.accountId, e)
+                            }
                         }
                     }
                 }
                 .awaitAll()
-                .filterNotNull()
+                .flatten()
         }
     }
     // INKUMI <--
