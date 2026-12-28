@@ -44,6 +44,7 @@ import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.category.components.CreateSubcategoryDialog
 import eu.kanade.presentation.library.DeleteLibraryMangaDialog
 import eu.kanade.presentation.library.LibrarySettingsDialog
+import eu.kanade.presentation.library.ResetInfoMangaDialog
 import eu.kanade.presentation.library.components.AchievementsContent
 import eu.kanade.presentation.library.components.AddTitlesToSeriesDialog
 import eu.kanade.presentation.library.components.DisbandSeriesConfirmDialog
@@ -420,7 +421,7 @@ fun LibraryTab() {
                 // SY -->
                 onClickCleanTitles = screenModel::cleanTitles.takeIf { state.showCleanTitles },
                 onClickCollectRecommendations = screenModel::showRecommendationSearchDialog.takeIf { state.selection.size > 1 },
-                onClickResetInfo = screenModel::resetInfo.takeIf { state.showResetInfo },
+                onClickResetInfo = screenModel::openResetInfoMangaDialog.takeIf { state.showResetInfo },
                 // SY <--
             )
         },
@@ -805,6 +806,14 @@ fun LibraryTab() {
             )
         }
         // INKUMI <--
+        // SY -->
+        LibraryDialog.ResetInfoManga -> {
+            ResetInfoMangaDialog(
+                onDismissRequest = onDismissRequest,
+                onConfirm = screenModel::resetInfo,
+            )
+        }
+        // SY <--
         null -> {}
     }
 

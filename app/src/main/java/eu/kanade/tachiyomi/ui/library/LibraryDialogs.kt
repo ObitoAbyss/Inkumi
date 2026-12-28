@@ -52,6 +52,7 @@ sealed interface LibraryDialog {
     data object SyncFavoritesWarning : LibraryDialog
     data object SyncFavoritesConfirm : LibraryDialog
     data class RecommendationSearchSheet(val manga: List<Manga>) : LibraryDialog
+    data object ResetInfoManga : LibraryDialog
     // SY <--
 }
 

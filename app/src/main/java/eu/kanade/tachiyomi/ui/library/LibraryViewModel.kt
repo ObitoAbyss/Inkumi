@@ -866,6 +866,10 @@ class LibraryViewModel(
         clearSelection()
     }
 
+    fun openResetInfoMangaDialog() {
+        mutableState.update { it.copy(dialog = LibraryDialog.ResetInfoManga) }
+    }
+
     fun resetInfo() {
         selectionController.resetInfo(state.value.selection)
         clearSelection()

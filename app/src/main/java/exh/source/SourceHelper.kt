@@ -1,7 +1,10 @@
 package exh.source
 
 import eu.kanade.tachiyomi.source.AndroidSourceManager
+import eu.kanade.tachiyomi.source.online.all.Lanraragi
 import eu.kanade.tachiyomi.source.online.all.NHentai
+import eu.kanade.tachiyomi.source.online.all.Pururin
+import eu.kanade.tachiyomi.source.online.english.EightMuses
 
 /**
  * Source helpers
@@ -9,7 +12,10 @@ import eu.kanade.tachiyomi.source.online.all.NHentai
 
 private val DELEGATED_METADATA_SOURCES by lazy {
     listOf(
+        Pururin::class,
+        EightMuses::class,
         NHentai::class,
+        Lanraragi::class,
     )
 }
 
@@ -28,9 +34,19 @@ fun handleSourceLibrary() {
         .map { it.value.sourceId }
         .sorted()
 
+    lanraragiSourceIds = AndroidSourceManager.currentDelegatedSources
+        .filter {
+            it.value.newSourceClass == Lanraragi::class
+        }
+        .map { it.value.sourceId }
+        .sorted()
+
     LIBRARY_UPDATE_EXCLUDED_SOURCES = listOf(
         EH_SOURCE_ID,
         EXH_SOURCE_ID,
     ) +
+        // KMK -->
+        PURURIN_IDS +
+        // KMK <--
         nHentaiSourceIds
 }

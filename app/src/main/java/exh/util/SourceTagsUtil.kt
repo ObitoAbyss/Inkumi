@@ -10,10 +10,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.graphics.toColorInt
 import exh.metadata.metadata.EHentaiSearchMetadata
 import exh.metadata.metadata.base.RaisedTag
+import exh.source.LANRARAGI_IDS
 import exh.source.NHENTAI_IDS
-import exh.source.PURURIN_SOURCE_ID
+import exh.source.PURURIN_IDS
 import exh.source.TSUMINO_SOURCE_ID
 import exh.source.eHentaiSourceIds
+import exh.source.lanraragiSourceIds
 import exh.source.nHentaiSourceIds
 import tachiyomi.presentation.core.icons.FlagEmoji.Companion.getEmojiLangFlag
 import java.util.Locale
@@ -29,8 +31,10 @@ object SourceTagsUtil {
             sourceId in eHentaiSourceIds ||
             sourceId in nHentaiSourceIds ||
             sourceId in NHENTAI_IDS ||
-            sourceId == PURURIN_SOURCE_ID ||
-            sourceId == TSUMINO_SOURCE_ID
+            sourceId in PURURIN_IDS ||
+            sourceId == TSUMINO_SOURCE_ID ||
+            sourceId in lanraragiSourceIds ||
+            sourceId in LANRARAGI_IDS
         ) {
             val parsed = when {
                 fullTag != null -> parseTag(fullTag)
@@ -40,7 +44,7 @@ object SourceTagsUtil {
             if (parsed?.namespace != null) {
                 when (sourceId) {
                     in nHentaiSourceIds, in NHENTAI_IDS -> wrapTagNHentai(parsed.namespace!!, parsed.name.substringBefore('|').trim())
-                    PURURIN_SOURCE_ID -> parsed.name.substringBefore('|').trim()
+                    in PURURIN_IDS -> parsed.name.substringBefore('|').trim()
                     TSUMINO_SOURCE_ID -> wrapTagTsumino(parsed.namespace!!, parsed.name.substringBefore('|').trim())
                     else -> wrapTag(parsed.namespace!!, parsed.name.substringBefore('|').trim())
                 }

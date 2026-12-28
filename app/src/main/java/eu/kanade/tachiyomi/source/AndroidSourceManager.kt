@@ -13,20 +13,27 @@ import eu.kanade.tachiyomi.data.novel.NovelPluginSource
 import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.source.online.all.EHentai
+import eu.kanade.tachiyomi.source.online.all.Lanraragi
 import eu.kanade.tachiyomi.source.online.all.MergedSource
 import eu.kanade.tachiyomi.source.online.all.NHentai
+import eu.kanade.tachiyomi.source.online.all.Pururin
 import eu.kanade.tachiyomi.source.online.all.komga.Komga
+import eu.kanade.tachiyomi.source.online.english.EightMuses
 import exh.log.xLogD
 import exh.log.xLogE
 import exh.source.BlacklistedSources
 import exh.source.DelegatedHttpSource
 import exh.source.EHENTAI_EXT_SOURCES
+import exh.source.EIGHTMUSES_IDS
+import exh.source.EIGHTMUSES_SOURCE_ID
 import exh.source.EXHENTAI_EXT_SOURCES
 import exh.source.EnhancedHttpSource
 import exh.source.ExhPreferences
 import exh.source.KOMGA_SOURCE_ID
+import exh.source.LANRARAGI_IDS
 import exh.source.MERGED_SOURCE_ID
 import exh.source.NHENTAI_IDS
+import exh.source.PURURIN_IDS
 import exh.source.handleSourceLibrary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -382,10 +389,28 @@ class AndroidSourceManager(
          */
         val DELEGATED_SOURCES = listOf(
             DelegatedSource(
+                "Pururin",
+                fillInSourceId,
+                PURURIN_IDS,
+                Pururin::class,
+            ),
+            DelegatedSource(
+                "8Muses",
+                EIGHTMUSES_SOURCE_ID,
+                EIGHTMUSES_IDS,
+                EightMuses::class,
+            ),
+            DelegatedSource(
                 "NHentai",
                 fillInSourceId,
                 NHENTAI_IDS,
                 NHentai::class,
+            ),
+            DelegatedSource(
+                "LANraragi",
+                fillInSourceId,
+                LANRARAGI_IDS,
+                Lanraragi::class,
             ),
         )
         // KMK <--
