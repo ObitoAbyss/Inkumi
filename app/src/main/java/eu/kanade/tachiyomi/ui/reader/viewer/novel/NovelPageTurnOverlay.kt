@@ -103,10 +103,10 @@ internal class NovelPageTurnOverlay(context: Context) : View(context) {
         val apply: (Float) -> Unit
         when (animation) {
             PageTurnAnimation.SLIDE_HORIZONTAL -> {
-                // Forward pulls the page off the right edge; backward pushes it in from the left —
-                // the mirror a turned-back page should read as.
+                // Forward pulls the page off the left edge; backward pushes it off the right —
+                // matching SLIDE_VERTICAL's leading-edge exit and natural reading direction.
                 from = 0f
-                to = (if (forward) 1 else -1) * parent.width.toFloat()
+                to = (if (forward) -1 else 1) * parent.width.toFloat()
                 apply = { t -> translationX = t }
             }
             PageTurnAnimation.SLIDE_VERTICAL -> {

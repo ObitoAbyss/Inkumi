@@ -622,6 +622,7 @@ internal class NovelWebViewer(
     private var tts: NovelTts? = null
     private var speakAfterLoad = false
     private var ttsRateJob: Job? = null
+    private var ttsEnabledJob: Job? = null
     // KMK <--
 
     /** Cancelled in [destroy]: the auto-scroll enable/speed subscription. */
@@ -658,7 +659,7 @@ internal class NovelWebViewer(
             pagedAutoTurnJob = activity.lifecycleScope.launch {
                 while (isActive) {
                     delay((seconds * 1000).toLong())
-                    if (isPagedMode) nextSection()
+                    if (isPagedMode) step(volumeForward = true)
                 }
             }
         }
@@ -899,6 +900,7 @@ internal class NovelWebViewer(
         // `requestFocusNodeHref` reply carries the src instead. An external image — a CDN plate the
         // publisher linked in — is not this book's art, so it opens no viewer at all.
         setOnLongClickListener { _ ->
+            if (!readerPrefs.readWithLongTap().get()) return@setOnLongClickListener false
             when (hitTestResult.type) {
                 WebView.HitTestResult.IMAGE_TYPE -> hitTestResult.extra?.let(::openImageViewer) ?: false
                 WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE -> {
@@ -961,6 +963,7 @@ internal class NovelWebViewer(
      * @return whether the press was claimed, so a selection does not also start underneath it.
      */
     private fun openImageViewer(imageUrl: String): Boolean {
+        if (!readerPrefs.readWithLongTap().get()) return false
         if (!EpubArchiveUrls.isArchiveUrl(imageUrl) &&
             !imageUrl.startsWith(INLINED_DATA_IMAGE, ignoreCase = true)
         ) {
@@ -1307,6 +1310,9 @@ internal class NovelWebViewer(
         pageCountJob = null
         ttsRateJob?.cancel()
         ttsRateJob = null
+        ttsEnabledJob?.cancel()
+        ttsEnabledJob = null
+        pageTurnOverlay.cancel()
         // Read-aloud holds the audio focus through the engine; release it with the viewer.
         tts?.shutdown()
         tts = null
@@ -1728,12 +1734,10 @@ internal class NovelWebViewer(
         val pos = PointF(x / width, y / height)
         when (navigator.getAction(pos)) {
             ViewerNavigation.NavigationRegion.MENU -> activity.toggleMenu()
-            ViewerNavigation.NavigationRegion.NEXT,
-            ViewerNavigation.NavigationRegion.RIGHT,
-            -> step(volumeForward = true)
-            ViewerNavigation.NavigationRegion.PREV,
-            ViewerNavigation.NavigationRegion.LEFT,
-            -> step(volumeForward = false)
+            ViewerNavigation.NavigationRegion.NEXT -> step(volumeForward = true)
+            ViewerNavigation.NavigationRegion.PREV -> step(volumeForward = false)
+            ViewerNavigation.NavigationRegion.RIGHT -> step(volumeForward = !isReversed)
+            ViewerNavigation.NavigationRegion.LEFT -> step(volumeForward = isReversed)
         }
     }
 
@@ -2527,7 +2531,12 @@ internal class NovelWebViewer(
                     applyPendingPosition()
                     // Highlights ride the paged callback too — this branch returns before the
                     // continuous path's post-finish block below.
+                    syncAutoScroll()
                     applyHighlights()
+                    if (speakAfterLoad) {
+                        speakAfterLoad = false
+                        view.postDelayed({ if (novelPrefs.ttsEnabled.get()) speakCurrentDocument() }, TTS_SPEAK_DELAY_MS)
+                    }
                 }
                 return
             }
@@ -2771,17 +2780,21 @@ internal class NovelWebViewer(
         // stopped otherwise. Started after each document load too (see onPageFinished).
         autoScrollJob = activity.lifecycleScope.launch {
             merge(
-                novelPrefs.autoScrollEnabled.changes(),
-                novelPrefs.autoScrollSpeedDp.changes(),
-            ).drop(1).collect { syncAutoScroll() }
+                novelPrefs.autoScrollEnabled.changes().drop(1),
+                novelPrefs.autoScrollSpeedDp.changes().drop(1),
+            ).collect { syncAutoScroll() }
         }
         // KMK --> The read-aloud engine: constructed with the viewer, driven by the viewer's own
         // document-advance paths, torn down in destroy(). A rate change mid-speech restarts the
         // current document's queue on the new rate.
         tts = NovelTts(activity, main = { activity.runOnUiThread(it) }, onDocumentEnd = {
-            speakAfterLoad = true
-            advanceDocument()
+            onTtsDocumentEnd()
         })
+        ttsEnabledJob = activity.lifecycleScope.launch {
+            novelPrefs.ttsEnabled.changes().drop(1).collect { enabled ->
+                if (enabled) speakCurrentDocument() else stopSpeaking()
+            }
+        }
         ttsRateJob = activity.lifecycleScope.launch {
             novelPrefs.ttsRate.changes().drop(1).collect {
                 if (tts?.active == true) speakCurrentDocument()
