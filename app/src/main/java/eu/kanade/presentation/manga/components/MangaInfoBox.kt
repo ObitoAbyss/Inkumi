@@ -1,5 +1,7 @@
 package eu.kanade.presentation.manga.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,18 +34,21 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableFloatState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
@@ -57,7 +62,9 @@ import coil3.Image
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import eu.kanade.presentation.components.DropdownMenu
+import eu.kanade.presentation.util.mangaCoverFullSourceSharedElement
 import eu.kanade.presentation.util.mangaCoverSharedElement
+import eu.kanade.presentation.util.rememberIsNavTransitionRunning
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.util.system.copyToClipboard
@@ -110,41 +117,87 @@ fun MangaInfoBox(
             .data(manga)
             .build()
     }
+    val isHeroTransitionRunning = rememberIsNavTransitionRunning()
+    var pendingCoverRatio by remember(manga.id, manga.coverLastModified) { mutableStateOf<Float?>(null) }
+    LaunchedEffect(isHeroTransitionRunning, pendingCoverRatio) {
+        if (!isHeroTransitionRunning) {
+            pendingCoverRatio?.let { ratio ->
+                coverRatio.floatValue = ratio
+                pendingCoverRatio = null
+            }
+        }
+    }
+    val updateCoverRatio: (Float) -> Unit = { ratio ->
+        if (ratio > 0f && ratio.isFinite()) {
+            if (isHeroTransitionRunning) {
+                pendingCoverRatio = ratio
+            } else {
+                coverRatio.floatValue = ratio
+            }
+        }
+    }
+    val backdropAlpha by animateFloatAsState(
+        targetValue = if (isHeroTransitionRunning) 0f else 0.2f,
+        animationSpec = tween(durationMillis = if (isHeroTransitionRunning) 0 else 180),
+        label = "manga_info_backdrop_alpha",
+    )
+    val fullCoverController = LocalFullCoverOverlayController.current
+    val isFullCoverActive by remember(manga.id, fullCoverController) {
+        derivedStateOf { fullCoverController?.activeMangaId == manga.id }
+    }
+    val isFullCoverVisible = isFullCoverActive && fullCoverController?.isVisible == true
+
     Box(modifier = modifier) {
-        // Backdrop
+        // Backdrop tint stays visible immediately; the blurred AsyncImage fades in once the hero
+        // transition settles so real-time blur never churns every alpha-fade frame.
         val backdropGradientColors = listOf(
             Color.Transparent,
             MaterialTheme.colorScheme.background,
         )
-        AsyncImage(
-            model = coverRequest,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            // KMK -->
-            onSuccess = { result ->
-                val image = result.result.image
-                coverRatio.floatValue = image.height.toFloat() / image.width
-            },
-            // KMK <--
+        Box(
             modifier = Modifier
                 .matchParentSize()
+                .background(MaterialTheme.colorScheme.surfaceTint.copy(alpha = 0.08f))
                 .drawWithContent {
                     drawContent()
                     drawRect(
                         brush = Brush.verticalGradient(
                             colors = backdropGradientColors,
-                            // KMK -->
                             startY = size.height / 2,
-                            // KMK <--
                         ),
                     )
-                }
-                // KMK -->
-                .background(MaterialTheme.colorScheme.surfaceTint.copy(alpha = 0.4f))
-                .blur(if (shouldCensor) 16.dp else 7.dp)
-                // KMK <--
-                .alpha(0.2f),
+                },
         )
+        if (!isHeroTransitionRunning || backdropAlpha > 0f) {
+            AsyncImage(
+                model = coverRequest,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                onSuccess = { result ->
+                    val image = result.result.image
+                    if (image.width > 0 && image.height > 0) {
+                        updateCoverRatio(image.height.toFloat() / image.width)
+                    }
+                },
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        alpha = backdropAlpha
+                        compositingStrategy = CompositingStrategy.Offscreen
+                    }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                colors = backdropGradientColors,
+                                startY = size.height / 2,
+                            ),
+                        )
+                    }
+                    .background(MaterialTheme.colorScheme.surfaceTint.copy(alpha = 0.4f))
+                    .blur(if (shouldCensor) 16.dp else 7.dp),
+            )
+        }
 
         // Manga & source info
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
@@ -165,6 +218,9 @@ fun MangaInfoBox(
                     onSourceClick = onSourceClick,
                     onCoverLoaded = onCoverLoaded,
                     coverRatio = coverRatio,
+                    onCoverRatioResolved = updateCoverRatio,
+                    isFullCoverActive = isFullCoverActive,
+                    isFullCoverVisible = isFullCoverVisible,
                     usePanoramaCover = usePanoramaCover,
                     topAlignCover = topAlignCover,
                     showCoverSpinner = coverLoadingSpinner,
@@ -188,6 +244,9 @@ fun MangaInfoBox(
                     onSourceClick = onSourceClick,
                     onCoverLoaded = onCoverLoaded,
                     coverRatio = coverRatio,
+                    onCoverRatioResolved = updateCoverRatio,
+                    isFullCoverActive = isFullCoverActive,
+                    isFullCoverVisible = isFullCoverVisible,
                     usePanoramaCover = usePanoramaCover,
                     showCoverSpinner = coverLoadingSpinner,
                     // KMK <--
@@ -215,6 +274,9 @@ private fun MangaAndSourceTitlesLarge(
     onSourceClick: () -> Unit,
     onCoverLoaded: (DomainMangaCover, Image) -> Unit,
     coverRatio: MutableFloatState,
+    onCoverRatioResolved: (Float) -> Unit,
+    isFullCoverActive: Boolean,
+    isFullCoverVisible: Boolean,
     usePanoramaCover: Boolean = false,
     showCoverSpinner: Boolean = true,
     // KMK <--
@@ -223,6 +285,11 @@ private fun MangaAndSourceTitlesLarge(
     // KMK -->
     val censorEnabledLarge by globalAppGraph.uiPreferences.censorLewdManga().collectAsState()
     val shouldCensorLarge = censorEnabledLarge && manga.isLewd()
+    val coverTemplate = if (usePanoramaCover && coverRatio.floatValue <= RatioSwitchToPanorama) {
+        MangaCover.Panorama
+    } else {
+        MangaCover.Book
+    }
     // KMK <--
     Column(
         modifier = Modifier
@@ -230,51 +297,43 @@ private fun MangaAndSourceTitlesLarge(
             .padding(start = 16.dp, top = appBarPadding + 16.dp, end = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // KMK -->
-        if (usePanoramaCover && coverRatio.floatValue <= RatioSwitchToPanorama) {
-            MangaCover.Panorama(
-                modifier = Modifier
-                    .fillMaxWidth(0.65f)
-                    .mangaCoverSharedElement(mangaId = manga.id, isDestination = true)
-                    .then(if (shouldCensorLarge) Modifier.blur(16.dp) else Modifier),
-                data = coverRequest,
-                contentDescription = stringResource(MR.strings.manga_cover),
-                onClick = onCoverClick,
-                // KMK -->
-                onCoverLoaded = { mangaCover, result ->
-                    val image = result.result.image
-                    coverRatio.floatValue = image.height.toFloat() / image.width
-                    onCoverLoaded(mangaCover, image)
-                },
-                showLoadingSpinner = showCoverSpinner,
-                // Show the cover whole: size the box to the cover's true ratio instead of
-                // cropping its borders to the template's fixed one.
-                useImageRatio = true,
-                // KMK <--
-            )
-        } else {
-            // KMK <--
-            MangaCover.Book(
-                modifier = Modifier
-                    .fillMaxWidth(0.65f)
-                    .mangaCoverSharedElement(mangaId = manga.id, isDestination = true)
-                    .then(if (shouldCensorLarge) Modifier.blur(16.dp) else Modifier),
-                data = coverRequest,
-                contentDescription = stringResource(MR.strings.manga_cover),
-                onClick = onCoverClick,
-                // KMK -->
-                onCoverLoaded = { mangaCover, result ->
-                    val image = result.result.image
-                    coverRatio.floatValue = image.height.toFloat() / image.width
-                    onCoverLoaded(mangaCover, image)
-                },
-                showLoadingSpinner = showCoverSpinner,
-                // Show the cover whole: size the box to the cover's true ratio instead of
-                // cropping its borders to the template's fixed one.
-                useImageRatio = true,
-                // KMK <--
-            )
-        }
+        // Single MangaCover call site so switching ratio/template never destroys the sharedElement node.
+        coverTemplate(
+            modifier = Modifier
+                .fillMaxWidth(0.65f)
+                .then(
+                    if (isFullCoverActive) {
+                        Modifier.mangaCoverFullSourceSharedElement(
+                            mangaId = manga.id,
+                            isFullCoverVisible = isFullCoverVisible,
+                            isActive = true,
+                        )
+                    } else {
+                        Modifier.mangaCoverSharedElement(mangaId = manga.id, isDestination = true)
+                    },
+                )
+                .then(
+                    if (shouldCensorLarge) {
+                        Modifier
+                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                            .blur(16.dp)
+                    } else {
+                        Modifier
+                    },
+                ),
+            data = coverRequest,
+            contentDescription = stringResource(MR.strings.manga_cover),
+            onClick = onCoverClick,
+            onCoverLoaded = { mangaCover, result ->
+                val image = result.result.image
+                if (image.width > 0 && image.height > 0) {
+                    onCoverRatioResolved(image.height.toFloat() / image.width)
+                }
+                onCoverLoaded(mangaCover, image)
+            },
+            showLoadingSpinner = showCoverSpinner,
+            useImageRatio = true,
+        )
         Spacer(modifier = Modifier.height(16.dp))
         MangaContentInfo(
             title = manga.title,
@@ -314,6 +373,9 @@ private fun MangaAndSourceTitlesSmall(
     onSourceClick: () -> Unit,
     onCoverLoaded: (DomainMangaCover, Image) -> Unit,
     coverRatio: MutableFloatState,
+    onCoverRatioResolved: (Float) -> Unit,
+    isFullCoverActive: Boolean,
+    isFullCoverVisible: Boolean,
     usePanoramaCover: Boolean = false,
     topAlignCover: Boolean = false,
     showCoverSpinner: Boolean = true,
@@ -323,6 +385,8 @@ private fun MangaAndSourceTitlesSmall(
     // KMK -->
     val censorEnabledSmall by globalAppGraph.uiPreferences.censorLewdManga().collectAsState()
     val shouldCensorSmall = censorEnabledSmall && manga.isLewd()
+    val isPanorama = usePanoramaCover && coverRatio.floatValue <= RatioSwitchToPanorama
+    val coverTemplate = if (isPanorama) MangaCover.Panorama else MangaCover.Book
     // KMK <--
     Row(
         modifier = Modifier
@@ -331,55 +395,44 @@ private fun MangaAndSourceTitlesSmall(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = if (topAlignCover) Alignment.Top else Alignment.CenterVertically,
     ) {
-        // KMK -->
-        if (usePanoramaCover && coverRatio.floatValue <= RatioSwitchToPanorama) {
-            MangaCover.Panorama(
-                modifier = Modifier
-                    .sizeIn(maxHeight = 100.dp)
-                    .mangaCoverSharedElement(mangaId = manga.id, isDestination = true)
-                    .then(if (shouldCensorSmall) Modifier.blur(16.dp) else Modifier)
-                    .align(if (topAlignCover) Alignment.Top else Alignment.CenterVertically),
-                // KMK <--
-                data = coverRequest,
-                contentDescription = stringResource(MR.strings.manga_cover),
-                onClick = onCoverClick,
-                // KMK -->
-                onCoverLoaded = { mangaCover, result ->
-                    val image = result.result.image
-                    coverRatio.floatValue = image.height.toFloat() / image.width
-                    onCoverLoaded(mangaCover, image)
-                },
-                showLoadingSpinner = showCoverSpinner,
-                // Show the cover whole: size the box to the cover's true ratio instead of
-                // cropping its borders to the template's fixed one.
-                useImageRatio = true,
-                // KMK <--
-            )
-        } else {
-            // KMK <--
-            MangaCover.Book(
-                modifier = Modifier
-                    .sizeIn(maxWidth = 100.dp)
-                    .mangaCoverSharedElement(mangaId = manga.id, isDestination = true)
-                    .then(if (shouldCensorSmall) Modifier.blur(16.dp) else Modifier)
-                    .align(if (topAlignCover) Alignment.Top else Alignment.CenterVertically),
-                // KMK <--
-                data = coverRequest,
-                contentDescription = stringResource(MR.strings.manga_cover),
-                onClick = onCoverClick,
-                // KMK -->
-                onCoverLoaded = { mangaCover, result ->
-                    val image = result.result.image
-                    coverRatio.floatValue = image.height.toFloat() / image.width
-                    onCoverLoaded(mangaCover, image)
-                },
-                showLoadingSpinner = showCoverSpinner,
-                // Show the cover whole: size the box to the cover's true ratio instead of
-                // cropping its borders to the template's fixed one.
-                useImageRatio = true,
-                // KMK <--
-            )
-        }
+        // Single MangaCover call site so switching ratio/template never destroys the sharedElement node.
+        coverTemplate(
+            modifier = Modifier
+                .then(if (isPanorama) Modifier.sizeIn(maxHeight = 100.dp) else Modifier.sizeIn(maxWidth = 100.dp))
+                .then(
+                    if (isFullCoverActive) {
+                        Modifier.mangaCoverFullSourceSharedElement(
+                            mangaId = manga.id,
+                            isFullCoverVisible = isFullCoverVisible,
+                            isActive = true,
+                        )
+                    } else {
+                        Modifier.mangaCoverSharedElement(mangaId = manga.id, isDestination = true)
+                    },
+                )
+                .then(
+                    if (shouldCensorSmall) {
+                        Modifier
+                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                            .blur(16.dp)
+                    } else {
+                        Modifier
+                    },
+                )
+                .align(if (topAlignCover) Alignment.Top else Alignment.CenterVertically),
+            data = coverRequest,
+            contentDescription = stringResource(MR.strings.manga_cover),
+            onClick = onCoverClick,
+            onCoverLoaded = { mangaCover, result ->
+                val image = result.result.image
+                if (image.width > 0 && image.height > 0) {
+                    onCoverRatioResolved(image.height.toFloat() / image.width)
+                }
+                onCoverLoaded(mangaCover, image)
+            },
+            showLoadingSpinner = showCoverSpinner,
+            useImageRatio = true,
+        )
         Column(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {

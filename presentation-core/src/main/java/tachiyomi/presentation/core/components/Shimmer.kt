@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -175,6 +176,7 @@ fun FeedShimmer(modifier: Modifier = Modifier) {
 fun MangaDetailTabletShimmer(
     modifier: Modifier = Modifier,
     coverModifier: Modifier = Modifier,
+    coverRatio: Float = 2f / 3f,
     coverContent: (@Composable (Modifier) -> Unit)? = null,
 ) {
     TwoPanelBox(
@@ -196,7 +198,7 @@ fun MangaDetailTabletShimmer(
                 } else {
                     Box(
                         modifier = slotModifier
-                            .aspectRatio(2f / 3f)
+                            .aspectRatio(coverRatio)
                             .clip(MaterialTheme.shapes.extraSmall)
                             .shimmer(),
                     )
@@ -227,6 +229,8 @@ fun MangaDetailTabletShimmer(
 fun MangaDetailShimmer(
     modifier: Modifier = Modifier,
     coverModifier: Modifier = Modifier,
+    coverRatio: Float = 2f / 3f,
+    isPanorama: Boolean = false,
     coverContent: (@Composable (Modifier) -> Unit)? = null,
 ) {
     Column(
@@ -241,12 +245,19 @@ fun MangaDetailShimmer(
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp),
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
         ) {
-            val slotModifier = coverModifier.size(100.dp, 150.dp)
+            val slotModifier = coverModifier.then(
+                if (isPanorama) {
+                    Modifier.sizeIn(maxHeight = 100.dp)
+                } else {
+                    Modifier.sizeIn(maxWidth = 100.dp)
+                },
+            )
             if (coverContent != null) {
                 coverContent(slotModifier)
             } else {
                 Box(
                     modifier = slotModifier
+                        .aspectRatio(coverRatio)
                         .clip(MaterialTheme.shapes.extraSmall)
                         .shimmer(),
                 )

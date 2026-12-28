@@ -103,8 +103,8 @@ internal fun LibraryList(
                         title = manga.title,
                         isLewd = manga.isLewd(),
                         coverData = coverData,
-                        sharedElementMangaId = manga.id.takeIf { enableSharedElement },
-                        sharedElementInstanceKey = instanceKey.takeIf { enableSharedElement },
+                        sharedElementMangaId = manga.id.takeIf { enableSharedElement && folderCoverModifier === Modifier },
+                        sharedElementInstanceKey = instanceKey.takeIf { enableSharedElement && folderCoverModifier === Modifier },
                         coverSharedModifier = folderCoverModifier,
                         badge = {
                             if (isSearching && entry.seriesName != null) {

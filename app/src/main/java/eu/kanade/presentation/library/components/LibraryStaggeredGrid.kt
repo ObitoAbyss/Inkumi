@@ -170,8 +170,8 @@ internal fun LibraryStaggeredGrid(
                             onClick(libraryItem.libraryManga)
                         },
                         onLongClick = { onLongClick(libraryItem.libraryManga) },
-                        sharedElementMangaId = manga.id.takeIf { enableSharedElement },
-                        sharedElementInstanceKey = instanceKey.takeIf { enableSharedElement },
+                        sharedElementMangaId = manga.id.takeIf { enableSharedElement && folderCoverModifier === Modifier },
+                        sharedElementInstanceKey = instanceKey.takeIf { enableSharedElement && folderCoverModifier === Modifier },
                         coverSharedModifier = folderCoverModifier,
                         modifier = itemModifier,
                     )

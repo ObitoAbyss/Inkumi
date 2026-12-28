@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import eu.kanade.core.preference.PreferenceMutableState
 import eu.kanade.presentation.util.ActiveSharedFolder
+import eu.kanade.presentation.util.FOLDER_FADE_IN_MS
+import eu.kanade.presentation.util.FOLDER_FADE_OUT_MS
 import eu.kanade.presentation.util.LocalFolderAnimatedVisibilityScope
 import eu.kanade.tachiyomi.ui.library.LibraryDisplayEntry
 import eu.kanade.tachiyomi.ui.library.LibraryItem
@@ -255,11 +257,22 @@ fun LibraryPager(
                 if (reducedMotion) {
                     EnterTransition.None togetherWith ExitTransition.None
                 } else {
-                    fadeIn(tween(240)) togetherWith fadeOut(tween(180))
+                    fadeIn(tween(FOLDER_FADE_IN_MS)) togetherWith fadeOut(tween(FOLDER_FADE_OUT_MS))
                 }
             },
             label = "LibraryFolderTransition",
         ) { (showingFolders, subId, currentMode) ->
+            if (isCurrentPage) {
+                LaunchedEffect(transition.currentState, transition.targetState, transition.isRunning) {
+                    if (
+                        !transition.isRunning &&
+                        transition.currentState == transition.targetState &&
+                        ActiveSharedFolder.groupCategoryId != null
+                    ) {
+                        ActiveSharedFolder.clear()
+                    }
+                }
+            }
             CompositionLocalProvider(LocalFolderAnimatedVisibilityScope provides this) {
                 if (showingFolders && folderData != null) {
                     val (folders, looseItems) = folderData

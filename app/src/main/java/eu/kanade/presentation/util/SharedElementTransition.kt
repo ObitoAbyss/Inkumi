@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.BoundsTransform
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -15,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
+import mihon.core.navigation.util.PredictiveBackState
 import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.presentation.core.motion.InkumiMotion
 import tachiyomi.presentation.core.motion.rememberReducedMotion
@@ -118,21 +120,47 @@ object ActiveSharedFolder {
     }
 }
 
+/** Shared duration (ms) for hero cover flight and `MainActivity` screen fade so both finish together. */
+const val HERO_TRANSITION_DURATION_MS = 270
+
+/** Shared durations (ms) for Series/Group folder open/close flight and fade. */
+const val FOLDER_TRANSITION_DURATION_MS = 320
+const val FOLDER_FADE_IN_MS = 280
+const val FOLDER_FADE_OUT_MS = 240
+
 /** Stable shared-element key for a manga cover transitioning to/from `MangaRoute`. */
 fun mangaCoverSharedKey(mangaId: Long): String = "manga-cover-$mangaId"
 
+/** Dedicated shared-element key for the in-window full-screen cover viewer overlay. */
+fun mangaCoverFullSharedKey(mangaId: Long): String = "manga-cover-full-$mangaId"
+
 @OptIn(ExperimentalSharedTransitionApi::class)
-private val MangaCoverBoundsTransform = BoundsTransform { _, _ ->
+internal val MangaCoverBoundsTransform = BoundsTransform { _, _ ->
     tween(
-        durationMillis = InkumiMotion.SCREEN_ENTER,
+        durationMillis = HERO_TRANSITION_DURATION_MS,
         easing = InkumiMotion.EMPHASIZED,
     )
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
+private val FolderBoundsTransform = BoundsTransform { _, _ ->
+    tween(
+        durationMillis = FOLDER_TRANSITION_DURATION_MS,
+        easing = FastOutSlowInEasing,
+    )
+}
+
+/** True while the enclosing root `NavDisplay` enter/exit transition is actively running. */
+@Composable
+fun rememberIsNavTransitionRunning(): Boolean {
+    val transition = (LocalRootNavAnimatedContentScope.current ?: LocalNavAnimatedContentScope.current).transition
+    return transition.isRunning || transition.currentState != transition.targetState
+}
+
 /**
  * Attaches a rounded-corner, non-bouncy shared-element transition to a manga cover strictly when
- * it matches [ActiveSharedManga] (and [LocalIsActiveTab] for source items) and animations are
- * enabled.
+ * it matches [ActiveSharedManga] (and [LocalIsActiveTab] for source items), no folder or
+ * predictive-back transition is active, and animations are enabled.
  *
  * Pass [isDestination] = `true` on `MangaScreen` / `MangaInfoBox` / `MangaDetailShimmer`.
  */
@@ -146,8 +174,16 @@ fun Modifier.mangaCoverSharedElement(
     if (mangaId == null || mangaId <= 0L) return this
     val isActive by remember(mangaId, instanceKey, isDestination) {
         derivedStateOf {
-            ActiveSharedManga.mangaId == mangaId &&
-                (isDestination || ActiveSharedManga.instanceKey == instanceKey)
+            if (
+                PredictiveBackState.isActive ||
+                ActiveSharedFolder.seriesId != null ||
+                ActiveSharedFolder.groupCategoryId != null
+            ) {
+                false
+            } else {
+                ActiveSharedManga.mangaId == mangaId &&
+                    (isDestination || ActiveSharedManga.instanceKey == instanceKey)
+            }
         }
     }
     if (!isActive) return this
@@ -160,6 +196,31 @@ fun Modifier.mangaCoverSharedElement(
         this@mangaCoverSharedElement.sharedElement(
             sharedContentState = rememberSharedContentState(key = mangaCoverSharedKey(mangaId)),
             animatedVisibilityScope = animatedContentScope,
+            boundsTransform = MangaCoverBoundsTransform,
+            clipInOverlayDuringTransition = OverlayClip(shape),
+        )
+    }
+}
+
+/**
+ * Source-side shared element modifier for the in-window full-screen cover viewer overlay.
+ * Kept strictly separate from [mangaCoverSharedElement] via [mangaCoverFullSharedKey].
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun Modifier.mangaCoverFullSourceSharedElement(
+    mangaId: Long,
+    isFullCoverVisible: Boolean,
+    isActive: Boolean,
+): Modifier {
+    if (!isActive || mangaId <= 0L) return this
+    val sharedTransitionScope = LocalSharedTransitionScope.current ?: return this
+    if (rememberReducedMotion()) return this
+    val shape = MaterialTheme.shapes.extraSmall
+    return with(sharedTransitionScope) {
+        this@mangaCoverFullSourceSharedElement.sharedElementWithCallerManagedVisibility(
+            sharedContentState = rememberSharedContentState(key = mangaCoverFullSharedKey(mangaId)),
+            visible = !isFullCoverVisible,
             boundsTransform = MangaCoverBoundsTransform,
             clipInOverlayDuringTransition = OverlayClip(shape),
         )
@@ -198,14 +259,14 @@ fun Modifier.seriesFolderSharedElement(
             this@seriesFolderSharedElement.sharedBounds(
                 sharedContentState = rememberSharedContentState(key = key),
                 animatedVisibilityScope = animatedContentScope,
-                boundsTransform = MangaCoverBoundsTransform,
+                boundsTransform = FolderBoundsTransform,
                 clipInOverlayDuringTransition = OverlayClip(shape),
             )
         } else {
             this@seriesFolderSharedElement.sharedElement(
                 sharedContentState = rememberSharedContentState(key = key),
                 animatedVisibilityScope = animatedContentScope,
-                boundsTransform = MangaCoverBoundsTransform,
+                boundsTransform = FolderBoundsTransform,
                 clipInOverlayDuringTransition = OverlayClip(shape),
             )
         }
@@ -235,7 +296,7 @@ fun Modifier.groupFolderSharedElement(
         this@groupFolderSharedElement.sharedElement(
             sharedContentState = rememberSharedContentState(key = "group-folder-$categoryId-manga-$mangaId"),
             animatedVisibilityScope = animatedContentScope,
-            boundsTransform = MangaCoverBoundsTransform,
+            boundsTransform = FolderBoundsTransform,
             clipInOverlayDuringTransition = OverlayClip(shape),
         )
     }

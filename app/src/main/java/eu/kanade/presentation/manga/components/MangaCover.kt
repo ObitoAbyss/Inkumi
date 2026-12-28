@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
+import coil3.request.ImageRequest
 import eu.kanade.presentation.manga.components.MangaCover.Companion.COVER_TEMPLATE_SIZE_BIG
 import eu.kanade.presentation.manga.components.MangaCover.Companion.COVER_TEMPLATE_SIZE_MEDIUM
 import eu.kanade.presentation.manga.components.MangaCover.Companion.COVER_TEMPLATE_SIZE_NORMAL
@@ -90,8 +91,24 @@ enum class MangaCover(val ratio: Float) {
         }
         var loadState by remember(dataKey) { mutableStateOf<AsyncImagePainter.State>(AsyncImagePainter.State.Empty) }
         val succeed = loadState is AsyncImagePainter.State.Success
-        /** True w/h of the decoded cover once [useImageRatio] has seen it; null keeps the template ratio. */
-        var imageRatio by remember(dataKey) { mutableStateOf<Float?>(null) }
+        /** True w/h of the decoded cover once [useImageRatio] has seen it; pre-seeded from cache when available. */
+        val initialImageRatio = if (useImageRatio) {
+            val cachedRatio = when (data) {
+                is DomainMangaCover -> data.ratio
+                is Manga -> data.asMangaCover().ratio
+                is ImageRequest -> when (val inner = data.data) {
+                    is DomainMangaCover -> inner.ratio
+                    is Manga -> inner.asMangaCover().ratio
+                    else -> null
+                }
+                else -> null
+            }
+            cachedRatio?.takeIf { it > 0f }
+                ?.coerceIn(DomainMangaCover.MIN_COVER_RATIO, DomainMangaCover.MAX_COVER_RATIO)
+        } else {
+            null
+        }
+        var imageRatio by remember(dataKey) { mutableStateOf(initialImageRatio) }
         // KMK <--
 
         val modifierColored = modifier

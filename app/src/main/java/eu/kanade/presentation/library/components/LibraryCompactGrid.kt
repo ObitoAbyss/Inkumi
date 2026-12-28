@@ -94,8 +94,8 @@ internal fun LibraryCompactGrid(
                         title = manga.title.takeIf { showTitle },
                         isLewd = manga.isLewd(),
                         coverData = coverData,
-                        sharedElementMangaId = manga.id.takeIf { enableSharedElement },
-                        sharedElementInstanceKey = instanceKey.takeIf { enableSharedElement },
+                        sharedElementMangaId = manga.id.takeIf { enableSharedElement && folderCoverModifier === Modifier },
+                        sharedElementInstanceKey = instanceKey.takeIf { enableSharedElement && folderCoverModifier === Modifier },
                         coverSharedModifier = folderCoverModifier,
                         coverBadgeStart = {
                             DownloadsBadge(count = libraryItem.downloadCount)

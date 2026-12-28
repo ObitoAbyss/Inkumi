@@ -59,6 +59,7 @@ fun TachiyomiTheme(
     appTheme: AppTheme? = null,
     amoled: Boolean? = null,
     typography: Typography = MaterialTheme.typography,
+    animate: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     if (seedColor == null) {
@@ -71,7 +72,7 @@ fun TachiyomiTheme(
             isAmoled = isAmoled,
             style = uiPreferences.themeCoverBasedStyle().get(),
             typography = typography,
-            animate = true,
+            animate = animate,
             content = content,
         )
     }

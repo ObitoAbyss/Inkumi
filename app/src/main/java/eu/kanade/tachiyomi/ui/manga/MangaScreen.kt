@@ -9,9 +9,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.EnterExitState
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -33,11 +35,9 @@ import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.result.LocalResultEventBus
 import androidx.navigation3.runtime.result.ResultEventBus
+import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import com.materialkolor.ktx.blend
-import dev.chrisbanes.haze.HazeDefaults
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.hazeEffect
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.core.util.ifSourcesLoaded
@@ -61,6 +61,7 @@ import eu.kanade.presentation.manga.components.StopRereadDialog
 import eu.kanade.presentation.more.settings.screen.SettingsEhRoute
 import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.presentation.util.ActiveSharedManga
+import eu.kanade.presentation.util.LocalRootNavAnimatedContentScope
 import eu.kanade.presentation.util.mangaCoverSharedElement
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.Source
@@ -102,10 +103,13 @@ import tachiyomi.core.common.util.lang.launchIO
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.source.model.StubSource
+import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.screens.LoadingScreen
+import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.source.local.isLocal
+import tachiyomi.domain.manga.model.MangaCover as DomainMangaCover
 
 @Composable
 fun MangaScreen(
@@ -130,18 +134,41 @@ fun MangaScreen(
     val isTabletUi = isTabletUi()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val navAnimatedScope = LocalRootNavAnimatedContentScope.current ?: LocalNavAnimatedContentScope.current
+    val navTransition = navAnimatedScope.transition
+    val isNavTransitionRunning = navTransition.isRunning || navTransition.currentState != navTransition.targetState
+    val isEntering = isNavTransitionRunning && navTransition.targetState == EnterExitState.Visible
 
+    DisposableEffect(mangaId) {
+        onDispose {
+            if (
+                ActiveSharedManga.mangaId == mangaId &&
+                backStack.none { it is MangaRoute && it.mangaId == mangaId }
+            ) {
+                ActiveSharedManga.clear()
+            }
+        }
+    }
+
+    val usePanoramaCover by globalAppGraph.uiPreferences.usePanoramaCoverMangaInfo().collectAsState()
     val shimmerCoverModifier = Modifier.mangaCoverSharedElement(
         mangaId = mangaId,
         isDestination = true,
     )
     val cachedCoverData = ActiveSharedManga.coverData?.takeIf { ActiveSharedManga.mangaId == mangaId }
+    val cachedRatio = cachedCoverData?.ratio
+        ?.takeIf { it > 0f }
+        ?.coerceIn(DomainMangaCover.MIN_COVER_RATIO, DomainMangaCover.MAX_COVER_RATIO)
+        ?: DomainMangaCover.DEFAULT_COVER_RATIO
+    val isCachedPanorama = usePanoramaCover && (1f / cachedRatio) <= eu.kanade.presentation.manga.components.RatioSwitchToPanorama
+    val shimmerCoverTemplate = if (isCachedPanorama) MangaCover.Panorama else MangaCover.Book
     val shimmerCoverContent: (@Composable (Modifier) -> Unit)? = cachedCoverData?.let { cover ->
         { mod ->
-            MangaCover.Book(
+            shimmerCoverTemplate(
                 modifier = mod,
                 data = cover,
                 showLoadingSpinner = false,
+                useImageRatio = true,
             )
         }
     }
@@ -150,11 +177,14 @@ fun MangaScreen(
         if (isTabletUi) {
             tachiyomi.presentation.core.components.MangaDetailTabletShimmer(
                 coverModifier = shimmerCoverModifier,
+                coverRatio = cachedRatio,
                 coverContent = shimmerCoverContent,
             )
         } else {
             tachiyomi.presentation.core.components.MangaDetailShimmer(
                 coverModifier = shimmerCoverModifier,
+                coverRatio = cachedRatio,
+                isPanorama = isCachedPanorama,
                 coverContent = shimmerCoverContent,
             )
         }
@@ -173,18 +203,28 @@ fun MangaScreen(
     val state by screenModel.state.collectAsStateWithLifecycle()
     val reducedMotion = tachiyomi.presentation.core.motion.rememberReducedMotion()
 
-    // Swap directly between shimmer and MangaDetailContent (no Crossfade delay) so Compose
-    // always finds the destination shared-element cover on frame 1 even while DB is loading.
+    // Hold shimmer until the enter transition settles if this entry started in Loading, so
+    // Compose never tears down and recreates the destination sharedElement node mid-flight.
+    // Already-ready State.Success entries bypass shimmer and render MangaDetailContent on frame 1.
     val successState = state as? MangaViewModel.State.Success
-    if (successState == null) {
+    val holdShimmer = remember(mangaId) { mutableStateOf(successState == null && isEntering) }
+    LaunchedEffect(isEntering) {
+        if (!isEntering) {
+            holdShimmer.value = false
+        }
+    }
+    if (successState == null || holdShimmer.value) {
         if (isTabletUi) {
             tachiyomi.presentation.core.components.MangaDetailTabletShimmer(
                 coverModifier = shimmerCoverModifier,
+                coverRatio = cachedRatio,
                 coverContent = shimmerCoverContent,
             )
         } else {
             tachiyomi.presentation.core.components.MangaDetailShimmer(
                 coverModifier = shimmerCoverModifier,
+                coverRatio = cachedRatio,
+                isPanorama = isCachedPanorama,
                 coverContent = shimmerCoverContent,
             )
         }
@@ -241,9 +281,17 @@ fun MangaScreen(
         }
     }
 
-    val seedColor = successState.seedColor
+    // Apply cached seedColor synchronously on frame 1, and defer async palette updates (and color
+    // animation) until the hero enter transition finishes so the full tree doesn't recolor mid-flight.
+    var effectiveSeedColor by remember(mangaId) { mutableStateOf(successState.seedColor) }
+    LaunchedEffect(successState.seedColor, isNavTransitionRunning) {
+        if (!isNavTransitionRunning) {
+            effectiveSeedColor = successState.seedColor
+        }
+    }
     TachiyomiTheme(
-        seedColor = seedColor.takeIf { screenModel.themeCoverBased },
+        seedColor = effectiveSeedColor.takeIf { screenModel.themeCoverBased },
+        animate = !isNavTransitionRunning,
     ) {
         content()
     }
@@ -298,7 +346,13 @@ private fun MangaDetailContent(
     // SY <--
 
     // KMK -->
-    val coverRatio = remember { mutableFloatStateOf(1f) }
+    val initialCoverRatio = remember(successState.manga.id) {
+        (ActiveSharedManga.coverData?.ratio ?: successState.manga.asMangaCover().ratio)
+            ?.takeIf { it > 0f }
+            ?.let { 1f / it }
+            ?: 1f
+    }
+    val coverRatio = remember(successState.manga.id) { mutableFloatStateOf(initialCoverRatio) }
     val hazeState = remember { HazeState() }
     val fullCoverBackground = MaterialTheme.colorScheme.surfaceTint.blend(MaterialTheme.colorScheme.surface)
 
@@ -494,7 +548,10 @@ private fun MangaDetailContent(
             ) {
                 // A library entry opens even for a web novel; the browser is not a substitute.
                 SequelPrequelAction.OPEN_LIBRARY -> scope.launch {
-                    screenModel.resolveSequelPrequel(entry)?.let { backStack.add(MangaRoute(it, true)) }
+                    screenModel.resolveSequelPrequel(entry)?.let {
+                        ActiveSharedManga.clear()
+                        backStack.add(MangaRoute(it, true))
+                    }
                         // Tracker-sourced entries (e.g. AniList siteUrl) don't resolve
                         // in-source: open them in the browser instead of no-op.
                         ?: entry.url.takeIf { it.startsWith("http") }?.let { context.openInBrowser(it) }
@@ -598,7 +655,10 @@ private fun MangaDetailContent(
                 duplicates = dialog.duplicates,
                 onDismissRequest = onDismissRequest,
                 onConfirm = { screenModel.toggleFavorite(onRemoved = {}, checkDuplicate = false) },
-                onOpenManga = { backStack.add(MangaRoute(it.id)) },
+                onOpenManga = {
+                    ActiveSharedManga.clear()
+                    backStack.add(MangaRoute(it.id))
+                },
                 onMigrate = { screenModel.showMigrateDialog(it) },
                 // KMK -->
                 targetManga = dialog.manga,
@@ -611,7 +671,10 @@ private fun MangaDetailContent(
                 current = dialog.current,
                 target = dialog.target,
                 // Initiated from the context of [dialog.target] so we show [dialog.current].
-                onClickTitle = { backStack.add(MangaRoute(dialog.current.id)) },
+                onClickTitle = {
+                    ActiveSharedManga.clear()
+                    backStack.add(MangaRoute(dialog.current.id))
+                },
                 onDismissRequest = onDismissRequest,
             )
         }
@@ -693,15 +756,8 @@ private fun MangaDetailContent(
                     },
                     onDismissRequest = onDismissRequest,
                     // KMK -->
-                    modifier = Modifier
-                        .hazeEffect(
-                            state = hazeState,
-                            style = HazeStyle(
-                                backgroundColor = Color.Transparent,
-                                tint = HazeDefaults.tint(fullCoverBackground),
-                                blurRadius = 10.dp,
-                            ),
-                        ),
+                    hazeState = hazeState,
+                    backgroundColor = fullCoverBackground,
                     // KMK <--
                 )
                 // KMK -->
@@ -766,7 +822,10 @@ private fun MangaDetailContent(
                 onPositiveClick = screenModel::updateMergeSettings,
                 // KMK -->
                 onOpenEntryClick = { merge ->
-                    merge.mangaId?.let { backStack.add(MangaRoute(it)) }
+                    merge.mangaId?.let {
+                        ActiveSharedManga.clear()
+                        backStack.add(MangaRoute(it))
+                    }
                 },
                 // KMK <--
             )

@@ -66,6 +66,9 @@ import eu.kanade.presentation.library.components.rememberLibraryScrollPositionSt
 import eu.kanade.presentation.manga.components.LibraryBottomActionMenu
 import eu.kanade.presentation.more.onboarding.GETTING_STARTED_URL
 import eu.kanade.presentation.util.ActiveSharedFolder
+import eu.kanade.presentation.util.ActiveSharedManga
+import eu.kanade.presentation.util.FOLDER_FADE_IN_MS
+import eu.kanade.presentation.util.FOLDER_FADE_OUT_MS
 import eu.kanade.presentation.util.LocalFolderAnimatedVisibilityScope
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
@@ -244,7 +247,10 @@ fun LibraryTab() {
                     SeriesFolderToolbar(
                         folder = folder,
                         selectedCount = state.selection.size,
-                        onNavigateUp = screenModel::closeSeriesFolder,
+                        onNavigateUp = {
+                            ActiveSharedFolder.selectSeries(folder.seriesId)
+                            screenModel.closeSeriesFolder()
+                        },
                         onClickUnselectAll = screenModel::clearSelection,
                         onClickSelectAll = screenModel::selectAll,
                         onClickInvertSelection = screenModel::invertSelection,
@@ -287,7 +293,10 @@ fun LibraryTab() {
                             scope.launch {
                                 val randomItem = screenModel.getRandomLibraryItemForCurrentCategory()
                                 if (randomItem != null) {
-                                    if (canNavigate()) backStack.add(MangaRoute(randomItem.libraryManga.manga.id))
+                                    if (canNavigate()) {
+                                        ActiveSharedManga.clear()
+                                        backStack.add(MangaRoute(randomItem.libraryManga.manga.id))
+                                    }
                                 } else {
                                     snackbarHostState.showSnackbar(
                                         context.stringResource(MR.strings.information_no_entries_found),
@@ -493,11 +502,20 @@ fun LibraryTab() {
                             androidx.compose.animation.EnterTransition.None togetherWith
                                 androidx.compose.animation.ExitTransition.None
                         } else {
-                            fadeIn(tween(240)) togetherWith fadeOut(tween(180))
+                            fadeIn(tween(FOLDER_FADE_IN_MS)) togetherWith fadeOut(tween(FOLDER_FADE_OUT_MS))
                         }
                     },
                     label = "SeriesFolderContentTransition",
                 ) { folder ->
+                    LaunchedEffect(transition.currentState, transition.targetState, transition.isRunning) {
+                        if (
+                            !transition.isRunning &&
+                            transition.currentState == transition.targetState &&
+                            ActiveSharedFolder.seriesId != null
+                        ) {
+                            ActiveSharedFolder.clear()
+                        }
+                    }
                     CompositionLocalProvider(LocalFolderAnimatedVisibilityScope provides this) {
                         if (folder != null) {
                             SeriesFolderContent(
@@ -843,9 +861,28 @@ fun LibraryTab() {
         when {
             state.selectionMode -> screenModel.clearSelection()
             state.searchQuery != null -> screenModel.search(null)
-            state.activeSeriesId != null -> screenModel.closeSeriesFolder()
+            state.activeSeriesId != null -> {
+                state.activeSeriesId?.let(ActiveSharedFolder::selectSeries)
+                screenModel.closeSeriesFolder()
+            }
             // KMK -->
-            state.activeSubCategoryId != null -> screenModel.selectSubcategory(null)
+            state.activeSubCategoryId != null -> {
+                val subId = state.activeSubCategoryId
+                if (subId != null) {
+                    val previewIds = state.activeCategory
+                        ?.let { cat ->
+                            state.getFolderViewData(cat).first
+                                .firstOrNull { (sub, _) -> sub.id == subId }
+                                ?.second
+                                ?.take(4)
+                                ?.map { it.libraryManga.manga.id }
+                                ?.toSet()
+                        }
+                        .orEmpty()
+                    ActiveSharedFolder.selectGroup(subId, previewIds)
+                }
+                screenModel.selectSubcategory(null)
+            }
             // KMK <--
         }
     }
