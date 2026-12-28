@@ -1,7 +1,10 @@
 // KMK -->
 package eu.kanade.tachiyomi.ui.reader.viewer.webgpu
 
+import androidx.webgpu.GPUBindGroupEntry
+import androidx.webgpu.GPUTextureView
 import ca.mpreg.webgpuviewer.filter.FilterBrightnessContrast
+import ca.mpreg.webgpuviewer.filter.FilterFullscreen
 import ca.mpreg.webgpuviewer.filter.FilterGrayscale
 import ca.mpreg.webgpuviewer.filter.FilterHlg
 import ca.mpreg.webgpuviewer.filter.FilterLut3d
@@ -30,11 +33,36 @@ internal fun isSharpenActive(amount: Float): Boolean = amount > 0f
 internal fun isLutActive(hasLut: Boolean, intensity: Float, preset: String): Boolean =
     hasLut && intensity > 0f && preset != WEBGPU_LUT_PRESET_NONE
 
+internal class WebGpuInvertFilter : FilterFullscreen() {
+    override val active: Boolean get() = enabled
+    override val code: String get() = FRAGMENT
+
+    override fun entries(src: GPUTextureView): Array<GPUBindGroupEntry> = arrayOf(
+        GPUBindGroupEntry(0, textureView = src),
+    )
+
+    companion object {
+        const val FRAGMENT = """
+@group(0) @binding(0) var src: texture_2d<f32>;
+
+@fragment
+fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
+    let fragCoord = vec2<i32>(in.position.xy);
+    let texel = textureLoad(src, fragCoord, 0);
+    if (texel.a <= 0.0) { return texel; }
+    let c = texel.rgb / max(texel.a, 0.1);
+    return vec4<f32>((vec3<f32>(1.0) - c) * texel.a, texel.a);
+}
+"""
+    }
+}
+
 internal class HyoukanPresentationState {
     val brightness = FilterBrightnessContrast()
     val sharpen = FilterSharpen()
     val hlg = FilterHlg()
     val grayscale = FilterGrayscale()
+    val invert = WebGpuInvertFilter()
     val lut = FilterLut3d()
     val dark = WebGpuDarkModeFilter()
     var artCnn: ArtCnnImageFilter? = null
@@ -59,6 +87,9 @@ internal fun WebGpuViewer.installHyoukanPresentation() {
         readerPreferences.webgpuDarkModeTolerance().changes(),
         readerPreferences.webgpuDarkModeChunkRange().changes(),
         readerPreferences.webgpuFastRender().changes(),
+        readerPreferences.fastRenderingOnly.changes(),
+        readerPreferences.grayscale().changes(),
+        readerPreferences.invertedColors().changes(),
         readerPreferences.webgpuArtCnnUpscaler().changes(),
         readerPreferences.webgpuBrightness().changes(),
         readerPreferences.webgpuContrast().changes(),
@@ -73,6 +104,27 @@ internal fun WebGpuViewer.installHyoukanPresentation() {
     )
     flows.forEach { flow ->
         scope.launch { flow.collect { applyHyoukanPresentation() } }
+    }
+    scope.launch {
+        readerPreferences.webtoonSidePadding().changes().collect {
+            if (isContinuous) {
+                applyContinuousFeatureSettings()
+                viewerState.invalidate()
+            }
+        }
+    }
+    scope.launch {
+        readerPreferences.pagedDisableZoomIn().changes().collect {
+            if (!isContinuous) {
+                reapplyDoubleTapZoomPolicy()
+                viewerState.invalidate()
+            }
+        }
+    }
+    scope.launch {
+        readerPreferences.smallerTapZone().changes().collect {
+            updateNavigationOverlay()
+        }
     }
 }
 
@@ -95,8 +147,10 @@ internal fun WebGpuViewer.applyHyoukanPresentation() {
     state.sharpen.enabled = isSharpenActive(state.sharpen.amount)
     state.hlg.exposure = readerPreferences.webgpuHlgExposure().get() / 100f
     state.hlg.enabled = readerPreferences.webgpuHlg().get()
-    state.grayscale.saturation = if (eink) 0f else 1f
-    state.grayscale.enabled = eink
+    val grayscaleOn = eink || readerPreferences.grayscale().get()
+    state.grayscale.saturation = if (grayscaleOn) 0f else 1f
+    state.grayscale.enabled = grayscaleOn
+    state.invert.enabled = readerPreferences.invertedColors().get()
     state.lut.intensity = readerPreferences.webgpuLutIntensity().get() / 100f
     resolveHyoukanLut(state)
     val lutActive = isLutActive(
@@ -110,6 +164,7 @@ internal fun WebGpuViewer.applyHyoukanPresentation() {
         if (state.hlg.enabled) add(state.hlg)
         if (lutActive) add(state.lut)
         if (state.grayscale.enabled) add(state.grayscale)
+        if (state.invert.enabled) add(state.invert)
         if (state.dark.enabled) add(state.dark)
     }
     if (viewerState.filters.filters != desired) {
@@ -119,8 +174,13 @@ internal fun WebGpuViewer.applyHyoukanPresentation() {
     }
 
     syncArtCnnFilter(state)
-    viewerState.enableTiles = !readerPreferences.webgpuFastRender().get() && WebGpuRenderer.tileCacheUsable
-    if (eink) viewerState.transition = if (isVertical) TransitionNoneVertical else TransitionNone
+    val fastOnly = readerPreferences.fastRenderingOnly.get() || readerPreferences.webgpuFastRender().get()
+    viewerState.enableTiles = !fastOnly && WebGpuRenderer.tileCacheUsable
+    viewerState.transition = if (eink) {
+        if (isVertical) TransitionNoneVertical else TransitionNone
+    } else {
+        resolveConfiguredTransition()
+    }
     WebGpuRenderer.offsetX = readerPreferences.webgpuPageOffset().get() / 100f * 0.5f
     WebGpuRenderer.profilingEnabled = readerPreferences.webgpuPerfHud().get() && isDebugBuildType
 }

@@ -1700,6 +1700,8 @@ class ReaderActivity : BaseActivity() {
                 setDoublePageMode(newViewer)
             }
             viewModel.state.value.lastShiftDoubleState?.let { newViewer.config.shiftDoublePage = it }
+        } else if (newViewer is WebGpuViewer) {
+            viewModel.state.value.lastShiftDoubleState?.let { newViewer.config.shiftDoublePage = it }
         }
 
         val manga = viewModel.state.value.manga

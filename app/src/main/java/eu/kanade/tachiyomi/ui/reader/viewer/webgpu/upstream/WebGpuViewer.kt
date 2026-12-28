@@ -395,7 +395,7 @@ open class WebGpuViewer(
             }
         }
 
-    private fun updateNavigationOverlay() {
+    internal fun updateNavigationOverlay() {
         val request = navigationOverlayRequest(
             showOnStart = general.navigationOverlayOnStart,
             force = forceNavigationOverlay,
@@ -1054,13 +1054,16 @@ open class WebGpuViewer(
             onTap = { offset ->
                 // KMK --> Route through this Activity's existing tap-zone navigator and error retry.
                 val readerPage = currentPage as? ViewerReaderPage
-                if (readerPage?.imagePage is ErrorPage) {
+                val action = navigation.actionOf(navigation.getAction(PointF(offset.x, offset.y)))
+                if (action == ViewerNavigationAction.MENU) {
+                    activity.toggleMenu()
+                } else if (readerPage?.imagePage is ErrorPage) {
                     retryLoad(readerPage)
                 } else {
-                    when (navigation.actionOf(navigation.getAction(PointF(offset.x, offset.y)))) {
-                        ViewerNavigationAction.MENU -> activity.toggleMenu()
+                    when (action) {
                         ViewerNavigationAction.FORWARD -> moveForward()
                         ViewerNavigationAction.BACKWARD -> moveBackward()
+                        else -> Unit
                     }
                 }
                 // KMK <--
@@ -1127,6 +1130,38 @@ open class WebGpuViewer(
         }
     }
 
+    internal fun resolveConfiguredTransition(): ca.mpreg.webgpuviewer.transition.Transition {
+        val pageSettings = webgpuPaged.page
+        val isDual = isDualPageMode()
+        return when (if (isDual) pageSettings.transitionAnimationDual else pageSettings.transitionAnimation) {
+            TransitionAnimation.BASIC -> if (isVertical) TransitionBasic.Vertical else TransitionBasic
+            TransitionAnimation.FLIP -> TransitionFlip
+            TransitionAnimation.FLIP_LEFT -> TransitionFlipLeft
+            TransitionAnimation.FLIP_RIGHT -> TransitionFlipRight
+            TransitionAnimation.STACK_LEFT -> TransitionStackLeft
+            TransitionAnimation.STACK_RIGHT -> TransitionStackRight
+            TransitionAnimation.STACK_UP -> TransitionStackUp
+            TransitionAnimation.STACK_DOWN -> TransitionStackDown
+            TransitionAnimation.SPHERE -> TransitionSphere
+            TransitionAnimation.CUBE_INSIDE -> TransitionCube
+            TransitionAnimation.CUBE_OUTSIDE -> TransitionCubeOuter
+            TransitionAnimation.FADE -> TransitionFade
+            TransitionAnimation.FADE_WHITE -> TransitionFadeWhite
+            TransitionAnimation.NONE -> TransitionNone
+        }
+    }
+
+    internal fun reapplyDoubleTapZoomPolicy() {
+        synchronized(lock) {
+            ((currentPage as? ViewerReaderPage)?.imagePage as? ImagePage.ImageSingle)
+                ?.let(::applyDoubleTapZoomPolicy)
+            pageCache.values.forEach { entry ->
+                ((entry as? ViewerReaderPage)?.imagePage as? ImagePage.ImageSingle)
+                    ?.let(::applyDoubleTapZoomPolicy)
+            }
+        }
+    }
+
     /**
      * Applies what the pages are made with and remakes them.
      */
@@ -1140,22 +1175,7 @@ open class WebGpuViewer(
 
         val isDual = isDualPageMode()
         viewerState.apply {
-            transition = when (if (isDual) pageSettings.transitionAnimationDual else pageSettings.transitionAnimation) {
-                TransitionAnimation.BASIC -> if (isVertical) TransitionBasic.Vertical else TransitionBasic
-                TransitionAnimation.FLIP -> TransitionFlip
-                TransitionAnimation.FLIP_LEFT -> TransitionFlipLeft
-                TransitionAnimation.FLIP_RIGHT -> TransitionFlipRight
-                TransitionAnimation.STACK_LEFT -> TransitionStackLeft
-                TransitionAnimation.STACK_RIGHT -> TransitionStackRight
-                TransitionAnimation.STACK_UP -> TransitionStackUp
-                TransitionAnimation.STACK_DOWN -> TransitionStackDown
-                TransitionAnimation.SPHERE -> TransitionSphere
-                TransitionAnimation.CUBE_INSIDE -> TransitionCube
-                TransitionAnimation.CUBE_OUTSIDE -> TransitionCubeOuter
-                TransitionAnimation.FADE -> TransitionFade
-                TransitionAnimation.FADE_WHITE -> TransitionFadeWhite
-                TransitionAnimation.NONE -> TransitionNone
-            }
+            transition = resolveConfiguredTransition()
 
             when (if (isDual) pageSettings.cutoutModeDual else pageSettings.cutoutMode) {
                 ReaderPreferences.CutoutMode.IGNORE -> avoidCutout = false
@@ -1172,10 +1192,7 @@ open class WebGpuViewer(
 
             (this as? ImageViewerContinuousState)?.let {
                 backgroundColor = readerBackgroundColor()
-                homeScale = webgpuLongStrip.page.continuousMinWidth / 100f
-                scale = homeScale
                 cropBorders = this@WebGpuViewer.cropBorders
-                minScale = if (longStrip.zoomOutDisabled) 0f else 0.1f
 
                 (this@WebGpuViewer as? WebGpuViewerContinuous)?.let {
                     if (this@WebGpuViewer.useGap) {
@@ -1414,7 +1431,9 @@ open class WebGpuViewer(
         if (event.source and InputDevice.SOURCE_CLASS_POINTER != 0 &&
             event.action == MotionEvent.ACTION_SCROLL
         ) {
-            if (event.getAxisValue(MotionEvent.AXIS_VSCROLL) < 0f) moveDown() else moveUp()
+            val vScroll = event.getAxisValue(MotionEvent.AXIS_VSCROLL)
+            if (vScroll == 0f) return false
+            if (vScroll < 0f) moveDown() else moveUp()
             return true
         }
         return false

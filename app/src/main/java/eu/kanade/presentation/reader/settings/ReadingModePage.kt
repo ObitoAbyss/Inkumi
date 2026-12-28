@@ -87,10 +87,6 @@ internal fun ReadingModePage(screenModel: ReaderSettingsViewModel) {
                 pillColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             )
         }
-        CheckboxItem(
-            label = stringResource(MR.strings.pref_webtoon_disable_zoom_out),
-            pref = screenModel.preferences.webtoonDisableZoomOut(),
-        )
 
         // Stick scroll applies to both legacy webtoon and WebGPU continuous; keep it
         // here (resolved mode) so HQ renderer does not hide it under WebGpuViewerSettings.
@@ -126,11 +122,14 @@ internal fun ReadingModePage(screenModel: ReaderSettingsViewModel) {
     val hqRendererOn by globalAppGraph.basePreferences.highQualityRenderer().collectAsState()
     val webGpuConfigured = hqRendererOn
     // KMK <--
-    if (viewer is WebtoonViewer && !webGpuConfigured) {
+    val isContinuous = viewer is WebtoonViewer ||
+        resolved == ReadingMode.WEBTOON ||
+        resolved == ReadingMode.CONTINUOUS_VERTICAL
+    if (isContinuous) {
         WebtoonViewerSettings(
             screenModel,
             // KMK -->
-            readingMode,
+            resolved,
             // KMK <--
         )
         // SY -->
@@ -138,12 +137,12 @@ internal fun ReadingModePage(screenModel: ReaderSettingsViewModel) {
         // SY <--
     } else {
         PagerViewerSettings(screenModel)
-        // Mihon -->
-        if (viewer is WebGpuViewer || webGpuConfigured) {
-            WebGpuViewerSettings(screenModel)
-        }
-        // Mihon <--
     }
+    // Mihon -->
+    if (viewer is WebGpuViewer || webGpuConfigured) {
+        WebGpuViewerSettings(screenModel)
+    }
+    // Mihon <--
 }
 
 @Composable
