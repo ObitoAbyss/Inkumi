@@ -8,8 +8,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
@@ -142,12 +144,14 @@ fun Modifier.mangaCoverSharedElement(
     isDestination: Boolean = false,
 ): Modifier {
     if (mangaId == null || mangaId <= 0L) return this
-    val activeMangaId = ActiveSharedManga.mangaId ?: return this
-    if (activeMangaId != mangaId) return this
-    if (!isDestination) {
-        if (!LocalIsActiveTab.current) return this
-        if (ActiveSharedManga.instanceKey != instanceKey) return this
+    val isActive by remember(mangaId, instanceKey, isDestination) {
+        derivedStateOf {
+            ActiveSharedManga.mangaId == mangaId &&
+                (isDestination || ActiveSharedManga.instanceKey == instanceKey)
+        }
     }
+    if (!isActive) return this
+    if (!isDestination && !LocalIsActiveTab.current) return this
     val sharedTransitionScope = LocalSharedTransitionScope.current ?: return this
     val animatedContentScope = LocalRootNavAnimatedContentScope.current ?: LocalNavAnimatedContentScope.current
     if (rememberReducedMotion()) return this
@@ -174,8 +178,12 @@ fun Modifier.seriesFolderSharedElement(
     mangaId: Long? = null,
     isCustomCover: Boolean = false,
 ): Modifier {
-    if (seriesId == null || ActiveSharedFolder.seriesId != seriesId) return this
+    if (seriesId == null) return this
     if (!isCustomCover && (mangaId == null || mangaId <= 0L)) return this
+    val isActive by remember(seriesId) {
+        derivedStateOf { ActiveSharedFolder.seriesId == seriesId }
+    }
+    if (!isActive) return this
     val sharedTransitionScope = LocalSharedTransitionScope.current ?: return this
     val animatedContentScope = LocalFolderAnimatedVisibilityScope.current ?: return this
     if (rememberReducedMotion()) return this
@@ -214,8 +222,11 @@ fun Modifier.groupFolderSharedElement(
     categoryId: Long?,
     mangaId: Long?,
 ): Modifier {
-    if (categoryId == null || ActiveSharedFolder.groupCategoryId != categoryId) return this
-    if (mangaId == null || mangaId <= 0L) return this
+    if (categoryId == null || mangaId == null || mangaId <= 0L) return this
+    val isActive by remember(categoryId) {
+        derivedStateOf { ActiveSharedFolder.groupCategoryId == categoryId }
+    }
+    if (!isActive) return this
     val sharedTransitionScope = LocalSharedTransitionScope.current ?: return this
     val animatedContentScope = LocalFolderAnimatedVisibilityScope.current ?: return this
     if (rememberReducedMotion()) return this

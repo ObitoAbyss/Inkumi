@@ -37,22 +37,28 @@ class LibraryFilterHandler(
         includedCategories: ImmutableSet<Long>,
         excludedCategories: ImmutableSet<Long>,
     ): List<LibraryItem> {
-        val mergedCache = getMergedMangaById.awaitAll(
-            items.filter { isMergedSourceId(it.libraryManga.manga.source) }
-                .map { it.libraryManga.manga.id },
-        )
-
         val downloadedOnly = preferences.globalFilterDownloaded
         val skipOutside = preferences.skipOutsideReleasePeriod
         val filterDownloaded = if (downloadedOnly) TriState.ENABLED_IS else preferences.filterDownloaded
         val filterCategories = preferences.filterCategories
+        val downloadCountPrecomputed = preferences.downloadBadge
+        // When downloadBadge is enabled, LibraryViewModel already summed merged manga download
+        // counts into item.downloadCount; when the downloaded filter is disabled, no lookup runs.
+        val mergedCache = if (filterDownloaded == TriState.DISABLED || downloadCountPrecomputed) {
+            emptyMap()
+        } else {
+            getMergedMangaById.awaitAll(
+                items.filter { isMergedSourceId(it.libraryManga.manga.source) }
+                    .map { it.libraryManga.manga.id },
+            )
+        }
         // Resolved once for the whole pass. These used to be rebuilt inside the per-item
         // predicate, allocating two lists of tracker ids for every entry in the library on
         // every filter recomputation.
         val trackerFilter = TrackingFilterSet.of(trackingFilter)
 
         return items.filter { item ->
-            if (!applyDownloadedFilter(item, filterDownloaded, mergedCache)) return@filter false
+            if (!applyDownloadedFilter(item, filterDownloaded, downloadCountPrecomputed, mergedCache)) return@filter false
             if (!applyTriState(item.libraryManga.unreadCount > 0, preferences.filterUnread)) return@filter false
             if (!applyTriState(item.libraryManga.hasStarted, preferences.filterStarted)) return@filter false
             if (!applyTriState(item.libraryManga.hasBookmarks, preferences.filterBookmarked)) return@filter false
@@ -65,11 +71,18 @@ class LibraryFilterHandler(
         }
     }
 
-    private suspend fun applyDownloadedFilter(item: LibraryItem, filter: TriState, cache: Map<Long, List<Manga>>): Boolean {
+    private suspend fun applyDownloadedFilter(
+        item: LibraryItem,
+        filter: TriState,
+        downloadCountPrecomputed: Boolean,
+        cache: Map<Long, List<Manga>>,
+    ): Boolean {
         return applyFilter(filter) {
             item.libraryManga.manga.source == 0L ||
                 item.downloadCount > 0 ||
-                if (isMergedSourceId(item.libraryManga.manga.source)) {
+                if (downloadCountPrecomputed && item.downloadCount >= 0L) {
+                    false
+                } else if (isMergedSourceId(item.libraryManga.manga.source)) {
                     cache[item.libraryManga.manga.id].orEmpty().sumOf { m -> downloadManager.getDownloadCount(m) } > 0
                 } else {
                     downloadManager.getDownloadCount(item.libraryManga.manga) > 0

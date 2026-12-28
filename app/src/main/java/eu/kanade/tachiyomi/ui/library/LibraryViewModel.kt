@@ -726,10 +726,15 @@ class LibraryViewModel(
             // behind the button does.
             libraryPreferences.smartScanlatorMerge().changes(),
         ) { libraryManga, preferences, _, _, _ ->
-            // Pre-fetch merged manga data in one batch rather than a lookup per entry (#97).
-            val mergedMangaCache = getMergedMangaById.awaitAll(
-                libraryManga.filter { isMergedSourceId(it.manga.source) }.map { it.manga.id },
-            )
+            // Pre-fetch merged manga data in one batch rather than a lookup per entry (#97),
+            // and skip entirely when the download badge is off.
+            val mergedMangaCache = if (preferences.downloadBadge) {
+                getMergedMangaById.awaitAll(
+                    libraryManga.filter { isMergedSourceId(it.manga.source) }.map { it.manga.id },
+                )
+            } else {
+                emptyMap()
+            }
 
             libraryManga.map { manga ->
                 // Display mode based on user preference: take it from global library setting or category

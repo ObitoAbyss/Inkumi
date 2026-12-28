@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,12 +37,11 @@ import eu.kanade.presentation.util.groupFolderSharedElement
 import eu.kanade.tachiyomi.ui.library.LibraryDisplayEntry
 import eu.kanade.tachiyomi.ui.library.LibraryItem
 import exh.util.isLewd
-import mihon.app.di.globalAppGraph
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.presentation.core.motion.rememberReducedMotion
-import tachiyomi.presentation.core.util.collectAsState
+import tachiyomi.presentation.core.util.LocalCensorEnabled
 import tachiyomi.domain.manga.model.MangaCover as MangaCoverModel
 
 // KMK -->
@@ -338,6 +336,7 @@ private fun GridFolderTile(
             .background(MaterialTheme.colorScheme.surfaceVariant),
     ) {
         val previews = remember(items) { items.take(FOLDER_PREVIEW_COUNT) }
+        val censorPreviewEnabled = LocalCensorEnabled.current
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
@@ -359,8 +358,6 @@ private fun GridFolderTile(
                                 lastModified = manga.coverLastModified,
                             )
                         }
-                        val censorPreviewEnabled by globalAppGraph.uiPreferences.censorLewdManga()
-                            .collectAsState()
                         val previewShouldCensor = censorPreviewEnabled && manga.isLewd()
                         MangaCover.Square(
                             data = coverData,
@@ -451,19 +448,23 @@ private fun ListModeFolderTile(category: Category, items: List<LibraryItem>) {
                 previews.chunked(FOLDER_PREVIEW_COLUMNS).forEach { rowItems ->
                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         rowItems.forEach { item ->
+                            val manga = item.libraryManga.manga
+                            val coverData = remember(manga.id, manga.coverLastModified) {
+                                MangaCoverModel(
+                                    mangaId = manga.id,
+                                    sourceId = manga.source,
+                                    isMangaFavorite = manga.favorite,
+                                    ogUrl = manga.thumbnailUrl,
+                                    lastModified = manga.coverLastModified,
+                                )
+                            }
                             MangaCover.Square(
-                                data = MangaCoverModel(
-                                    mangaId = item.libraryManga.manga.id,
-                                    sourceId = item.libraryManga.manga.source,
-                                    isMangaFavorite = item.libraryManga.manga.favorite,
-                                    ogUrl = item.libraryManga.manga.thumbnailUrl,
-                                    lastModified = item.libraryManga.manga.coverLastModified,
-                                ),
+                                data = coverData,
                                 modifier = Modifier
                                     .weight(1f)
                                     .groupFolderSharedElement(
                                         categoryId = category.id,
-                                        mangaId = item.libraryManga.manga.id,
+                                        mangaId = manga.id,
                                     ),
                                 shape = MaterialTheme.shapes.extraSmall,
                             )

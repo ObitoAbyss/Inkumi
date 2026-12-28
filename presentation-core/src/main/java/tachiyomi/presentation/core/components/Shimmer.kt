@@ -25,10 +25,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -49,7 +50,7 @@ fun Modifier.shimmer(
         return@composed background(resolvedBase)
     }
     val transition = rememberInfiniteTransition(label = "shimmer")
-    val translate by transition.animateFloat(
+    val translateState = transition.animateFloat(
         initialValue = 0f,
         targetValue = 1000f,
         animationSpec = infiniteRepeatable(
@@ -63,12 +64,19 @@ fun Modifier.shimmer(
     } else {
         highlightColor
     }
-    val brush = Brush.linearGradient(
-        colors = listOf(resolvedBase, resolvedHighlight, resolvedBase),
-        start = Offset(translate - 500f, 0f),
-        end = Offset(translate, 0f),
-    )
-    background(brush)
+    val colors = remember(resolvedBase, resolvedHighlight) {
+        listOf(resolvedBase, resolvedHighlight, resolvedBase)
+    }
+    drawBehind {
+        val translate = translateState.value
+        drawRect(
+            brush = Brush.linearGradient(
+                colors = colors,
+                start = Offset(translate - 500f, 0f),
+                end = Offset(translate, 0f),
+            ),
+        )
+    }
 }
 
 @Composable

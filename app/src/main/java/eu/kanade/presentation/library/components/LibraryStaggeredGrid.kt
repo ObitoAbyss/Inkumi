@@ -89,10 +89,6 @@ internal fun LibraryStaggeredGrid(
     // evicted, then jumps to the real value when the cover reloads - reflowing the whole
     // masonry below it, which reads as entries swapping places when scrolling back up.
     val coverRatios = remember { mutableStateMapOf<Long, Float>() }
-    if (coverRatios.size > 800) {
-        val toRemove = coverRatios.size - 600
-        coverRatios.keys.take(toRemove).forEach { coverRatios.remove(it) }
-    }
     LazyVerticalStaggeredGrid(
         columns = if (columns == 0) StaggeredGridCells.Adaptive(128.dp) else StaggeredGridCells.Fixed(columns),
         modifier = Modifier.fillMaxSize(),
@@ -157,7 +153,14 @@ internal fun LibraryStaggeredGrid(
                         item = libraryItem,
                         coverData = coverData,
                         coverRatio = coverRatios[libraryItem.id] ?: LibraryStaggeredGridDefaults.DEFAULT_COVER_RATIO,
-                        onCoverLoaded = { ratio -> coverRatios[libraryItem.id] = ratio },
+                        onCoverLoaded = { ratio ->
+                            if (coverRatios[libraryItem.id] != ratio) {
+                                if (coverRatios.size >= 800 && libraryItem.id !in coverRatios) {
+                                    coverRatios.keys.take(coverRatios.size - 600).forEach { coverRatios.remove(it) }
+                                }
+                                coverRatios[libraryItem.id] = ratio
+                            }
+                        },
                         isSelected = manga.id in selection,
                         seriesName = entry.seriesName.takeIf { isSearching },
                         onClick = {

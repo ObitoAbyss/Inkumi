@@ -541,7 +541,7 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
             // to have no animation. Omitting crossfade entirely is also what the platform does.
             val imageAnimatorScale = animatorDurationScale
             if (imageAnimatorScale > 0f) {
-                crossfade((300 * imageAnimatorScale).toInt())
+                crossfade((150 * imageAnimatorScale).toInt())
             }
             // RGB_565 is allowed on a small tier only. The halving is a *device* capability here
             // rather than a per-page decision: `allowRgb565` tells Coil it may use the format at all,
@@ -562,8 +562,13 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
                 mihon.core.concurrency.AppDispatchersHolder.get().io
                     .limitedParallelism(memory.fetchParallelism),
             )
+            val decoderParallelism = if (memory.tier <= DeviceTier.SMALL) {
+                2
+            } else {
+                minOf(4, (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(2))
+            }
             decoderCoroutineContext(
-                mihon.core.concurrency.AppDispatchersHolder.get().io.limitedParallelism(2),
+                mihon.core.concurrency.AppDispatchersHolder.get().io.limitedParallelism(decoderParallelism),
             )
         }
             .build()

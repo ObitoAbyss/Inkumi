@@ -110,6 +110,7 @@ class LibrarySearchController(
                 .distinctBy { it.libraryManga.manga.source }
                 .fastMapNotNull { sourceManager.get(it.libraryManga.manga.source) }
                 .associateBy { it.id }
+            val categoryById = categories.associateBy { it.id }
             withIOContext {
                 unfiltered.filter { item ->
                     val mangaId = item.libraryManga.manga.id
@@ -136,7 +137,7 @@ class LibrarySearchController(
                             searchTitles = titlesById[mangaId],
                             loggedInTrackServices = loggedInTrackServices,
                             // KMK -->
-                            allCategories = categories,
+                            categoryById = categoryById,
                             // KMK <--
                             // INKUMI -->
                             seriesName = seriesNameByMangaId[mangaId],
@@ -150,7 +151,7 @@ class LibrarySearchController(
                             source = sources[sourceId],
                             loggedInTrackServices = loggedInTrackServices,
                             // KMK -->
-                            allCategories = categories,
+                            categoryById = categoryById,
                             // KMK <--
                             // INKUMI -->
                             seriesName = seriesNameByMangaId[mangaId],
@@ -175,7 +176,7 @@ class LibrarySearchController(
         searchTitles: List<SearchTitle>? = null,
         loggedInTrackServices: Map<Long, TriState>,
         // KMK -->
-        allCategories: List<Category> = emptyList(),
+        categoryById: Map<Long, Category> = emptyMap(),
         // KMK <--
         // INKUMI -->
         seriesName: String? = null,
@@ -186,7 +187,6 @@ class LibrarySearchController(
         val genre = if (checkGenre) manga.genre.orEmpty() else emptyList()
         val context = mihon.app.di.globalAppGraph.context
         // KMK --> names of categories/subcategories this entry belongs to
-        val categoryById = allCategories.associateBy { it.id }
         val assignedCategories = libraryManga.categories.mapNotNull { categoryById[it] }
         // KMK <--
         return queries.all { queryComponent ->

@@ -5,12 +5,18 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.util.storage.DiskUtil
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import logcat.LogPriority
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.Manga
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Class used to create cover cache.
@@ -45,6 +51,44 @@ class CoverCache(private val context: Context) {
     private val cacheDir = getCacheDir(COVERS_DIR)
 
     private val customCoverCacheDir = getCacheDir(CUSTOM_COVERS_DIR)
+
+    private val customCoverStatus = ConcurrentHashMap<Long, Boolean>()
+    private val customCoverHashes = ConcurrentHashMap.newKeySet<String>()
+    private val customCoverIndexLoadStarted = AtomicBoolean(false)
+    private val customCoverLoadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+
+    @Volatile
+    private var customCoverIndexLoaded = false
+
+    private fun ensureCustomCoverIndexLoaded() {
+        if (!customCoverIndexLoadStarted.compareAndSet(false, true)) return
+        customCoverLoadScope.launch {
+            val names = runCatching { customCoverCacheDir.list()?.toList().orEmpty() }
+                .getOrDefault(emptyList())
+            if (names.isNotEmpty()) {
+                customCoverHashes.addAll(names)
+            }
+            customCoverIndexLoaded = true
+        }
+    }
+
+    /**
+     * Non-blocking O(1) lookup for whether [mangaId] has a custom cover on disk.
+     *
+     * Avoids main-thread `stat()` syscalls and repeated MD5 hashes during fast scrolling.
+     * Triggers a single background directory scan on first call; until that completes, returns
+     * any known in-memory status (otherwise `false`, while [MangaCoverFetcher] still reads the
+     * file off the main thread).
+     */
+    fun hasCustomCover(mangaId: Long): Boolean {
+        customCoverStatus[mangaId]?.let { return it }
+        if (!customCoverIndexLoaded) {
+            ensureCustomCoverIndexLoaded()
+            return false
+        }
+        val exists = customCoverHashes.isNotEmpty() && customCoverKey(mangaId) in customCoverHashes
+        return customCoverStatus.putIfAbsent(mangaId, exists) ?: exists
+    }
 
     /**
      * Returns the cover from cache.
@@ -97,6 +141,8 @@ class CoverCache(private val context: Context) {
         outputFile.outputStream().use {
             inputStream.copyTo(it)
         }
+        customCoverHashes.add(outputFile.name)
+        customCoverStatus[mangaId] = true
     }
 
     /**
@@ -236,10 +282,18 @@ class CoverCache(private val context: Context) {
             if (file.lastModified() >= cutoff) return@forEach
             if (file.delete()) deleted++
         }
+        var customDeleted = 0
         customCoverCacheDir.listFiles()?.forEach { file ->
             if (!file.isFile || file.name in referencedKeys) return@forEach
             if (file.lastModified() >= cutoff) return@forEach
-            if (file.delete()) deleted++
+            if (file.delete()) {
+                customCoverHashes.remove(file.name)
+                customDeleted++
+                deleted++
+            }
+        }
+        if (customDeleted > 0) {
+            customCoverStatus.clear()
         }
 
         return deleted
@@ -252,9 +306,13 @@ class CoverCache(private val context: Context) {
      * @return whether the cover was deleted.
      */
     fun deleteCustomCover(mangaId: Long?): Boolean {
-        return getCustomCoverFile(mangaId).let {
-            it.exists() && it.delete()
+        val file = getCustomCoverFile(mangaId)
+        val deleted = file.exists() && file.delete()
+        if (mangaId != null && !file.exists()) {
+            customCoverHashes.remove(file.name)
+            customCoverStatus[mangaId] = false
         }
+        return deleted
     }
 
     private fun getCacheDir(dir: String): File {

@@ -73,7 +73,14 @@ fun BrowseSourceComfortableGrid(
             )
         }
 
-        items(count = mangaList.itemCount) { index ->
+        items(
+            count = mangaList.itemCount,
+            key = { index ->
+                val manga = mangaList.peek(index)?.value?.first
+                if (manga != null) "$index-${manga.id}-${manga.url}" else "placeholder-$index"
+            },
+            contentType = { "browse_source_comfortable_item" },
+        ) { index ->
             // SY -->
             val pair by mangaList[index]?.collectAsState() ?: return@items
             val manga = pair.first

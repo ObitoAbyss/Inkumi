@@ -381,8 +381,9 @@ class MangaCoverFetcher(
         //
         // Queued rather than dropped when the limit is reached. This is a cache warm-up whose result
         // nothing awaits, so running late costs nothing, whereas refusing to start would silently
-        // lose the colour until a later visit happened to re-fetch the cover.
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(2))
+        // lose the colour until a later visit happened to re-fetch the cover. Limited to 1 so
+        // secondary palette decodes never starve foreground cover decodes on cold start.
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     }
 
     private enum class Type {

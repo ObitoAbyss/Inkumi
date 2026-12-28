@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,11 +51,16 @@ fun GlobalSearchCardRow(
         return
     }
 
+    val panoramaCover = globalAppGraph.uiPreferences.usePanoramaCoverFlow().collectAsState().value
     LazyRow(
         contentPadding = PaddingValues(MaterialTheme.padding.small),
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
     ) {
-        items(titles) {
+        itemsIndexed(
+            items = titles,
+            key = { index, item -> "$keyPrefix-$index-${item.id}-${item.url}" },
+            contentType = { _, _ -> "global_search_card" },
+        ) { _, it ->
             val title by getManga(it)
             val cover = title.asMangaCover()
             val instanceKey = "$keyPrefix-${title.source}-${title.id}".takeIf { title.id > 0L }
@@ -73,6 +78,7 @@ fun GlobalSearchCardRow(
                 onLongClick = { onLongClick(title) },
                 // KMK -->
                 isSelected = selection.fastAny { selected -> selected.id == title.id },
+                usePanoramaCover = panoramaCover,
                 latestChapter = latestChapters[it.id],
                 // KMK <--
                 sharedElementMangaId = title.id.takeIf { instanceKey != null },

@@ -55,8 +55,8 @@ open /* SY <-- */ class NetworkHelper(
         val builder = OkHttpClient.Builder()
             .dispatcher(
                 okhttp3.Dispatcher().apply {
-                    maxRequests = 32
-                    maxRequestsPerHost = 5
+                    maxRequests = 64
+                    maxRequestsPerHost = 8
                 },
             )
             .cookieJar(cookieJar)

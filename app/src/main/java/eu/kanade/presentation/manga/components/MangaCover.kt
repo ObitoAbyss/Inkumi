@@ -83,10 +83,15 @@ enum class MangaCover(val ratio: Float) {
         // KMK <--
     ) {
         // KMK -->
-        var loadState by remember { mutableStateOf<AsyncImagePainter.State>(AsyncImagePainter.State.Empty) }
+        val dataKey = when (data) {
+            is Manga -> Triple(data.id, data.thumbnailUrl, data.coverLastModified)
+            is DomainMangaCover -> Triple(data.mangaId, data.url, data.lastModified)
+            else -> data
+        }
+        var loadState by remember(dataKey) { mutableStateOf<AsyncImagePainter.State>(AsyncImagePainter.State.Empty) }
         val succeed = loadState is AsyncImagePainter.State.Success
         /** True w/h of the decoded cover once [useImageRatio] has seen it; null keeps the template ratio. */
-        var imageRatio by remember { mutableStateOf<Float?>(null) }
+        var imageRatio by remember(dataKey) { mutableStateOf<Float?>(null) }
         // KMK <--
 
         val modifierColored = modifier

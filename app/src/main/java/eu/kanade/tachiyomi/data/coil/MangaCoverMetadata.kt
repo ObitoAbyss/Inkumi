@@ -3,6 +3,10 @@ package eu.kanade.tachiyomi.data.coil
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.data.coil.MangaCoverMetadata.setRatioAndColors
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import mihon.app.di.globalAppGraph
 import okio.BufferedSource
 import tachiyomi.domain.library.service.LibraryPreferences
@@ -184,31 +188,42 @@ object MangaCoverMetadata {
         MangaCover.dominantCoverColorMap.remove(mangaId)
     }
 
+    private val saveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+
     /**
-     * Persists the ratio and colour maps, but only when something actually changed since the last
-     * write.
+     * Persists the ratio and colour maps off the main thread, and only when something actually
+     * changed since the last write.
      *
      * Called from [androidx.lifecycle.Lifecycle.Event.ON_PAUSE], which fires on every dialog,
-     * permission prompt and Home press, not just when the user leaves. Both maps are serialised
-     * into `StringSet` prefs (up to 2000 entries each) and trimmed on the way, so an unconditional
-     * write makes a user who opens and immediately backgrounds the app pay a full serialise for
-     * zero delta. The maps are `ConcurrentHashMap`s whose `contentEquals` is a cheap identity
-     * check on size plus a hash of the entries.
+     * permission prompt and Home press, not just when the user leaves. Running on a serial IO
+     * dispatcher keeps `ON_PAUSE` non-blocking even for libraries with 5,000+ entries.
      */
     fun savePrefs() {
-        val ratioCopy = MangaCover.coverRatioMap.toMap()
-        val colorCopy = MangaCover.dominantCoverColorMap.toMap()
-        if (ratioCopy == lastSavedRatios && colorCopy == lastSavedColors) return
-        val ratios = trimmed(ratioCopy)
-        val colors = trimmed(colorCopy)
-        MangaCover.coverRatioMap.clear()
-        MangaCover.coverRatioMap.putAll(ratios)
-        MangaCover.dominantCoverColorMap.clear()
-        MangaCover.dominantCoverColorMap.putAll(colors)
-        preferences.coverRatios().set(ratios.map { "${it.key}|${it.value}" }.toSet())
-        preferences.coverColors().set(colors.map { "${it.key}|${it.value.first}|${it.value.second}" }.toSet())
-        lastSavedRatios = ratios
-        lastSavedColors = colors
+        saveScope.launch {
+            val ratioCopy = MangaCover.coverRatioMap.toMap()
+            val colorCopy = MangaCover.dominantCoverColorMap.toMap()
+            if (ratioCopy == lastSavedRatios && colorCopy == lastSavedColors) return@launch
+            val ratios = trimmed(ratioCopy)
+            val colors = trimmed(colorCopy)
+            if (ratios.size < ratioCopy.size) {
+                ratioCopy.keys.forEach { key ->
+                    if (key !in ratios) MangaCover.coverRatioMap.remove(key)
+                }
+            }
+            if (colors.size < colorCopy.size) {
+                colorCopy.keys.forEach { key ->
+                    if (key !in colors) MangaCover.dominantCoverColorMap.remove(key)
+                }
+            }
+            val ratioSet = HashSet<String>(ratios.size)
+            ratios.forEach { (id, ratio) -> ratioSet.add("$id|$ratio") }
+            val colorSet = HashSet<String>(colors.size)
+            colors.forEach { (id, pair) -> colorSet.add("$id|${pair.first}|${pair.second}") }
+            preferences.coverRatios().set(ratioSet)
+            preferences.coverColors().set(colorSet)
+            lastSavedRatios = ratios
+            lastSavedColors = colors
+        }
     }
 
     @Volatile
@@ -231,7 +246,7 @@ object MangaCoverMetadata {
             map.keys.sorted().takeLast(MAX_PERSISTED_ENTRIES).associateWith { key -> map.getValue(key) }
         }
 
-    private const val MAX_PERSISTED_ENTRIES = 2000
+    private const val MAX_PERSISTED_ENTRIES = 10_000
 
     private const val SUB_SAMPLE = 4
 }
