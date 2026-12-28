@@ -143,6 +143,7 @@ fun MangaCompactGridItem(
                         alpha = if (isSelected) GRID_SELECTED_COVER_ALPHA else coverAlpha,
                         bgColor = bgColor ?: MaterialTheme.colorScheme.surface.takeIf { isSelected },
                         tint = onBgColor,
+                        showLoadingSpinner = !coverData.isMangaFavorite,
                         // KMK <--
                     )
                 }
@@ -287,6 +288,7 @@ fun MangaComfortableGridItem(
                                 alpha = if (isSelected) GRID_SELECTED_COVER_ALPHA else coverAlpha,
                                 bgColor = bgColor ?: MaterialTheme.colorScheme.surface.takeIf { isSelected },
                                 tint = onBgColor,
+                                showLoadingSpinner = !coverData.isMangaFavorite,
                                 onCoverLoaded = { _, result ->
                                     val image = result.result.image
                                     coverRatio.floatValue = image.height.toFloat() / image.width
@@ -306,6 +308,7 @@ fun MangaComfortableGridItem(
                                 alpha = if (isSelected) GRID_SELECTED_COVER_ALPHA else coverAlpha,
                                 bgColor = bgColor ?: MaterialTheme.colorScheme.surface.takeIf { isSelected },
                                 tint = onBgColor,
+                                showLoadingSpinner = !coverData.isMangaFavorite,
                                 onCoverLoaded = { _, result ->
                                     val image = result.result.image
                                     coverRatio.floatValue = image.height.toFloat() / image.width
@@ -513,6 +516,7 @@ fun MangaListItem(
                 bgColor = bgColor ?: MaterialTheme.colorScheme.surface.takeIf { isSelected },
                 tint = onBgColor,
                 size = MangaCover.Size.Big,
+                showLoadingSpinner = !coverData.isMangaFavorite,
             )
         }
         Text(

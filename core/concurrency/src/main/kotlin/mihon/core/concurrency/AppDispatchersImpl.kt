@@ -36,7 +36,7 @@ class AppDispatchersImpl : AppDispatchers {
 
     override val dbWriter: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1)
 
-    override val extensions: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(5)
+    override val extensions: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(8)
 
     private val rendererExecutor: ExecutorService =
         Executors.newSingleThreadExecutor(NamedThreadFactory("KMK-renderer"))

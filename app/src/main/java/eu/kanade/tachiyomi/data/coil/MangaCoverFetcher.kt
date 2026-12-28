@@ -21,10 +21,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import logcat.LogPriority
 import mihon.app.di.globalAppGraph
 import okhttp3.CacheControl
 import okhttp3.Call
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import okio.BufferedSource
@@ -41,6 +44,10 @@ import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.domain.source.service.SourceManager
 import java.io.File
 import java.io.IOException
+import java.util.Collections
+import java.util.WeakHashMap
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 
 /**
  * A [Fetcher] that fetches cover image for [Manga] object.
@@ -208,13 +215,16 @@ class MangaCoverFetcher(
     }
 
     private suspend fun executeNetworkRequest(): Response {
-        val client = sourceLazy.value?.client ?: callFactoryLazy.value
-        val response = client.newCall(newRequest()).await()
-        if (!response.isSuccessful && response.code != HTTP_NOT_MODIFIED) {
-            response.close()
-            throw IOException(response.message)
+        val client = coverClientFor(sourceLazy.value?.client ?: callFactoryLazy.value)
+        val semaphore = sourceSemaphoreFor(sourceLazy.value?.id ?: mangaCover.sourceId)
+        return semaphore.withPermit {
+            val response = client.newCall(newRequest()).await()
+            if (!response.isSuccessful && response.code != HTTP_NOT_MODIFIED) {
+                response.close()
+                throw IOException(response.message)
+            }
+            response
         }
-        return response
     }
 
     private fun newRequest(): Request {
@@ -449,5 +459,24 @@ class MangaCoverFetcher(
         private val CACHE_CONTROL_NO_NETWORK_NO_CACHE = CacheControl.Builder().noCache().onlyIfCached().build()
 
         private const val HTTP_NOT_MODIFIED = 304
+        private const val MAX_CONCURRENT_PER_SOURCE = 3
+        private const val COVER_CALL_TIMEOUT_SECONDS = 15L
+
+        private val sourceSemaphores = ConcurrentHashMap<Long, Semaphore>()
+        private val coverClientCache = Collections.synchronizedMap(WeakHashMap<OkHttpClient, OkHttpClient>())
+
+        private fun sourceSemaphoreFor(sourceId: Long): Semaphore =
+            sourceSemaphores.computeIfAbsent(sourceId) { Semaphore(MAX_CONCURRENT_PER_SOURCE) }
+
+        private fun coverClientFor(factory: Call.Factory): Call.Factory {
+            val okHttp = factory as? OkHttpClient ?: return factory
+            synchronized(coverClientCache) {
+                return coverClientCache.getOrPut(okHttp) {
+                    okHttp.newBuilder()
+                        .callTimeout(COVER_CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                        .build()
+                }
+            }
+        }
     }
 }

@@ -37,6 +37,7 @@ import eu.kanade.presentation.manga.components.MangaCover.Companion.COVER_TEMPLA
 import eu.kanade.presentation.manga.components.MangaCover.Companion.COVER_TEMPLATE_SIZE_NORMAL
 import eu.kanade.presentation.manga.components.MangaCover.Size
 import eu.kanade.tachiyomi.R
+import mihon.app.di.globalAppGraph
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.domain.manga.model.MangaCover as DomainMangaCover
@@ -84,9 +85,25 @@ enum class MangaCover(val ratio: Float) {
         // KMK <--
     ) {
         // KMK -->
-        val dataKey = when (data) {
-            is Manga -> Triple(data.id, data.thumbnailUrl, data.coverLastModified)
-            is DomainMangaCover -> Triple(data.mangaId, data.url, data.lastModified)
+        // Key on (url, lastModified) when no custom cover exists so Global Search unsaved -> saved
+        // ID transitions with the same thumbnailUrl never reset loadState back to Empty.
+        val dataKey: Any? = when (data) {
+            is Manga -> {
+                val url = data.thumbnailUrl
+                if (url != null && !globalAppGraph.coverCache.hasCustomCover(data.id)) {
+                    url to data.coverLastModified
+                } else {
+                    Triple(data.id, url, data.coverLastModified)
+                }
+            }
+            is DomainMangaCover -> {
+                val url = data.url
+                if (url != null && !globalAppGraph.coverCache.hasCustomCover(data.mangaId)) {
+                    url to data.lastModified
+                } else {
+                    Triple(data.mangaId, url, data.lastModified)
+                }
+            }
             else -> data
         }
         var loadState by remember(dataKey) { mutableStateOf<AsyncImagePainter.State>(AsyncImagePainter.State.Empty) }
@@ -116,7 +133,8 @@ enum class MangaCover(val ratio: Float) {
             .clip(shape)
             // KMK -->
             .alpha(if (succeed) alpha else 1f)
-            .background(bgColor ?: CoverPlaceholderColor)
+            // Keep placeholder neutral until decoded so dominantCoverColors never flash solid before the image paints.
+            .background(if (succeed) (bgColor ?: CoverPlaceholderColor) else CoverPlaceholderColor)
             // KMK <--
             .then(
                 if (onClick != null) {

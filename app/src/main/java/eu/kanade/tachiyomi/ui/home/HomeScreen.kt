@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.runtime.result.LocalResultEventBus
 import androidx.navigation3.runtime.result.ResultEffect
 import androidx.navigation3.runtime.result.ResultEventBus
@@ -79,6 +80,9 @@ import mihon.core.navigation.util.LocalBackStack
 import mihon.core.navigation.util.LocalTopLevelBackStack
 import mihon.core.navigation.util.TabOptions
 import mihon.core.navigation.util.TopLevelBackStack
+import mihon.core.navigation.util.predictiveBackPop
+import mihon.core.navigation.util.rememberLeavingEntryInputNavEntryDecorator
+import mihon.core.navigation.util.rememberPredictiveBackNavEntryDecorator
 import mihon.presentation.core.util.isTabletUi
 import soup.compose.material.motion.animation.materialFadeThroughIn
 import soup.compose.material.motion.animation.materialFadeThroughOut
@@ -202,6 +206,9 @@ fun HomeScreen() {
     }
     val autoHideOnScroll by remember {
         uiPreferences.navBarAutoHideOnScroll().asState(scope)
+    }
+    val predictiveBackEnabled by remember {
+        uiPreferences.predictiveBackAnimation().asState(scope)
     }
     val orderedTabs by uiPreferences.navTabOrderFlow().collectAsState(initial = uiPreferences.getOrderedNavTabs())
     val hiddenTabs by uiPreferences.hiddenNavTabsFlow().collectAsState(initial = uiPreferences.getHiddenNavTabs())
@@ -339,6 +346,19 @@ fun HomeScreen() {
                     .consumeWindowInsets(boxPadding)
                     .nestedScroll(autoHideConnection),
             ) {
+                val usePredictiveBack = predictiveBackEnabled && !reducedMotion
+                val tabEntryDecorators = buildList {
+                    add(rememberSaveableStateHolderNavEntryDecorator<NavKey>())
+                    if (usePredictiveBack) {
+                        add(rememberLeavingEntryInputNavEntryDecorator<NavKey>())
+                        add(
+                            rememberPredictiveBackNavEntryDecorator<NavKey>(
+                                currentRoute = { topLevelBackStack.topLevelKey },
+                                enabled = true,
+                            ),
+                        )
+                    }
+                }
                 NavDisplay(
                     backStack = topLevelBackStack.backStack,
                     onBack = {
@@ -359,7 +379,16 @@ fun HomeScreen() {
                     },
                     transitionSpec = { if (reducedMotion) instantTabContentSpec else tabContentSpec },
                     popTransitionSpec = { if (reducedMotion) instantTabContentSpec else tabContentSpec },
-                    predictivePopTransitionSpec = { if (reducedMotion) instantTabContentSpec else tabContentSpec },
+                    predictivePopTransitionSpec = {
+                        if (usePredictiveBack) {
+                            predictiveBackPop()
+                        } else if (reducedMotion) {
+                            instantTabContentSpec
+                        } else {
+                            tabContentSpec
+                        }
+                    },
+                    entryDecorators = tabEntryDecorators,
                     entryProvider = entryProvider {
                         entry<TopLevelRoute.Library> {
                             CompositionLocalProvider(

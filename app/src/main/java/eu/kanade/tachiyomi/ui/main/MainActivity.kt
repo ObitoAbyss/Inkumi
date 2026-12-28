@@ -960,8 +960,7 @@ class MainActivity : BaseActivity() {
     }
 }
 
-// Splash screen — crystal spin burst visible during exit, so duration
-// allows at least one full 650ms burst loop.
+// Splash screen exit fade duration.
 private const val SPLASH_MIN_DURATION = 500 // ms
 private const val SPLASH_MAX_DURATION = 5000 // ms
-private const val SPLASH_EXIT_ANIM_DURATION = 900L // ms
+private const val SPLASH_EXIT_ANIM_DURATION = 300L // ms

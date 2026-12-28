@@ -58,6 +58,7 @@ import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
@@ -71,6 +72,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import logcat.LogPriority
@@ -221,6 +223,14 @@ class LibraryViewModel(
     private var recommendationSearchJob: Job? = null
     // SY <--
 
+    private val libraryItemPreferencesFlow: Flow<LibraryItemPreferences> by lazy {
+        createLibraryItemPreferencesFlow().shareIn(
+            scope = viewModelScope,
+            started = SharingStarted.Lazily,
+            replay = 1,
+        )
+    }
+
     init {
         mutableState.update { state ->
             state.copy(activeCategoryIndex = libraryPreferences.lastUsedCategory().get())
@@ -252,7 +262,9 @@ class LibraryViewModel(
             combine(
                 combine(
                     combine(
-                        state.map { it.searchQuery }.distinctUntilChanged().debounce(SEARCH_DEBOUNCE_MILLIS),
+                        state.map { it.searchQuery }
+                            .distinctUntilChanged()
+                            .debounce { if (it.isNullOrEmpty()) 0L else SEARCH_DEBOUNCE_MILLIS },
                         state.map { it.seriesNameByMangaId }.distinctUntilChanged(),
                         ::Pair,
                     ),
@@ -274,7 +286,7 @@ class LibraryViewModel(
                     ::Triple,
                 ),
                 // KMK <--
-                getLibraryItemPreferencesFlow(),
+                libraryItemPreferencesFlow,
             ) { (searchPair, categories, favorites), (tracksMap, trackingFilters, trackedOverall), (includedCategories, excludedCategories, categorySortMode), itemPreferences ->
                 // KMK --> The transform only hands the inputs to the collector; the actual
                 // filtering happens inside collectLatest below, where a batching storm can
@@ -537,7 +549,7 @@ class LibraryViewModel(
             .launchIn(viewModelScope)
 
         combine(
-            getLibraryItemPreferencesFlow(),
+            libraryItemPreferencesFlow,
             getTrackingFiltersFlow(),
             libraryPreferences.filterTrackingOverall().changes(),
         ) { prefs, trackFilters, trackedOverall ->
@@ -661,7 +673,7 @@ class LibraryViewModel(
         }
     }
 
-    private fun getLibraryItemPreferencesFlow(): Flow<LibraryItemPreferences> {
+    private fun createLibraryItemPreferencesFlow(): Flow<LibraryItemPreferences> {
         return combine(
             libraryPreferences.downloadBadge().changes(),
             libraryPreferences.unreadBadge().changes(),
@@ -713,13 +725,11 @@ class LibraryViewModel(
     private fun getFavoritesFlow(): Flow<List<LibraryItem>> {
         return combine(
             getLibraryManga.subscribe(),
-            getLibraryItemPreferencesFlow(),
+            libraryItemPreferencesFlow,
             downloadCache.changes,
-            // The library emits straight from the database, well before ExtensionManager has
-            // finished scanning the installed APKs, so every source below resolved to a StubSource
-            // and the badge read "not installed" until the next restart. A StateFlow never
-            // re-emits true, so this holds the first emission once and nothing after it.
-            sourceManager.isInitialized.filter { it },
+            // Emit immediately from SQLite using getOrStub while extensions finish loading,
+            // then re-emit accurate source/language badges once sourceManager.isInitialized flips true.
+            sourceManager.isInitialized,
             // getNextUnreadChapter reads the merge flag with .get(), so without this nothing
             // re-emitted the library when it was toggled and the continue-reading button kept
             // picking from the old merge. unreadCount itself needs no nudge; the chapter list

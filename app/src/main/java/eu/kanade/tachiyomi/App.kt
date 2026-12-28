@@ -21,12 +21,16 @@ import androidx.work.Configuration
 import androidx.work.WorkManager
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
+import coil3.decode.DataSource
 import coil3.disk.DiskCache
 import coil3.disk.directory
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.SuccessResult
 import coil3.request.allowRgb565
-import coil3.request.crossfade
+import coil3.request.transitionFactory
+import coil3.transition.CrossfadeTransition
+import coil3.transition.Transition
 import coil3.util.DebugLogger
 import com.elvishew.xlog.LogConfiguration
 import com.elvishew.xlog.LogLevel
@@ -541,7 +545,16 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
             // to have no animation. Omitting crossfade entirely is also what the platform does.
             val imageAnimatorScale = animatorDurationScale
             if (imageAnimatorScale > 0f) {
-                crossfade((150 * imageAnimatorScale).toInt())
+                val networkCrossfade = CrossfadeTransition.Factory((150 * imageAnimatorScale).toInt())
+                transitionFactory(
+                    Transition.Factory { target, result ->
+                        if (result is SuccessResult && result.dataSource == DataSource.NETWORK) {
+                            networkCrossfade.create(target, result)
+                        } else {
+                            Transition.Factory.NONE.create(target, result)
+                        }
+                    },
+                )
             }
             // RGB_565 is allowed on a small tier only. The halving is a *device* capability here
             // rather than a per-page decision: `allowRgb565` tells Coil it may use the format at all,
@@ -552,15 +565,14 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
             if (EHLogLevel.isExtraLogging()) logger(DebugLogger())
             // KMK <--
 
+            val fetchParallelism = when (memory.tier) {
+                DeviceTier.TINY, DeviceTier.SMALL -> memory.fetchParallelism
+                DeviceTier.MEDIUM -> maxOf(memory.fetchParallelism, 12)
+                DeviceTier.LARGE, DeviceTier.XLARGE -> maxOf(memory.fetchParallelism, 16)
+            }
             fetcherCoroutineContext(
-                // KMK --> Was `if (isLowRam) 4 else 6`. The fetch pool is where the largest
-                // transient buffers live - each in-flight request can hold a page-sized PixelCopy -
-                // so its width is a memory decision. It comes from the startup reading here; the
-                // *per-decode* decisions (RGB_565, the JXL cap) take the fresher path through
-                // `sampleIfStale` inside the decoders, because those run on every image and their
-                // refresh is bounded to once a second.
                 mihon.core.concurrency.AppDispatchersHolder.get().io
-                    .limitedParallelism(memory.fetchParallelism),
+                    .limitedParallelism(fetchParallelism),
             )
             val decoderParallelism = if (memory.tier <= DeviceTier.SMALL) {
                 2

@@ -17,15 +17,11 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -268,7 +264,6 @@ private fun LibraryStaggeredGridItem(
             .selectedBackground(isSelected)
             .padding(4.dp),
     ) {
-        var isLoading by remember { mutableStateOf(false) }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -287,10 +282,7 @@ private fun LibraryStaggeredGridItem(
                 contentDescription = manga.title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
-                onLoading = { isLoading = true },
-                onError = { isLoading = false },
                 onSuccess = { state ->
-                    isLoading = false
                     val size = state.painter.intrinsicSize
                     if (size.width > 0f && size.height > 0f) {
                         onCoverLoaded(
@@ -300,9 +292,6 @@ private fun LibraryStaggeredGridItem(
                     }
                 },
             )
-            if (isLoading) {
-                CircularProgressIndicator()
-            }
         }
 
         Text(

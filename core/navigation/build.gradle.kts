@@ -13,6 +13,7 @@ dependencies {
     implementation(projects.presentationCore)
 
     implementation(androidx.bundles.navigation3)
+    implementation(androidx.navigationevent.compose)
     // Nav3 only exposes savedstate-compose on its runtime classpath, but the saveable
     // serializers used by TopLevelBackStack are a compile-time API here.
     implementation(androidx.savedstate.compose)

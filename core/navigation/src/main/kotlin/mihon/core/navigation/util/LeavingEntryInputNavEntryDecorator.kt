@@ -24,6 +24,7 @@ private class LeavingEntryInputNavEntryDecorator<T : Any> : NavEntryDecorator<T>
         val transition = LocalNavAnimatedContentScope.current.transition
         val isLeaving = transition.targetState == EnterExitState.PostExit
         Box(
+            propagateMinConstraints = true,
             modifier = if (isLeaving) {
                 Modifier.pointerInput(Unit) {
                     awaitPointerEventScope {
