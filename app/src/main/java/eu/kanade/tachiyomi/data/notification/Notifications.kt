@@ -75,6 +75,10 @@ object Notifications {
     const val CHANNEL_INCOGNITO_MODE = "incognito_mode_channel"
     const val ID_INCOGNITO_MODE = -701
 
+    // KMK -->
+    const val ID_MANGADEX_SESSION_EXPIRED = -801
+    // KMK <--
+
     // AM (DISCORD) -->
     /**
      * Notification channel used for Discord RPC

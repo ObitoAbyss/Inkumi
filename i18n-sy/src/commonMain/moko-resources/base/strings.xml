@@ -733,4 +733,8 @@
 
     <!-- Humanize time -->
     <string name="humanize_fallback">moments ago</string>
+
+    <!-- MangaDex follows -->
+    <string name="md_follows_unfollowed">Unfollowed</string>
+    <string name="mangadex_follows">MangaDex follows</string>
 </resources>

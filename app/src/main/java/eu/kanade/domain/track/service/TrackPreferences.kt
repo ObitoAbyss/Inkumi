@@ -40,6 +40,11 @@ class TrackPreferences(
 
     fun trackToken(tracker: Tracker) = preferenceStore.getString(Preference.privateKey("track_token_${tracker.id}"), "")
 
+    fun trackPkceCodeVerifier(tracker: Tracker) = preferenceStore.getString(
+        Preference.privateKey("track_pkce_code_verifier_${tracker.id}"),
+        "",
+    )
+
     fun anilistScoreType() = preferenceStore.getString("anilist_score_type", Anilist.POINT_10)
 
     // INKUMI --> Multi-account AniList store (JSON array of AniListAccount).

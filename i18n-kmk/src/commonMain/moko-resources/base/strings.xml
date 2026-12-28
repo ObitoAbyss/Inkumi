@@ -257,6 +257,10 @@
     <string name="changelogs">Change Logs</string>
   <string name="action_manual_install">Manual install</string>
   <string name="manual_download">Manual download</string>
+  <!-- MangaDex -->
+  <string name="mangadex_session_expired_notification_title">MangaDex session expired</string>
+  <string name="mangadex_session_expired_notification_text">Log in to MangaDex again to keep syncing your follows and tracking.</string>
+  <string name="mangadex_chapter_unavailable">Unavailable</string>
   <!-- Browse settings -->
     <string name="pref_source_related_mangas">Suggestions</string>
   <string name="pref_source_related_mangas_summary">Show source-website's Suggestions while viewing entry</string>

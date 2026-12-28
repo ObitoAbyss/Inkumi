@@ -14,6 +14,7 @@ import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.source.online.all.EHentai
 import eu.kanade.tachiyomi.source.online.all.Lanraragi
+import eu.kanade.tachiyomi.source.online.all.MangaDex
 import eu.kanade.tachiyomi.source.online.all.MergedSource
 import eu.kanade.tachiyomi.source.online.all.NHentai
 import eu.kanade.tachiyomi.source.online.all.Pururin
@@ -31,6 +32,7 @@ import exh.source.EnhancedHttpSource
 import exh.source.ExhPreferences
 import exh.source.KOMGA_SOURCE_ID
 import exh.source.LANRARAGI_IDS
+import exh.source.MANGADEX_IDS
 import exh.source.MERGED_SOURCE_ID
 import exh.source.NHENTAI_IDS
 import exh.source.PURURIN_IDS
@@ -393,6 +395,12 @@ class AndroidSourceManager(
                 fillInSourceId,
                 PURURIN_IDS,
                 Pururin::class,
+            ),
+            DelegatedSource(
+                "MangaDex",
+                fillInSourceId,
+                MANGADEX_IDS,
+                MangaDex::class,
             ),
             DelegatedSource(
                 "8Muses",

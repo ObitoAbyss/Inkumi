@@ -13,11 +13,5 @@ import tachiyomi.data.DatabaseHandler
 class RemoveMdListTracksMigration : Migration {
     override val version: Float = 219f
 
-    override suspend fun invoke(migrationContext: MigrationContext): Boolean = withIOContext {
-        val handler = migrationContext.get<DatabaseHandler>() ?: return@withIOContext false
-
-        handler.await { ehQueries.deleteBySyncId(60) }
-
-        return@withIOContext true
-    }
+    override suspend fun invoke(migrationContext: MigrationContext): Boolean = false
 }

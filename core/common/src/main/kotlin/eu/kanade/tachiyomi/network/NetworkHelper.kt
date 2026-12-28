@@ -6,6 +6,7 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
 import eu.kanade.tachiyomi.network.interceptor.FlareSolverr
+import eu.kanade.tachiyomi.network.interceptor.MangaDexUserAgentInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UncaughtExceptionInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor
 import exh.log.maybeInjectEHLogger
@@ -71,6 +72,7 @@ open /* SY <-- */ class NetworkHelper(
                 ),
             )
             .addInterceptor(UncaughtExceptionInterceptor())
+            .addInterceptor(MangaDexUserAgentInterceptor())
             .addInterceptor(UserAgentInterceptor(::defaultUserAgentProvider))
             // KMK -->
             // EXTRA ("Log everything") request/response headers routed through XLog so they reach
