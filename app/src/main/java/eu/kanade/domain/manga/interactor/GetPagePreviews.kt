@@ -10,6 +10,7 @@ import eu.kanade.tachiyomi.source.PagePreviewPage
 import eu.kanade.tachiyomi.source.PagePreviewSource
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.online.HttpSource
+import exh.log.xLogE
 import exh.source.NHENTAI_SOURCE_ID
 import exh.source.getMainSource
 import tachiyomi.domain.chapter.interactor.GetChaptersByMangaId
@@ -48,7 +49,14 @@ class GetPagePreviews(
                     pagePreviews.hasNextPage,
                     pagePreviews.pagePreviewPages,
                 )
-            } catch (e: Exception) {
+                // KMK -->
+                // Throwable, not Exception: an Error from the source (TODO(), a class missing from the app) would crash
+                // the app. Only its message is shown, so log its stack trace.
+            } catch (e: Throwable) {
+                if (e is Error) {
+                    xLogE("Page previews failed in ${previewSource.name} (${previewSource.lang}, ${previewSource.id})", e)
+                }
+                // KMK <--
                 Result.Error(e)
             }
         }
@@ -91,7 +99,14 @@ class GetPagePreviews(
                 pagePreviews.hasNextPage,
                 pagePreviews.pagePreviewPages,
             )
-        } catch (e: Exception) {
+            // KMK -->
+            // Throwable, not Exception: an Error from the source (TODO(), a class missing from the app) would crash
+            // the app. Only its message is shown, so log its stack trace.
+        } catch (e: Throwable) {
+            if (e is Error) {
+                xLogE("Page previews failed in ${source.name} (${source.lang}, ${source.id})", e)
+            }
+            // KMK <--
             Result.Error(e)
         }
     }

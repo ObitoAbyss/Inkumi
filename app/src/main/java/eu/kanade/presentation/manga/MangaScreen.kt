@@ -100,6 +100,7 @@ import eu.kanade.tachiyomi.source.getNameForMangaInfo
 import eu.kanade.tachiyomi.source.isIncognitoModeEnabled
 import eu.kanade.tachiyomi.source.online.MetadataSource
 import eu.kanade.tachiyomi.source.online.all.EHentai
+import eu.kanade.tachiyomi.source.online.all.NHentai
 import eu.kanade.tachiyomi.ui.manga.ChapterList
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import eu.kanade.tachiyomi.ui.manga.MergedMangaData
@@ -109,6 +110,7 @@ import exh.source.getMainSource
 import exh.source.isEhBasedManga
 import exh.source.isMergedSourceId
 import exh.ui.metadata.adapters.EHentaiDescription
+import exh.ui.metadata.adapters.NHentaiDescription
 import exh.util.isLewd
 import mihon.app.di.globalAppGraph
 import mihon.core.navigation.ScanlatorPreferenceRoute
@@ -1531,6 +1533,9 @@ fun metadataDescription(source: Source): MetadataDescriptionComposable? {
         when (metadataSource) {
             is EHentai -> { state, openMetadataViewer, search ->
                 EHentaiDescription(state, openMetadataViewer, search)
+            }
+            is NHentai -> { state, openMetadataViewer, _ ->
+                NHentaiDescription(state, openMetadataViewer)
             }
             else -> null
         }

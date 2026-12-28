@@ -1,6 +1,5 @@
 package exh.ui.metadata.adapters
 
-import android.R
 import android.content.Context
 import android.graphics.Color
 import android.widget.TextView
@@ -8,6 +7,7 @@ import androidx.annotation.AttrRes
 import androidx.annotation.ColorInt
 import androidx.annotation.DrawableRes
 import androidx.annotation.FloatRange
+import androidx.appcompat.R
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.alpha
 import androidx.core.graphics.blue

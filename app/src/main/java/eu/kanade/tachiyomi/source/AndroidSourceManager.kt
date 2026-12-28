@@ -14,14 +14,20 @@ import eu.kanade.tachiyomi.extension.ExtensionManager
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.source.online.all.EHentai
 import eu.kanade.tachiyomi.source.online.all.MergedSource
+import eu.kanade.tachiyomi.source.online.all.NHentai
 import eu.kanade.tachiyomi.source.online.all.komga.Komga
 import exh.log.xLogD
+import exh.log.xLogE
 import exh.source.BlacklistedSources
+import exh.source.DelegatedHttpSource
 import exh.source.EHENTAI_EXT_SOURCES
 import exh.source.EXHENTAI_EXT_SOURCES
+import exh.source.EnhancedHttpSource
 import exh.source.ExhPreferences
 import exh.source.KOMGA_SOURCE_ID
 import exh.source.MERGED_SOURCE_ID
+import exh.source.NHENTAI_IDS
+import exh.source.handleSourceLibrary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -42,6 +48,7 @@ import tachiyomi.domain.source.repository.StubSourceRepository
 import tachiyomi.domain.source.service.SourceManager
 import tachiyomi.source.local.LocalSource
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.reflect.KClass
 
 // KMK -->
 /**
@@ -171,8 +178,11 @@ class AndroidSourceManager(
                                     try {
                                         it.toInternalSource(isHentaiEnabled)
                                     } catch (e: Throwable) {
-                                        xLogD("Failed to internalize source from extension: %s", e.message)
-                                        null
+                                        // Delegating a source builds Komikku's version of it, which reads the extension
+                                        // (its client, its headers). A failure there, such as an Error, must never
+                                        // crash startup: keep the extension's own source.
+                                        this@AndroidSourceManager.xLogE("Failed to delegate source ${it.name} (${it.id})", e)
+                                        it
                                     }
                                 }
                                 .forEach {
@@ -204,31 +214,54 @@ class AndroidSourceManager(
         }
     }
 
-    private fun Source?.toInternalSource(
+    private fun Source.toInternalSource(
         // KMK -->
         isHentaiEnabled: Boolean,
         // KMK <--
     ): Source? {
-        // KMK -->
-        val src = this ?: return null
-        // KMK <--
         // EXH -->
+        // KMK -->
+        // Match by source ID: extensions may obfuscate their class names
+        val delegate = DELEGATED_SOURCES.firstOrNull { delegated -> id in delegated.originalSourceIds }
+        // KMK <--
+        val newSource = if (this is HttpSource && delegate != null) {
+            // KMK -->
+            xLogD("Delegating source: %s (%s) -> %s!", name, id, delegate.newSourceClass.qualifiedName)
+            // KMK <--
+            val enhancedSource = EnhancedHttpSource(
+                this,
+                delegate.newSourceClass.constructors.find { it.parameters.size == 2 }!!.call(this, context),
+            )
+
+            currentDelegatedSources[enhancedSource.originalSource.id] = DelegatedSource(
+                enhancedSource.originalSource.name,
+                enhancedSource.originalSource.id,
+                // KMK -->
+                setOf(enhancedSource.originalSource.id),
+                // KMK <--
+                (enhancedSource.enhancedSource as DelegatedHttpSource)::class,
+            )
+            enhancedSource
+        } else {
+            this
+        }
+
         return if (
             // KMK -->
             isHentaiEnabled &&
             // KMK <--
-            src.id in BlacklistedSources.BLACKLISTED_EXT_SOURCES
+            id in BlacklistedSources.BLACKLISTED_EXT_SOURCES
         ) {
             xLogD(
                 "Removing blacklisted source: (id: %s, name: %s, lang: %s)!",
-                src.id,
-                src.name,
-                src.lang,
+                id,
+                name,
+                lang,
             )
             null
         } else {
             // KMK -->
-            src.delegateToBuiltInKomga()
+            newSource.delegateToBuiltInKomga()
             // KMK <--
         }
         // EXH <--
@@ -301,6 +334,12 @@ class AndroidSourceManager(
         .filter {
             it.id !in BlacklistedSources.HIDDEN_SOURCES
         }
+
+    fun getDelegatedSources() = sourcesMapFlow.value.values
+        .filterIsInstance<EnhancedHttpSource>()
+        .mapNotNull { enhancedHttpSource ->
+            enhancedHttpSource.enhancedSource as? DelegatedHttpSource
+        }
     // SY <--
 
     // KMK -->
@@ -334,6 +373,66 @@ class AndroidSourceManager(
     }
 
     // SY -->
-    companion object
+    companion object {
+        private const val fillInSourceId = Long.MAX_VALUE
+
+        // KMK -->
+        /*
+         * Extension sources are matched by their source IDs, as extensions may obfuscate their class names.
+         */
+        val DELEGATED_SOURCES = listOf(
+            DelegatedSource(
+                "NHentai",
+                fillInSourceId,
+                NHENTAI_IDS,
+                NHentai::class,
+            ),
+        )
+        // KMK <--
+
+        val currentDelegatedSources: MutableMap<Long, DelegatedSource> =
+            ListenMutableMap(mutableMapOf(), ::handleSourceLibrary)
+
+        data class DelegatedSource(
+            val sourceName: String,
+            val sourceId: Long,
+            // KMK -->
+            val originalSourceIds: Set<Long>,
+            // KMK <--
+            val newSourceClass: KClass<out DelegatedHttpSource>,
+        )
+    }
+
+    private class ListenMutableMap<K, V>(
+        private val internalMap: MutableMap<K, V>,
+        private val listener: () -> Unit,
+    ) : MutableMap<K, V> by internalMap {
+        override fun clear() {
+            val clearResult = internalMap.clear()
+            listener()
+            return clearResult
+        }
+
+        override fun put(key: K, value: V): V? {
+            val putResult = internalMap.put(key, value)
+            if (putResult == null) {
+                listener()
+            }
+            return putResult
+        }
+
+        override fun putAll(from: Map<out K, V>) {
+            internalMap.putAll(from)
+            listener()
+        }
+
+        override fun remove(key: K): V? {
+            val removeResult = internalMap.remove(key)
+            if (removeResult != null) {
+                listener()
+            }
+            return removeResult
+        }
+    }
     // SY <--
 }
