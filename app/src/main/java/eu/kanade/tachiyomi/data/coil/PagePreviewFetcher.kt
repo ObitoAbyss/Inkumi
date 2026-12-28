@@ -42,6 +42,7 @@ class PagePreviewFetcher(
     private val writeToCache: (Source) -> Unit,
     private val diskCacheKeyLazy: Lazy<String>,
     private val sourceLazy: Lazy<PagePreviewSource?>,
+    private val httpSourceLazy: Lazy<HttpSource?>,
     private val callFactoryLazy: Lazy<Call.Factory>,
     private val imageLoader: ImageLoader,
 ) : Fetcher {
@@ -124,10 +125,14 @@ class PagePreviewFetcher(
     }
 
     private suspend fun executeNetworkRequest(): Response {
-        val response = sourceLazy.value?.fetchPreviewImage(
-            page.getPagePreviewInfo(),
-            getCacheControl(),
-        ) ?: callFactoryLazy.value.newCall(newRequest()).await()
+        val response = when {
+            sourceLazy.value != null -> sourceLazy.value!!.fetchPreviewImage(
+                page.getPagePreviewInfo(),
+                getCacheControl(),
+            )
+            httpSourceLazy.value != null -> httpSourceLazy.value!!.client.newCall(newRequest()).await()
+            else -> callFactoryLazy.value.newCall(newRequest()).await()
+        }
         if (!response.isSuccessful && response.code != HTTP_NOT_MODIFIED) {
             response.close()
             throw IOException(response.message)
@@ -152,7 +157,7 @@ class PagePreviewFetcher(
         val request = Request.Builder().apply {
             url(page.imageUrl)
 
-            val sourceHeaders = (sourceLazy.value as? HttpSource)?.headers
+            val sourceHeaders = (sourceLazy.value as? HttpSource)?.headers ?: httpSourceLazy.value?.headers
             if (sourceHeaders != null) {
                 headers(sourceHeaders)
             }
@@ -251,6 +256,7 @@ class PagePreviewFetcher(
                 writeToCache = { pagePreviewCache.putImageToCache(data.imageUrl, it) },
                 diskCacheKeyLazy = lazy { imageLoader.components.key(data, options)!! },
                 sourceLazy = lazy { sourceManager.get(data.source)?.getMainSource<PagePreviewSource>() },
+                httpSourceLazy = lazy { sourceManager.get(data.source)?.getMainSource<HttpSource>() },
                 callFactoryLazy = callFactoryLazy,
                 imageLoader = imageLoader,
             )

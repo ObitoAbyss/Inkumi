@@ -553,6 +553,11 @@ class MangaViewModel(
             mutableState.update {
                 // SY -->
                 val source = sourceManager.getOrStub(manga.source)
+                val previewsRowCount = if (uiPreferences.legacyPagePreviewsEnabled().get()) {
+                    uiPreferences.previewsRowCount().get()
+                } else {
+                    0
+                }
                 // SY <--
                 State.Success(
                     manga = manga,
@@ -580,7 +585,7 @@ class MangaViewModel(
                     showMergeWithAnother = smartSearched,
                     mergedData = mergedData,
                     meta = raiseMetadata(meta, source),
-                    pagePreviewsState = if (source.getMainSource() is PagePreviewSource) {
+                    pagePreviewsState = if (previewsRowCount > 0 && GetPagePreviews.supportsPagePreviews(source)) {
                         getPagePreviews(manga, source)
                         PagePreviewState.Loading
                     } else {
@@ -588,11 +593,7 @@ class MangaViewModel(
                     },
                     alwaysShowReadingProgress =
                     readerPreferences.preserveReadingPosition().get() && manga.isEhBasedManga(),
-                    previewsRowCount = if (uiPreferences.legacyPagePreviewsEnabled().get()) {
-                        uiPreferences.previewsRowCount().get()
-                    } else {
-                        0
-                    },
+                    previewsRowCount = previewsRowCount,
                     // SY <--
                 )
             }
