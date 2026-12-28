@@ -87,6 +87,7 @@ import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Link
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.Publication
+import org.readium.r2.shared.publication.ReadingProgression
 import org.readium.r2.shared.publication.services.positionsByReadingOrder
 import org.readium.r2.shared.util.AbsoluteUrl
 import org.readium.r2.shared.util.asset.AssetRetriever
@@ -139,6 +140,7 @@ internal class ReadiumEpubViewer(
     private var pullAxisState by mutableStateOf(PullAxis.NONE)
     private var pullAnimator: ValueAnimator? = null
     private var isUserTouching = false
+    private var lastTouchEndMs = 0L
     private var sentCancelToChildren = false
 
     private enum class PullAxis {
@@ -320,6 +322,9 @@ internal class ReadiumEpubViewer(
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (isUserTouching) {
+                        lastTouchEndMs = SystemClock.uptimeMillis()
+                    }
                     isUserTouching = false
                     val consumedPull = pullAxis != PullAxis.NONE && sentCancelToChildren
                     sentCancelToChildren = false
@@ -448,6 +453,7 @@ internal class ReadiumEpubViewer(
     private var lastInjectedDocument: String? = null
     private var lastCustomJsDocument: String? = null
     private var speakAfterTurn = false
+    private var ttsBlankAutoSkipUsed = false
     private var activeWebViewRef: WeakReference<WebView>? = null
     private var isSeeking = false
     private var lastScrollSyncAtMs = 0L
@@ -804,6 +810,7 @@ internal class ReadiumEpubViewer(
         navigator = nav
         activeWebViewRef = null
         lastInjectedDocument = null
+        lastCustomJsDocument = null
         if (loadingSpinner.visibility == View.VISIBLE) {
             if (activity.isSystemReducedMotion()) {
                 loadingSpinner.visibility = View.GONE
@@ -918,18 +925,33 @@ internal class ReadiumEpubViewer(
     private fun observeExtraFeatures(nav: EpubNavigatorFragment, chapters: ViewerChapters) {
         extraPrefsJob?.cancel()
         extraPrefsJob = activity.lifecycleScope.launch {
-            merge(
-                novelPrefs.showImages.changes().drop(1),
-                novelPrefs.customCssEnabled.changes().drop(1),
-                novelPrefs.customCss.changes().drop(1),
-                novelPrefs.highlightsEnabled.changes().drop(1),
-            )
-                .debounce(100)
-                .collectLatest {
-                    currentDocument?.let { href ->
-                        applyExtraCssAndFeatures(nav, chapters.currChapter.chapter.url, href)
+            launch {
+                merge(
+                    novelPrefs.showImages.changes().drop(1),
+                    novelPrefs.customCssEnabled.changes().drop(1),
+                    novelPrefs.customCss.changes().drop(1),
+                    novelPrefs.highlightsEnabled.changes().drop(1),
+                )
+                    .debounce(100)
+                    .collectLatest {
+                        currentDocument?.let { href ->
+                            applyExtraCssAndFeatures(nav, chapters.currChapter.chapter.url, href)
+                        }
                     }
-                }
+            }
+            launch {
+                merge(
+                    novelPrefs.customJsEnabled.changes().drop(1),
+                    novelPrefs.customJs.changes().drop(1),
+                )
+                    .debounce(100)
+                    .collectLatest {
+                        lastCustomJsDocument = null
+                        currentDocument?.let { href ->
+                            applyExtraCssAndFeatures(nav, chapters.currChapter.chapter.url, href)
+                        }
+                    }
+            }
         }
 
         autoScrollJob?.cancel()
@@ -945,15 +967,23 @@ internal class ReadiumEpubViewer(
 
         ttsJob?.cancel()
         ttsJob = activity.lifecycleScope.launch {
-            merge(
-                novelPrefs.ttsEnabled.changes(),
-                novelPrefs.ttsRate.changes(),
-            ).collectLatest {
-                if (novelPrefs.ttsEnabled.get()) {
-                    speakCurrentDocument(nav)
-                } else {
-                    speakAfterTurn = false
-                    tts.stop()
+            launch {
+                novelPrefs.ttsEnabled.changes().collectLatest { enabled ->
+                    if (enabled) {
+                        ttsBlankAutoSkipUsed = false
+                        speakCurrentDocument(nav)
+                    } else {
+                        speakAfterTurn = false
+                        ttsBlankAutoSkipUsed = false
+                        tts.stop()
+                    }
+                }
+            }
+            launch {
+                novelPrefs.ttsRate.changes().drop(1).collectLatest {
+                    if (novelPrefs.ttsEnabled.get() && !tts.active) {
+                        speakCurrentDocument(nav)
+                    }
                 }
             }
         }
@@ -1061,7 +1091,9 @@ internal class ReadiumEpubViewer(
         autoScrollTickJob = activity.lifecycleScope.launch {
             while (isActive && !isDestroyed) {
                 delay(33L)
-                if (isUserTouching) continue
+                if (isUserTouching || SystemClock.uptimeMillis() - lastTouchEndMs < AUTO_SCROLL_TOUCH_COOLDOWN_MS) {
+                    continue
+                }
                 val wv = getOrFindActiveWebView()
                 if (wv != null && !wv.canScrollVertically(1)) {
                     // Brief pause so the reader can finish the last line before advancing or stopping.
@@ -1087,10 +1119,29 @@ internal class ReadiumEpubViewer(
     }
 
     private fun buildExtraCss(): String = buildString {
-        // Keep only non-layout-breaking rules here; typography, fonts, colors, and margins are
-        // handled natively by Readium's EpubPreferences / Configuration without !important clashes.
+        // Keep only non-layout-breaking rules here; core typography, fonts, colors, and horizontal
+        // margins are handled natively by Readium's EpubPreferences / Configuration.
+        val t = effectiveTypography().sanitized()
         if (novelPrefs.smoothText.get()) {
             appendLine("body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }")
+        }
+        if (t.boldText == true) {
+            appendLine("body, p, div, span, li, td, th, blockquote, dd, dt, section, article, figcaption, small { font-weight: bold !important; }")
+        }
+        if (t.italicText == true) {
+            appendLine("body, p, div, span, li, td, th, blockquote, dd, dt, section, article, figcaption, small { font-style: italic !important; }")
+        }
+        if (t.textShadow == true || t.textOutline == true) {
+            val shadow = buildList {
+                if (t.textShadow == true) add("0.04em 0.04em 0.07em")
+                if (t.textOutline == true) add("0 0 0.04em currentColor")
+            }.joinToString(", ")
+            appendLine("body, p, div, span, li, td, th, blockquote, dd, dt, section, article, figcaption, small { text-shadow: $shadow !important; }")
+        }
+        if (t.marginTop > 0f || t.marginBottom > 0f) {
+            val topPct = (t.marginTop * 100f).coerceIn(0f, 30f)
+            val bottomPct = (t.marginBottom * 100f).coerceIn(0f, 30f)
+            appendLine("body { padding-top: $topPct% !important; padding-bottom: $bottomPct% !important; }")
         }
 
         // Hide illustrations toggle
@@ -1107,17 +1158,33 @@ internal class ReadiumEpubViewer(
 
     private fun speakCurrentDocument(nav: EpubNavigatorFragment) {
         activity.lifecycleScope.launch {
+            var isComplete = false
+            for (attempt in 0 until TTS_READY_MAX_RETRIES) {
+                val readyRaw = runCatching {
+                    nav.evaluateJavascript("document.readyState === 'complete'")
+                }.getOrNull()
+                if (readyRaw?.trim() == "true") {
+                    isComplete = true
+                    break
+                }
+                if (!isActive || isDestroyed || !novelPrefs.ttsEnabled.get()) return@launch
+                delay(TTS_READY_RETRY_DELAY_MS)
+            }
+            if (!isComplete || !isActive || isDestroyed || !novelPrefs.ttsEnabled.get()) return@launch
+
             val raw = runCatching {
                 nav.evaluateJavascript("(document.body && document.body.innerText) || ''")
             }.getOrNull()
             val text = NovelScrollBridge.string(raw) ?: return@launch
             if (text.isBlank()) {
-                if (hasNextSection) {
+                if (hasNextSection && !ttsBlankAutoSkipUsed) {
+                    ttsBlankAutoSkipUsed = true
                     speakAfterTurn = true
                     nextSection()
                 }
                 return@launch
             }
+            ttsBlankAutoSkipUsed = false
             tts.start(text, novelPrefs.ttsRate.get())
         }
     }
@@ -1230,6 +1297,10 @@ internal class ReadiumEpubViewer(
         activity.runOnUiThread { activity.toggleMenu() }
     }
 
+    private fun isPublicationRtl(): Boolean =
+        publication?.metadata?.readingProgression == ReadingProgression.RTL ||
+            effectiveTypography().verticalWriting == true
+
     private fun handleTap(point: PointF) {
         val w = rootContainer.width.takeIf { it > 0 }
             ?: activity.resources.displayMetrics.widthPixels.takeIf { it > 0 }
@@ -1250,14 +1321,23 @@ internal class ReadiumEpubViewer(
         } else {
             readerPrefs.pagerNavInverted().get()
         }
+        val isRtl = isPublicationRtl()
         val navigatorPolicy: ViewerNavigation = when (navMode) {
             0 -> {
                 if (relX in 0.25f..0.75f && relY in 0.25f..0.75f) {
                     toggleMenuSafe()
-                } else if (relY < 0.25f || relX < 0.25f) {
-                    moveBackward()
                 } else {
-                    moveForward()
+                    val invertH = invertMode == ReaderPreferences.TappingInvertMode.HORIZONTAL ||
+                        invertMode == ReaderPreferences.TappingInvertMode.BOTH
+                    val invertV = invertMode == ReaderPreferences.TappingInvertMode.VERTICAL ||
+                        invertMode == ReaderPreferences.TappingInvertMode.BOTH
+                    val effX = if (invertH != isRtl) 1f - relX else relX
+                    val effY = if (invertV) 1f - relY else relY
+                    if (effY < 0.25f || effX < 0.25f) {
+                        moveBackward()
+                    } else {
+                        moveForward()
+                    }
                 }
                 return
             }
@@ -1266,9 +1346,7 @@ internal class ReadiumEpubViewer(
             3 -> EdgeNavigation()
             4 -> RightAndLeftNavigation()
             5 -> {
-                if (relX in 0.25f..0.75f && relY in 0.25f..0.75f) {
-                    toggleMenuSafe()
-                }
+                toggleMenuSafe()
                 return
             }
             else -> LNavigation()
@@ -1277,12 +1355,10 @@ internal class ReadiumEpubViewer(
         val pos = PointF(relX, relY)
         when (navigatorPolicy.getAction(pos)) {
             ViewerNavigation.NavigationRegion.MENU -> toggleMenuSafe()
-            ViewerNavigation.NavigationRegion.NEXT,
-            ViewerNavigation.NavigationRegion.RIGHT,
-            -> moveForward()
-            ViewerNavigation.NavigationRegion.PREV,
-            ViewerNavigation.NavigationRegion.LEFT,
-            -> moveBackward()
+            ViewerNavigation.NavigationRegion.NEXT -> moveForward()
+            ViewerNavigation.NavigationRegion.PREV -> moveBackward()
+            ViewerNavigation.NavigationRegion.RIGHT -> if (isRtl) moveBackward() else moveForward()
+            ViewerNavigation.NavigationRegion.LEFT -> if (isRtl) moveForward() else moveBackward()
         }
     }
 
@@ -1293,15 +1369,17 @@ internal class ReadiumEpubViewer(
 
     override fun moveForward() {
         val nav = navigator ?: return
+        val animated = !novelPrefs.pageTurnAnimation.isNone && !activity.isSystemReducedMotion()
         activity.lifecycleScope.launch {
-            nav.goForward(animated = false)
+            nav.goForward(animated = animated)
         }
     }
 
     override fun moveBackward() {
         val nav = navigator ?: return
+        val animated = !novelPrefs.pageTurnAnimation.isNone && !activity.isSystemReducedMotion()
         activity.lifecycleScope.launch {
-            nav.goBackward(animated = false)
+            nav.goBackward(animated = animated)
         }
     }
 
@@ -1400,14 +1478,53 @@ internal class ReadiumEpubViewer(
     }
 
     override fun handleKeyEvent(event: KeyEvent): Boolean {
-        if (event.action != KeyEvent.ACTION_DOWN) return false
+        val menuVisible = activity.viewModel.state.value.menuVisible
+        val isUp = event.action == KeyEvent.ACTION_UP
         return when (event.keyCode) {
             KeyEvent.KEYCODE_VOLUME_DOWN -> {
-                moveForward()
+                if (!readerPrefs.readWithVolumeKeys().get() || menuVisible) return false
+                if (isUp) {
+                    if (readerPrefs.readWithVolumeKeysInverted().get()) moveBackward() else moveForward()
+                }
                 true
             }
             KeyEvent.KEYCODE_VOLUME_UP -> {
-                moveBackward()
+                if (!readerPrefs.readWithVolumeKeys().get() || menuVisible) return false
+                if (isUp) {
+                    if (readerPrefs.readWithVolumeKeysInverted().get()) moveForward() else moveBackward()
+                }
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                if (menuVisible) return false
+                if (isUp) {
+                    if (isPublicationRtl()) moveBackward() else moveForward()
+                }
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_LEFT -> {
+                if (menuVisible) return false
+                if (isUp) {
+                    if (isPublicationRtl()) moveForward() else moveBackward()
+                }
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_PAGE_DOWN,
+            -> {
+                if (menuVisible) return false
+                if (isUp) moveForward()
+                true
+            }
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_PAGE_UP,
+            -> {
+                if (menuVisible) return false
+                if (isUp) moveBackward()
+                true
+            }
+            KeyEvent.KEYCODE_MENU -> {
+                if (isUp) toggleMenuSafe()
                 true
             }
             else -> false
@@ -1550,5 +1667,8 @@ internal class ReadiumEpubViewer(
         private const val HIGHLIGHT_GROUP = "inkumi_highlights"
         private const val TAG_LONG_PRESS_HOOKED = 0x4B4D4B01
         private const val TAG_SCROLL_HOOKED = 0x4B4D4B02
+        private const val AUTO_SCROLL_TOUCH_COOLDOWN_MS = 1200L
+        private const val TTS_READY_MAX_RETRIES = 6
+        private const val TTS_READY_RETRY_DELAY_MS = 150L
     }
 }
