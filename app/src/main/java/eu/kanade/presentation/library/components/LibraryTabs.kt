@@ -22,8 +22,12 @@ import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -44,7 +48,13 @@ internal fun LibraryTabs(
     getItemCountForCategory: (Category) -> Int?,
     onTabItemClick: (Int) -> Unit,
 ) {
-    val currentPageIndex = pagerState.currentPage.coerceAtMost(categories.lastIndex)
+    var settledTabIndex by remember { mutableIntStateOf(pagerState.currentPage) }
+    LaunchedEffect(pagerState.currentPage, pagerState.isScrollInProgress) {
+        if (!pagerState.isScrollInProgress) {
+            settledTabIndex = pagerState.currentPage
+        }
+    }
+    val currentPageIndex = settledTabIndex.coerceIn(0, categories.lastIndex.coerceAtLeast(0))
     Column(modifier = Modifier.zIndex(2f)) {
         PrimaryScrollableTabRow(
             selectedTabIndex = currentPageIndex,
@@ -52,33 +62,38 @@ internal fun LibraryTabs(
             divider = {},
         ) {
             categories.forEachIndexed { index, category ->
-                val isAchievements = category.id == eu.kanade.tachiyomi.ui.library.LibraryViewModel.ACHIEVEMENTS_CATEGORY_ID
-                val achievementsBadgeText = if (isAchievements) {
-                    try {
-                        val prefs = mihon.app.di.globalAppGraph.achievementPreferences
-                        val raw = prefs.unlockedAchievements().get()
-                        val unlockedSet = if (raw.isBlank()) emptySet() else raw.split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet()
-                        val total = tachiyomi.domain.achievement.model.Achievements.countable.size
-                        val unlocked = unlockedSet.count { tachiyomi.domain.achievement.model.Achievements.forId(it)?.countsTowardsProgress == true }
-                        "$unlocked/$total"
-                    } catch (_: Exception) {
+                key(category.id) {
+                    val isAchievements = category.id == eu.kanade.tachiyomi.ui.library.LibraryViewModel.ACHIEVEMENTS_CATEGORY_ID
+                    val achievementsBadgeText = if (isAchievements) {
+                        try {
+                            val prefs = mihon.app.di.globalAppGraph.achievementPreferences
+                            val raw = prefs.unlockedAchievements().get()
+                            val unlockedSet = if (raw.isBlank()) emptySet() else raw.split(",").map { it.trim() }.filter { it.isNotBlank() }.toSet()
+                            val total = tachiyomi.domain.achievement.model.Achievements.countable.size
+                            val unlocked = unlockedSet.count { tachiyomi.domain.achievement.model.Achievements.forId(it)?.countsTowardsProgress == true }
+                            "$unlocked/$total"
+                        } catch (_: Exception) {
+                            null
+                        }
+                    } else {
                         null
                     }
-                } else {
-                    null
+                    Tab(
+                        selected = currentPageIndex == index,
+                        onClick = {
+                            settledTabIndex = index
+                            onTabItemClick(index)
+                        },
+                        text = {
+                            TabText(
+                                text = category.visualName,
+                                badgeCount = if (achievementsBadgeText == null) getItemCountForCategory(category) else null,
+                                badgeText = achievementsBadgeText,
+                            )
+                        },
+                        unselectedContentColor = MaterialTheme.colorScheme.onSurface,
+                    )
                 }
-                Tab(
-                    selected = currentPageIndex == index,
-                    onClick = { onTabItemClick(index) },
-                    text = {
-                        TabText(
-                            text = category.visualName,
-                            badgeCount = if (achievementsBadgeText == null) getItemCountForCategory(category) else null,
-                            badgeText = achievementsBadgeText,
-                        )
-                    },
-                    unselectedContentColor = MaterialTheme.colorScheme.onSurface,
-                )
             }
         }
 

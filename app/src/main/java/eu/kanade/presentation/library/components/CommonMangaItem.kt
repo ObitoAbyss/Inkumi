@@ -26,6 +26,7 @@ import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableFloatState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.manga.components.MangaCoverHide
 import eu.kanade.presentation.manga.components.RatioSwitchToPanorama
+import eu.kanade.presentation.util.ActiveSharedManga
 import eu.kanade.presentation.util.mangaCoverSharedElement
 import exh.debug.DebugToggles
 import tachiyomi.i18n.MR
@@ -132,6 +134,8 @@ fun MangaCompactGridItem(
                     MangaCover.Book(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .aspectRatio(MangaCover.Book.ratio)
+                            .clip(MaterialTheme.shapes.extraSmall)
                             .then(coverSharedModifier)
                             .mangaCoverSharedElement(
                                 mangaId = sharedElementMangaId,
@@ -274,52 +278,44 @@ fun MangaComfortableGridItem(
                             tint = onBgColor,
                         )
                     } else {
-                        if (fitToPanoramaCover && usePanoramaCover && coverIsWide) {
-                            MangaCover.Panorama(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .then(coverSharedModifier)
-                                    .mangaCoverSharedElement(
-                                        mangaId = sharedElementMangaId,
-                                        instanceKey = sharedElementInstanceKey,
-                                    )
-                                    .then(if (shouldCensor) Modifier.blur(16.dp) else Modifier),
-                                data = coverData,
-                                alpha = if (isSelected) GRID_SELECTED_COVER_ALPHA else coverAlpha,
-                                bgColor = bgColor ?: MaterialTheme.colorScheme.surface.takeIf { isSelected },
-                                tint = onBgColor,
-                                showLoadingSpinner = !coverData.isMangaFavorite,
-                                onCoverLoaded = { _, result ->
-                                    val image = result.result.image
-                                    coverRatio.floatValue = image.height.toFloat() / image.width
-                                },
-                            )
-                        } else {
-                            MangaCover.Book(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .then(coverSharedModifier)
-                                    .mangaCoverSharedElement(
-                                        mangaId = sharedElementMangaId,
-                                        instanceKey = sharedElementInstanceKey,
-                                    )
-                                    .then(if (shouldCensor) Modifier.blur(16.dp) else Modifier),
-                                data = coverData,
-                                alpha = if (isSelected) GRID_SELECTED_COVER_ALPHA else coverAlpha,
-                                bgColor = bgColor ?: MaterialTheme.colorScheme.surface.takeIf { isSelected },
-                                tint = onBgColor,
-                                showLoadingSpinner = !coverData.isMangaFavorite,
-                                onCoverLoaded = { _, result ->
-                                    val image = result.result.image
-                                    coverRatio.floatValue = image.height.toFloat() / image.width
-                                },
-                                scale = if (usePanoramaCover && coverIsWide) {
-                                    ContentScale.Fit
-                                } else {
-                                    ContentScale.Crop
-                                },
-                            )
+                        val isWide = fitToPanoramaCover && usePanoramaCover && coverIsWide
+                        val coverTemplate = if (isWide) MangaCover.Panorama else MangaCover.Book
+                        val isSharedFlightActive by remember(sharedElementMangaId) {
+                            derivedStateOf {
+                                sharedElementMangaId != null && ActiveSharedManga.mangaId == sharedElementMangaId
+                            }
                         }
+                        // Single MangaCover call site so ratio updates never destroy/recreate the sharedElement node.
+                        coverTemplate(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(if (isWide) MangaCover.Panorama.ratio else MangaCover.Book.ratio)
+                                .clip(MaterialTheme.shapes.extraSmall)
+                                .then(coverSharedModifier)
+                                .mangaCoverSharedElement(
+                                    mangaId = sharedElementMangaId,
+                                    instanceKey = sharedElementInstanceKey,
+                                )
+                                .then(if (shouldCensor) Modifier.blur(16.dp) else Modifier),
+                            data = coverData,
+                            alpha = if (isSelected) GRID_SELECTED_COVER_ALPHA else coverAlpha,
+                            bgColor = bgColor ?: MaterialTheme.colorScheme.surface.takeIf { isSelected },
+                            tint = onBgColor,
+                            showLoadingSpinner = !coverData.isMangaFavorite,
+                            onCoverLoaded = { _, result ->
+                                if (!isSharedFlightActive) {
+                                    val image = result.result.image
+                                    if (image.width > 0 && image.height > 0) {
+                                        coverRatio.floatValue = image.height.toFloat() / image.width
+                                    }
+                                }
+                            },
+                            scale = if (usePanoramaCover && coverIsWide && !fitToPanoramaCover) {
+                                ContentScale.Fit
+                            } else {
+                                ContentScale.Crop
+                            },
+                        )
                     }
                 },
                 // KMK -->
@@ -505,6 +501,8 @@ fun MangaListItem(
             MangaCover.Square(
                 modifier = Modifier
                     .fillMaxHeight()
+                    .aspectRatio(MangaCover.Square.ratio)
+                    .clip(MaterialTheme.shapes.extraSmall)
                     .then(coverSharedModifier)
                     .mangaCoverSharedElement(
                         mangaId = sharedElementMangaId,

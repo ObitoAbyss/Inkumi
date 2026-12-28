@@ -137,7 +137,6 @@ fun MangaScreen(
     val navAnimatedScope = LocalRootNavAnimatedContentScope.current ?: LocalNavAnimatedContentScope.current
     val navTransition = navAnimatedScope.transition
     val isNavTransitionRunning = navTransition.isRunning || navTransition.currentState != navTransition.targetState
-    val isEntering = isNavTransitionRunning && navTransition.targetState == EnterExitState.Visible
 
     DisposableEffect(mangaId) {
         onDispose {
@@ -151,6 +150,8 @@ fun MangaScreen(
     }
 
     val usePanoramaCover by globalAppGraph.uiPreferences.usePanoramaCoverMangaInfo().collectAsState()
+    val topAlignCover by globalAppGraph.uiPreferences.topAlignCover().collectAsState()
+    val themeCoverBased by globalAppGraph.uiPreferences.themeCoverBased().collectAsState()
     val shimmerCoverModifier = Modifier.mangaCoverSharedElement(
         mangaId = mangaId,
         isDestination = true,
@@ -172,22 +173,31 @@ fun MangaScreen(
             )
         }
     }
+    val renderShimmer: @Composable () -> Unit = {
+        TachiyomiTheme(
+            seedColor = cachedCoverData?.vibrantCoverColor?.let { Color(it) }.takeIf { themeCoverBased },
+            animate = false,
+        ) {
+            if (isTabletUi) {
+                tachiyomi.presentation.core.components.MangaDetailTabletShimmer(
+                    coverModifier = shimmerCoverModifier,
+                    coverRatio = cachedRatio,
+                    coverContent = shimmerCoverContent,
+                )
+            } else {
+                tachiyomi.presentation.core.components.MangaDetailShimmer(
+                    coverModifier = shimmerCoverModifier,
+                    coverRatio = cachedRatio,
+                    isPanorama = isCachedPanorama,
+                    topAlignCover = topAlignCover,
+                    coverContent = shimmerCoverContent,
+                )
+            }
+        }
+    }
 
     if (!sourcesLoaded) {
-        if (isTabletUi) {
-            tachiyomi.presentation.core.components.MangaDetailTabletShimmer(
-                coverModifier = shimmerCoverModifier,
-                coverRatio = cachedRatio,
-                coverContent = shimmerCoverContent,
-            )
-        } else {
-            tachiyomi.presentation.core.components.MangaDetailShimmer(
-                coverModifier = shimmerCoverModifier,
-                coverRatio = cachedRatio,
-                isPanorama = isCachedPanorama,
-                coverContent = shimmerCoverContent,
-            )
-        }
+        renderShimmer()
         return
     }
 
@@ -203,31 +213,11 @@ fun MangaScreen(
     val state by screenModel.state.collectAsStateWithLifecycle()
     val reducedMotion = tachiyomi.presentation.core.motion.rememberReducedMotion()
 
-    // Hold shimmer until the enter transition settles if this entry started in Loading, so
-    // Compose never tears down and recreates the destination sharedElement node mid-flight.
-    // Already-ready State.Success entries bypass shimmer and render MangaDetailContent on frame 1.
+    // Swap directly into MangaDetailContent as soon as data is ready; matching seedColor,
+    // coverRatio, and topAlignCover keep shimmer-to-content seamless without dark flashes.
     val successState = state as? MangaViewModel.State.Success
-    val holdShimmer = remember(mangaId) { mutableStateOf(successState == null && isEntering) }
-    LaunchedEffect(isEntering) {
-        if (!isEntering) {
-            holdShimmer.value = false
-        }
-    }
-    if (successState == null || holdShimmer.value) {
-        if (isTabletUi) {
-            tachiyomi.presentation.core.components.MangaDetailTabletShimmer(
-                coverModifier = shimmerCoverModifier,
-                coverRatio = cachedRatio,
-                coverContent = shimmerCoverContent,
-            )
-        } else {
-            tachiyomi.presentation.core.components.MangaDetailShimmer(
-                coverModifier = shimmerCoverModifier,
-                coverRatio = cachedRatio,
-                isPanorama = isCachedPanorama,
-                coverContent = shimmerCoverContent,
-            )
-        }
+    if (successState == null) {
+        renderShimmer()
         return
     }
 
@@ -713,77 +703,75 @@ private fun MangaDetailContent(
         MangaViewModel.Dialog.FullCover -> {
             val sm = assistedMetroViewModel<MangaCoverViewModel, MangaCoverViewModel.Factory> { create(successState.manga.id) }
             val manga by sm.state.collectAsState()
+            val currentManga = manga ?: successState.manga
             // KMK -->
             var pendingCropUri by remember { mutableStateOf<Uri?>(null) }
             // KMK <--
-            manga?.let { currentManga ->
-                val getContent = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) {
-                    if (it == null) return@rememberLauncherForActivityResult
-                    // KMK -->
-                    pendingCropUri = it
-                    // KMK <--
-                }
+            val getContent = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) {
+                if (it == null) return@rememberLauncherForActivityResult
                 // KMK -->
-                val externalStoragePermissionNotGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
-                    context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
-                    PackageManager.PERMISSION_DENIED
-                val saveCoverPermissionRequester = rememberLauncherForActivityResult(
-                    contract = ActivityResultContracts.RequestPermission(),
-                    onResult = {
-                        sm.saveCover(context)
-                    },
-                )
+                pendingCropUri = it
                 // KMK <--
-                MangaCoverDialog(
-                    manga = currentManga,
-                    snackbarHostState = sm.snackbarHostState,
-                    isCustomCover = remember(currentManga) { currentManga.hasCustomCover() },
-                    onShareClick = { sm.shareCover(context) },
-                    onSaveClick = {
-                        // KMK -->
-                        if (externalStoragePermissionNotGranted) {
-                            saveCoverPermissionRequester.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-                        } else {
-                            // KMK <--
-                            sm.saveCover(context)
-                        }
-                    },
-                    onEditClick = {
-                        when (it) {
-                            EditCoverAction.EDIT -> getContent.launch("image/*")
-                            EditCoverAction.DELETE -> sm.deleteCustomCover(context)
-                        }
-                    },
-                    onDismissRequest = onDismissRequest,
-                    // KMK -->
-                    hazeState = hazeState,
-                    backgroundColor = fullCoverBackground,
-                    // KMK <--
-                )
-                // KMK -->
-                pendingCropUri?.let { source ->
-                    CoverCropDialog(
-                        sourceUri = source,
-                        onDismissRequest = { pendingCropUri = null },
-                        onCropped = { cropped ->
-                            pendingCropUri = null
-                            sm.editCover(context, cropped) { screenModel.refreshManga() }
-                            // KMK --> Only onCropped, not onUseOriginal: choosing the
-                            // original is not a crop.
-                            runCatching {
-                                globalAppGraph.achievementManager.tryUnlockDirect("cover_cropped")
-                            }
-                        },
-                        onUseOriginal = {
-                            pendingCropUri = null
-                            sm.editCover(context, source) { screenModel.refreshManga() }
-                        },
-                    )
-                }
-                // KMK <--
-            } ?: run {
-                LoadingScreen(Modifier.systemBarsPadding())
             }
+            // KMK -->
+            val externalStoragePermissionNotGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+                context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+                PackageManager.PERMISSION_DENIED
+            val saveCoverPermissionRequester = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestPermission(),
+                onResult = {
+                    sm.saveCover(context)
+                },
+            )
+            // KMK <--
+            MangaCoverDialog(
+                manga = currentManga,
+                snackbarHostState = sm.snackbarHostState,
+                isCustomCover = remember(currentManga) { currentManga.hasCustomCover() },
+                onShareClick = { sm.shareCover(context) },
+                onSaveClick = {
+                    // KMK -->
+                    if (externalStoragePermissionNotGranted) {
+                        saveCoverPermissionRequester.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                    } else {
+                        // KMK <--
+                        sm.saveCover(context)
+                    }
+                },
+                onEditClick = {
+                    when (it) {
+                        EditCoverAction.EDIT -> getContent.launch("image/*")
+                        EditCoverAction.DELETE -> sm.deleteCustomCover(context)
+                    }
+                },
+                onDismissRequest = onDismissRequest,
+                // KMK -->
+                hazeState = hazeState,
+                backgroundColor = fullCoverBackground,
+                coverRatio = coverRatio.floatValue.takeIf { it > 0f }?.let { 1f / it },
+                // KMK <--
+            )
+            // KMK -->
+            pendingCropUri?.let { source ->
+                CoverCropDialog(
+                    sourceUri = source,
+                    onDismissRequest = { pendingCropUri = null },
+                    onCropped = { cropped ->
+                        pendingCropUri = null
+                        sm.editCover(context, cropped) { screenModel.refreshManga() }
+                        // KMK --> Only onCropped, not onUseOriginal: choosing the
+                        // original is not a crop.
+                        runCatching {
+                            globalAppGraph.achievementManager.tryUnlockDirect("cover_cropped")
+                        }
+                    },
+                    onUseOriginal = {
+                        pendingCropUri = null
+                        sm.editCover(context, source) { screenModel.refreshManga() }
+                    },
+                )
+            }
+            // KMK <--
         }
         is MangaViewModel.Dialog.SetFetchInterval -> {
             SetIntervalDialog(

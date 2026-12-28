@@ -102,7 +102,7 @@ fun predictiveBackPop(): ContentTransform =
 @Composable
 fun <T : Any> rememberPredictiveBackNavEntryDecorator(
     currentRoute: () -> NavKey?,
-    enabled: Boolean = true,
+    enabled: () -> Boolean = { true },
 ): NavEntryDecorator<T> {
     return remember(currentRoute, enabled) {
         PredictiveBackNavEntryDecorator(
@@ -137,15 +137,16 @@ private class GestureMotion {
 
 private class PredictiveBackNavEntryDecorator<T : Any>(
     private val currentRoute: () -> NavKey?,
-    private val enabled: Boolean,
+    private val enabled: () -> Boolean,
 ) : NavEntryDecorator<T>(
     decorate = { entry ->
-        if (!enabled || entry.metadata.contains(OverlaySheetScene.OverlaySheetKey)) {
+        if (entry.metadata.contains(OverlaySheetScene.OverlaySheetKey)) {
             entry.Content()
         } else {
             PredictiveBackEntryContainer(
                 entryKey = entry.contentKey,
                 currentRoute = currentRoute,
+                enabled = enabled,
                 content = { entry.Content() },
             )
         }
@@ -156,16 +157,11 @@ private class PredictiveBackNavEntryDecorator<T : Any>(
 private fun PredictiveBackEntryContainer(
     entryKey: Any,
     currentRoute: () -> NavKey?,
+    enabled: () -> Boolean,
     content: @Composable () -> Unit,
 ) {
+    val isEnabled = enabled()
     val dispatcherOwner = LocalNavigationEventDispatcherOwner.current
-    if (dispatcherOwner == null) {
-        content()
-        return
-    }
-
-    val gestures: StateFlow<NavigationEventTransitionState> =
-        dispatcherOwner.navigationEventDispatcher.transitionState
     val navTransition = LocalNavAnimatedContentScope.current.transition
     val closing = navTransition.targetState == EnterExitState.PostExit
     val entering = navTransition.currentState == EnterExitState.PreEnter &&
@@ -176,7 +172,15 @@ private fun PredictiveBackEntryContainer(
     val isTransitionSettledState by rememberUpdatedState(isTransitionSettled)
     val motion = remember(entryKey) { GestureMotion() }
 
-    LaunchedEffect(motion, gestures) {
+    LaunchedEffect(motion, dispatcherOwner, isEnabled) {
+        if (!isEnabled || dispatcherOwner == null) {
+            motion.ending?.cancel()
+            motion.ending = null
+            motion.reset()
+            return@LaunchedEffect
+        }
+        val gestures: StateFlow<NavigationEventTransitionState> =
+            dispatcherOwner.navigationEventDispatcher.transitionState
         gestures.collect { eventState ->
             val back = (eventState as? NavigationEventTransitionState.InProgress)
                 ?.takeIf { it.direction == NavigationEventTransitionState.TRANSITIONING_BACK }
@@ -254,7 +258,7 @@ private fun PredictiveBackEntryContainer(
 
     // Track active predictive-back strictly on genuine closing or entering entries so nested
     // tab gestures inside HomeScreen never leak into the root HomeRoute.
-    val participates = (closing || entering) && motion.engaged
+    val participates = isEnabled && (closing || entering) && motion.engaged
     DisposableEffect(entryKey, participates) {
         PredictiveBackState.setActive(entryKey, participates)
         onDispose {
@@ -277,7 +281,7 @@ private fun PredictiveBackEntryContainer(
         propagateMinConstraints = true,
         modifier = Modifier
             .graphicsLayer {
-                if (!closing || !motion.engaged) return@graphicsLayer
+                if (!isEnabled || !closing || !motion.engaged) return@graphicsLayer
 
                 val easedProgress = GestureEasing.transform(motion.progress)
                 val scale = 1f - (1f - MIN_SCALE) * easedProgress
@@ -329,7 +333,7 @@ private fun PredictiveBackEntryContainer(
             }
             .drawWithContent {
                 drawContent()
-                if (!motion.engaged) return@drawWithContent
+                if (!isEnabled || !motion.engaged) return@drawWithContent
                 val easedProgress = GestureEasing.transform(motion.progress)
                 if (entering) {
                     val scrimFactor = if (motion.commit > 0f || motion.scrimCommit > 0f) {

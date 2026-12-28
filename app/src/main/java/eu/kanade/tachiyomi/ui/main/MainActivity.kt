@@ -46,6 +46,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -451,20 +452,28 @@ class MainActivity : BaseActivity() {
                         }
                         // KMK <--
                         val fullCoverController = remember { FullCoverOverlayController() }
-                        val usePredictiveBack = predictiveBackEnabled && !systemReducedMotion
-                        val entryDecorators = buildList {
-                            add(rememberSaveableStateHolderNavEntryDecorator<NavKey>())
-                            add(rememberViewModelStoreNavEntryDecorator<NavKey>())
-                            add(resultEventBusNavEntryDecorator)
-                            if (usePredictiveBack) {
-                                add(rememberLeavingEntryInputNavEntryDecorator<NavKey>())
-                                add(
-                                    rememberPredictiveBackNavEntryDecorator<NavKey>(
-                                        currentRoute = { backStack.lastOrNull() },
-                                        enabled = true,
-                                    ),
-                                )
-                            }
+                        val usePredictiveBack by rememberUpdatedState(predictiveBackEnabled && !systemReducedMotion)
+                        val leavingEntryDecorator = rememberLeavingEntryInputNavEntryDecorator<NavKey>()
+                        val predictiveBackDecorator = rememberPredictiveBackNavEntryDecorator<NavKey>(
+                            currentRoute = remember(backStack) { { backStack.lastOrNull() } },
+                            enabled = remember { { usePredictiveBack } },
+                        )
+                        val saveableDecorator = rememberSaveableStateHolderNavEntryDecorator<NavKey>()
+                        val viewModelDecorator = rememberViewModelStoreNavEntryDecorator<NavKey>()
+                        val entryDecorators = remember(
+                            saveableDecorator,
+                            viewModelDecorator,
+                            resultEventBusNavEntryDecorator,
+                            leavingEntryDecorator,
+                            predictiveBackDecorator,
+                        ) {
+                            listOf(
+                                saveableDecorator,
+                                viewModelDecorator,
+                                resultEventBusNavEntryDecorator,
+                                leavingEntryDecorator,
+                                predictiveBackDecorator,
+                            )
                         }
                         @OptIn(ExperimentalSharedTransitionApi::class)
                         SharedTransitionLayout {

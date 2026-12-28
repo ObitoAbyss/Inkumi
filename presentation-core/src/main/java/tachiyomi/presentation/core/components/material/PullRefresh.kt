@@ -26,6 +26,7 @@ fun PullRefresh(
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
     indicatorPadding: PaddingValues = PaddingValues(0.dp),
+    indicatorAlignment: Alignment = Alignment.TopCenter,
     showIndicator: Boolean = true,
     content: @Composable () -> Unit,
 ) {
@@ -44,7 +45,7 @@ fun PullRefresh(
         if (showIndicator) {
             PullToRefreshDefaults.Indicator(
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
+                    .align(indicatorAlignment)
                     .padding(indicatorPadding),
                 isRefreshing = refreshing,
                 state = state,

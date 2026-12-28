@@ -106,7 +106,12 @@ internal fun MangaItem(
 ) {
     // KMK -->
     val panoramaCover = usePanoramaCover ?: globalAppGraph.uiPreferences.usePanoramaCoverFlow().collectAsState().value
-    val coverRatio = remember { mutableFloatStateOf(1f) }
+    val initialRatio = remember(cover.mangaId, cover.url, cover.lastModified) {
+        cover.ratio?.takeIf { it > 0f }?.let { 1f / it } ?: 1f
+    }
+    val coverRatio = remember(cover.mangaId, cover.url, cover.lastModified) {
+        mutableFloatStateOf(initialRatio)
+    }
     // KMK <--
     Box(
         modifier = Modifier.width(

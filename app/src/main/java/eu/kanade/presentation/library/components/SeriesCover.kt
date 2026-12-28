@@ -69,9 +69,7 @@ fun SeriesFolderCover(
             }
             coverVariant(
                 data = request,
-                modifier = modifier
-                    .seriesFolderSharedElement(seriesId = sharedSeriesId, isCustomCover = true)
-                    .then(blurModifier),
+                modifier = modifier.then(blurModifier),
                 shape = shape,
                 alpha = alpha,
                 bgColor = resolvedBg,
@@ -92,9 +90,7 @@ fun SeriesFolderCover(
             }
             coverVariant(
                 data = request,
-                modifier = modifier
-                    .seriesFolderSharedElement(seriesId = sharedSeriesId, isCustomCover = true)
-                    .then(blurModifier),
+                modifier = modifier.then(blurModifier),
                 shape = shape,
                 alpha = alpha,
                 bgColor = resolvedBg,
@@ -179,6 +175,8 @@ private fun SeriesCollageCover(
                     shouldCensor = censorEnabled && tiles[0].second,
                     modifier = Modifier
                         .fillMaxSize()
+                        .clip(shape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         .seriesFolderSharedElement(seriesId = sharedSeriesId, mangaId = tiles[0].first.mangaId),
                 )
             }
@@ -195,6 +193,8 @@ private fun SeriesCollageCover(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
+                                .clip(shape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                 .seriesFolderSharedElement(seriesId = sharedSeriesId, mangaId = cover.mangaId),
                         )
                     }
@@ -241,10 +241,13 @@ private fun CollageTileSlot(
         CollageTile(
             cover = entry.first,
             shouldCensor = censorEnabled && entry.second,
-            modifier = modifier.seriesFolderSharedElement(
-                seriesId = sharedSeriesId,
-                mangaId = entry.first.mangaId,
-            ),
+            modifier = modifier
+                .clip(MaterialTheme.shapes.extraSmall)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .seriesFolderSharedElement(
+                    seriesId = sharedSeriesId,
+                    mangaId = entry.first.mangaId,
+                ),
         )
     } else {
         Box(

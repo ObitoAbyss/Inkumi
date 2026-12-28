@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -346,18 +347,19 @@ fun HomeScreen() {
                     .consumeWindowInsets(boxPadding)
                     .nestedScroll(autoHideConnection),
             ) {
-                val usePredictiveBack = predictiveBackEnabled && !reducedMotion
-                val tabEntryDecorators = buildList {
-                    add(rememberSaveableStateHolderNavEntryDecorator<NavKey>())
-                    if (usePredictiveBack) {
-                        add(rememberLeavingEntryInputNavEntryDecorator<NavKey>())
-                        add(
-                            rememberPredictiveBackNavEntryDecorator<NavKey>(
-                                currentRoute = { topLevelBackStack.topLevelKey },
-                                enabled = true,
-                            ),
-                        )
-                    }
+                val usePredictiveBack by rememberUpdatedState(predictiveBackEnabled && !reducedMotion)
+                val tabSaveableDecorator = rememberSaveableStateHolderNavEntryDecorator<NavKey>()
+                val tabLeavingDecorator = rememberLeavingEntryInputNavEntryDecorator<NavKey>()
+                val tabPredictiveDecorator = rememberPredictiveBackNavEntryDecorator<NavKey>(
+                    currentRoute = remember(topLevelBackStack) { { topLevelBackStack.topLevelKey } },
+                    enabled = remember { { usePredictiveBack } },
+                )
+                val tabEntryDecorators = remember(tabSaveableDecorator, tabLeavingDecorator, tabPredictiveDecorator) {
+                    listOf(
+                        tabSaveableDecorator,
+                        tabLeavingDecorator,
+                        tabPredictiveDecorator,
+                    )
                 }
                 NavDisplay(
                     backStack = topLevelBackStack.backStack,

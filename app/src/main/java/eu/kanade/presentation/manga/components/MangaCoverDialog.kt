@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -113,6 +114,8 @@ class FullCoverOverlayState(
     val snackbarHostState: SnackbarHostState,
     val hazeState: HazeState?,
     val backgroundColor: Color,
+    val colorScheme: ColorScheme,
+    val initialCoverRatio: Float?,
     val onShareClick: () -> Unit,
     val onSaveClick: () -> Unit,
     val onEditClick: ((EditCoverAction) -> Unit)?,
@@ -178,14 +181,18 @@ fun MangaCoverDialog(
     onDismissRequest: () -> Unit,
     hazeState: HazeState? = null,
     backgroundColor: Color = Color.Black,
+    coverRatio: Float? = null,
 ) {
     val controller = LocalFullCoverOverlayController.current ?: return
+    val colorScheme = MaterialTheme.colorScheme
     val state = FullCoverOverlayState(
         manga = manga,
         isCustomCover = isCustomCover,
         snackbarHostState = snackbarHostState,
         hazeState = hazeState,
         backgroundColor = backgroundColor,
+        colorScheme = colorScheme,
+        initialCoverRatio = coverRatio,
         onShareClick = onShareClick,
         onSaveClick = onSaveClick,
         onEditClick = onEditClick,
@@ -257,10 +264,19 @@ fun FullCoverOverlayHost(
                 enter = if (reducedMotion) {
                     EnterTransition.None
                 } else {
-                    fadeIn(tween(InkumiMotion.SHORT_DURATION, easing = InkumiMotion.EMPHASIZED_DECELERATE)) +
-                        slideInVertically(
-                            tween(InkumiMotion.SHORT_DURATION, easing = InkumiMotion.EMPHASIZED_DECELERATE),
-                        ) { it / 2 }
+                    fadeIn(
+                        tween(
+                            durationMillis = InkumiMotion.SHORT_DURATION,
+                            delayMillis = HERO_TRANSITION_DURATION_MS / 2,
+                            easing = InkumiMotion.EMPHASIZED_DECELERATE,
+                        ),
+                    ) + slideInVertically(
+                        tween(
+                            durationMillis = InkumiMotion.SHORT_DURATION,
+                            delayMillis = HERO_TRANSITION_DURATION_MS / 2,
+                            easing = InkumiMotion.EMPHASIZED_DECELERATE,
+                        ),
+                    ) { it / 2 }
                 },
                 exit = if (reducedMotion) {
                     ExitTransition.None
@@ -320,6 +336,7 @@ private fun FullCoverOverlayContent(
         )
     } ?: Modifier
 
+    MaterialTheme(colorScheme = state.colorScheme) {
     Box(modifier = Modifier.fillMaxSize()) {
         // Same-window backdrop scrim + blur
         Box(
@@ -423,13 +440,18 @@ private fun FullCoverOverlayContent(
         ) { contentPadding ->
             val sharedTransitionScope = LocalSharedTransitionScope.current
             val heroShape = MaterialTheme.shapes.extraSmall
-            val cachedRatio = remember(manga.id, manga.coverLastModified) {
-                manga.asMangaCover().ratio
+            val cachedRatio = remember(manga.id, manga.coverLastModified, state.initialCoverRatio) {
+                (state.initialCoverRatio ?: manga.asMangaCover().ratio)
                     ?.takeIf { it > 0f }
                     ?.coerceIn(DomainMangaCover.MIN_COVER_RATIO, DomainMangaCover.MAX_COVER_RATIO)
                     ?: DomainMangaCover.DEFAULT_COVER_RATIO
             }
             var heroRatio by remember(manga.id, manga.coverLastModified) { mutableStateOf(cachedRatio) }
+            LaunchedEffect(cachedRatio) {
+                if (state.initialCoverRatio != null) {
+                    heroRatio = cachedRatio
+                }
+            }
             val heroSharedModifier = if (sharedTransitionScope != null && !reducedMotion) {
                 with(sharedTransitionScope) {
                     Modifier.sharedElementWithCallerManagedVisibility(
@@ -462,7 +484,7 @@ private fun FullCoverOverlayContent(
                         contentScale = ContentScale.Fit,
                         onSuccess = { result ->
                             val image = result.result.image
-                            if (image.width > 0 && image.height > 0 && isSettledVisible) {
+                            if (image.width > 0 && image.height > 0 && (state.initialCoverRatio == null || isSettledVisible)) {
                                 heroRatio = (image.width.toFloat() / image.height)
                                     .coerceIn(DomainMangaCover.MIN_COVER_RATIO, DomainMangaCover.MAX_COVER_RATIO)
                             }
@@ -565,6 +587,7 @@ private fun FullCoverOverlayContent(
                 }
             }
         }
+    }
     }
 }
 

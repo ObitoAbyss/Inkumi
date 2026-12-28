@@ -700,7 +700,8 @@ private fun MangaScreenSmallImpl(
             refreshing = state.isRefreshingData,
             onRefresh = onRefresh,
             enabled = !isAnySelected,
-            indicatorPadding = PaddingValues(top = topPadding),
+            indicatorAlignment = Alignment.TopEnd,
+            indicatorPadding = PaddingValues(top = topPadding, end = 16.dp),
         ) {
             val layoutDirection = LocalLayoutDirection.current
             VerticalFastScroller(

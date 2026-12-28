@@ -84,8 +84,6 @@ internal fun LibraryComfortableGrid(
                     }
                     val instanceKey = "library-comf-${manga.id}"
                     val folderCoverModifier = when {
-                        seriesFolderSharedId != null && seriesFolderCustomCover && index == 0 ->
-                            Modifier.seriesFolderSharedElement(seriesId = seriesFolderSharedId, isCustomCover = true)
                         seriesFolderSharedId != null && manga.id in seriesFolderMatchMangaIds ->
                             Modifier.seriesFolderSharedElement(seriesId = seriesFolderSharedId, mangaId = manga.id)
                         groupFolderSharedId != null && manga.id in groupFolderMatchMangaIds ->

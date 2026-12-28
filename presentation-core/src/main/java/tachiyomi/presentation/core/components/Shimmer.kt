@@ -231,6 +231,7 @@ fun MangaDetailShimmer(
     coverModifier: Modifier = Modifier,
     coverRatio: Float = 2f / 3f,
     isPanorama: Boolean = false,
+    topAlignCover: Boolean = false,
     coverContent: (@Composable (Modifier) -> Unit)? = null,
 ) {
     Column(
@@ -243,7 +244,11 @@ fun MangaDetailShimmer(
     ) {
         Row(
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp),
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            verticalAlignment = if (topAlignCover) {
+                androidx.compose.ui.Alignment.Top
+            } else {
+                androidx.compose.ui.Alignment.CenterVertically
+            },
         ) {
             val slotModifier = coverModifier.then(
                 if (isPanorama) {

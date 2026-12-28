@@ -5,7 +5,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.graphics.res.animatedVectorResource
@@ -15,6 +19,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material3.SnackbarHost
@@ -494,28 +499,35 @@ fun LibraryTab() {
                 val activeSeriesFolder = state.activeSeriesFolder
                 val scrollPositionStore = rememberLibraryScrollPositionStore()
                 val reducedMotion = tachiyomi.presentation.core.motion.rememberReducedMotion()
-                AnimatedContent(
+                val folderTransition = updateTransition(
                     targetState = activeSeriesFolder,
+                    label = "SeriesFolderContentTransition",
+                )
+                LaunchedEffect(
+                    folderTransition.currentState,
+                    folderTransition.targetState,
+                    folderTransition.isRunning,
+                ) {
+                    if (
+                        !folderTransition.isRunning &&
+                        folderTransition.currentState == folderTransition.targetState &&
+                        ActiveSharedFolder.seriesId != null
+                    ) {
+                        ActiveSharedFolder.clear()
+                    }
+                }
+                folderTransition.AnimatedContent(
                     contentKey = { it?.seriesId },
                     transitionSpec = {
-                        if (reducedMotion) {
-                            androidx.compose.animation.EnterTransition.None togetherWith
-                                androidx.compose.animation.ExitTransition.None
+                        val transform = if (reducedMotion) {
+                            EnterTransition.None togetherWith ExitTransition.None
                         } else {
                             fadeIn(tween(FOLDER_FADE_IN_MS)) togetherWith fadeOut(tween(FOLDER_FADE_OUT_MS))
                         }
+                        transform using SizeTransform(clip = true)
                     },
-                    label = "SeriesFolderContentTransition",
+                    modifier = Modifier.clipToBounds(),
                 ) { folder ->
-                    LaunchedEffect(transition.currentState, transition.targetState, transition.isRunning) {
-                        if (
-                            !transition.isRunning &&
-                            transition.currentState == transition.targetState &&
-                            ActiveSharedFolder.seriesId != null
-                        ) {
-                            ActiveSharedFolder.clear()
-                        }
-                    }
                     CompositionLocalProvider(LocalFolderAnimatedVisibilityScope provides this) {
                         if (folder != null) {
                             SeriesFolderContent(
