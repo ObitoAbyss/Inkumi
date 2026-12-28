@@ -3,6 +3,7 @@ package eu.kanade.presentation.library.components
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -41,11 +42,12 @@ internal fun LibraryList(
     groupFolderSharedId: Long? = null,
     groupFolderMatchMangaIds: Set<Long> = emptySet(),
     folderCardModifier: ((index: Int, mangaId: Long) -> Modifier)? = null,
+    fillMaxHeight: Boolean = true,
 ) {
     val isSearching = !searchQuery.isNullOrBlank()
     val reducedMotion = rememberReducedMotion()
     FastScrollLazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = if (fillMaxHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth().wrapContentHeight(),
         state = listState,
         contentPadding = contentPadding + PaddingValues(vertical = 8.dp),
     ) {

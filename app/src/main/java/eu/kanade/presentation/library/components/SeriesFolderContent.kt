@@ -8,19 +8,25 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.PlaylistAdd
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,6 +70,7 @@ import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.PullRefresh
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.EmptyScreenAction
@@ -89,6 +96,12 @@ fun SeriesFolderContent(
     onContinueReadingClicked: ((LibraryManga) -> Unit)?,
     onRefresh: () -> Boolean,
     onAddTitles: () -> Unit,
+    onReorder: () -> Unit = {},
+    onRename: () -> Unit = {},
+    onChangeCover: () -> Unit = {},
+    onUpdateSeries: () -> Unit = {},
+    onDownloadUnread: () -> Unit = {},
+    onDisband: () -> Unit = {},
     onClose: () -> Unit = {},
     folderOpenProgress: () -> Float = { 1f },
     reducedMotion: Boolean = false,
@@ -98,7 +111,9 @@ fun SeriesFolderContent(
     val shouldCensor = censorEnabled && folder.isLewd
     val displayTitle = if (shouldCensor) stringResource(KMR.strings.censored_title) else folder.name
     val displayMode by getDisplayMode()
-    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val maxSheetHeight = (configuration.screenHeightDp * 0.86f).dp
     val columns by remember(isLandscape) { getColumnsForOrientation(isLandscape) }
 
     val entries = remember(folder.members) {
@@ -106,6 +121,7 @@ fun SeriesFolderContent(
     }
 
     var isRefreshing by remember { mutableStateOf(false) }
+    var menuExpanded by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val innerPadding = remember { PaddingValues(bottom = 8.dp) }
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -184,19 +200,26 @@ fun SeriesFolderContent(
             }
         }
     }
-    val countLabel = if (folder.members.size == 1) "1 title" else "${folder.members.size} titles"
+    val countLabel = pluralStringResource(
+        KMR.plurals.series_title_count,
+        folder.memberCount,
+        folder.memberCount,
+    )
 
     CompositionLocalProvider(LocalCensorEnabled provides censorEnabled) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(contentPadding),
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 10.dp, vertical = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
             Surface(
                 modifier = Modifier
-                    .fillMaxWidth(0.93f)
-                    .fillMaxHeight(0.76f)
+                    .fillMaxWidth()
+                    .wrapContentHeight()
+                    .heightIn(min = 240.dp, max = maxSheetHeight)
                     .seriesFolderSheetSharedBounds(
                         seriesId = folder.seriesId,
                         isSheet = true,
@@ -209,7 +232,7 @@ fun SeriesFolderContent(
                 border = BorderStroke(1.dp, borderColor),
                 shadowElevation = 16.dp,
             ) {
-                Column(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     // Top drag pill
                     Box(
                         modifier = Modifier
@@ -230,9 +253,9 @@ fun SeriesFolderContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 16.dp, end = 8.dp, top = 2.dp, bottom = 10.dp),
+                            .padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         if (customCoverRequest != null) {
                             AsyncImage(
@@ -269,12 +292,77 @@ fun SeriesFolderContent(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Spacer(modifier = Modifier.width(4.dp))
-                        IconButton(onClick = onClose) {
-                            Icon(
-                                imageVector = Icons.Outlined.Close,
-                                contentDescription = stringResource(MR.strings.action_close),
-                            )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = onAddTitles) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.PlaylistAdd,
+                                    contentDescription = stringResource(KMR.strings.action_add_titles_to_series),
+                                )
+                            }
+                            IconButton(
+                                onClick = onReorder,
+                                enabled = folder.memberCount > 1,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.SwapVert,
+                                    contentDescription = stringResource(KMR.strings.action_reorder_series),
+                                )
+                            }
+                            Box {
+                                IconButton(onClick = { menuExpanded = true }) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.MoreVert,
+                                        contentDescription = stringResource(MR.strings.label_more),
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = menuExpanded,
+                                    onDismissRequest = { menuExpanded = false },
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(KMR.strings.action_update_series)) },
+                                        onClick = {
+                                            menuExpanded = false
+                                            onUpdateSeries()
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(KMR.strings.action_rename_series)) },
+                                        onClick = {
+                                            menuExpanded = false
+                                            onRename()
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(KMR.strings.action_change_series_cover)) },
+                                        onClick = {
+                                            menuExpanded = false
+                                            onChangeCover()
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(KMR.strings.action_download_series_unread)) },
+                                        enabled = folder.totalUnreadCount > 0L,
+                                        onClick = {
+                                            menuExpanded = false
+                                            onDownloadUnread()
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(KMR.strings.action_disband_series)) },
+                                        onClick = {
+                                            menuExpanded = false
+                                            onDisband()
+                                        },
+                                    )
+                                }
+                            }
+                            IconButton(onClick = onClose) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = stringResource(MR.strings.action_close),
+                                )
+                            }
                         }
                     }
 
@@ -282,7 +370,7 @@ fun SeriesFolderContent(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
                     )
 
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    Box(modifier = Modifier.weight(1f, fill = false).fillMaxWidth()) {
                         if (entries.isEmpty()) {
                             EmptyScreen(
                                 stringRes = KMR.strings.series_empty,
@@ -290,7 +378,7 @@ fun SeriesFolderContent(
                                 actions = persistentListOf(
                                     EmptyScreenAction(
                                         stringRes = KMR.strings.action_add_titles_to_series,
-                                        icon = Icons.Outlined.PlaylistAdd,
+                                        icon = Icons.AutoMirrored.Outlined.PlaylistAdd,
                                         onClick = onAddTitles,
                                     ),
                                 ),
@@ -328,6 +416,7 @@ fun SeriesFolderContent(
                                             seriesFolderCustomCover = isCustomCover,
                                             seriesFolderMatchMangaIds = matchMangaIds,
                                             folderCardModifier = folderCardModifier,
+                                            fillMaxHeight = false,
                                         )
                                     }
 
@@ -350,6 +439,7 @@ fun SeriesFolderContent(
                                             seriesFolderCustomCover = isCustomCover,
                                             seriesFolderMatchMangaIds = matchMangaIds,
                                             folderCardModifier = folderCardModifier,
+                                            fillMaxHeight = false,
                                         )
                                     }
 
@@ -371,6 +461,7 @@ fun SeriesFolderContent(
                                             seriesFolderCustomCover = isCustomCover,
                                             seriesFolderMatchMangaIds = matchMangaIds,
                                             folderCardModifier = folderCardModifier,
+                                            fillMaxHeight = false,
                                         )
                                     }
 
@@ -393,6 +484,7 @@ fun SeriesFolderContent(
                                             seriesFolderCustomCover = isCustomCover,
                                             seriesFolderMatchMangaIds = matchMangaIds,
                                             folderCardModifier = folderCardModifier,
+                                            fillMaxHeight = false,
                                         )
                                     }
 
@@ -413,6 +505,7 @@ fun SeriesFolderContent(
                                             seriesFolderCustomCover = isCustomCover,
                                             seriesFolderMatchMangaIds = matchMangaIds,
                                             folderCardModifier = folderCardModifier,
+                                            fillMaxHeight = false,
                                         )
                                     }
                                 }

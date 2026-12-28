@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
@@ -79,6 +80,7 @@ internal fun LibraryStaggeredGrid(
     groupFolderSharedId: Long? = null,
     groupFolderMatchMangaIds: Set<Long> = emptySet(),
     folderCardModifier: ((index: Int, mangaId: Long) -> Modifier)? = null,
+    fillMaxHeight: Boolean = true,
 ) {
     val isSearching = !searchQuery.isNullOrBlank()
     val reducedMotion = rememberReducedMotion()
@@ -88,7 +90,7 @@ internal fun LibraryStaggeredGrid(
     val coverRatios = remember { mutableStateMapOf<Long, Float>() }
     LazyVerticalStaggeredGrid(
         columns = if (columns == 0) StaggeredGridCells.Adaptive(128.dp) else StaggeredGridCells.Fixed(columns),
-        modifier = Modifier.fillMaxSize(),
+        modifier = if (fillMaxHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth().wrapContentHeight(),
         state = gridState,
         contentPadding = contentPadding,
         verticalItemSpacing = LibraryStaggeredGridDefaults.VERTICAL_SPACER,

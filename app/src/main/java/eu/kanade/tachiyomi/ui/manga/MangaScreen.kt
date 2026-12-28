@@ -9,7 +9,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -64,6 +63,7 @@ import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.presentation.util.ActiveSharedManga
 import eu.kanade.presentation.util.LocalRootNavAnimatedContentScope
 import eu.kanade.presentation.util.mangaCoverSharedElement
+import eu.kanade.tachiyomi.data.coil.MangaCoverMetadata
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.isLocalOrStub
@@ -158,7 +158,7 @@ fun MangaScreen(
         isDestination = true,
     )
     val cachedCoverData = ActiveSharedManga.coverData?.takeIf { ActiveSharedManga.mangaId == mangaId }
-    val cachedRatio = cachedCoverData?.ratio
+    val cachedRatio = (cachedCoverData?.ratio ?: MangaCoverMetadata.getRatio(mangaId))
         ?.takeIf { it > 0f }
         ?.coerceIn(DomainMangaCover.MIN_COVER_RATIO, DomainMangaCover.MAX_COVER_RATIO)
         ?: DomainMangaCover.DEFAULT_COVER_RATIO
@@ -168,7 +168,6 @@ fun MangaScreen(
         { mod ->
             shimmerCoverTemplate(
                 modifier = mod
-                    .aspectRatio(cachedRatio)
                     .clip(MaterialTheme.shapes.extraSmall)
                     .mangaCoverSharedElement(
                         mangaId = mangaId,
@@ -345,10 +344,14 @@ private fun MangaDetailContent(
 
     // KMK -->
     val initialCoverRatio = remember(successState.manga.id) {
-        (ActiveSharedManga.coverData?.ratio ?: successState.manga.asMangaCover().ratio)
+        (
+            ActiveSharedManga.coverData?.takeIf { ActiveSharedManga.mangaId == successState.manga.id }?.ratio
+                ?: MangaCoverMetadata.getRatio(successState.manga.id)
+            )
             ?.takeIf { it > 0f }
+            ?.coerceIn(DomainMangaCover.MIN_COVER_RATIO, DomainMangaCover.MAX_COVER_RATIO)
             ?.let { 1f / it }
-            ?: 1f
+            ?: (1f / DomainMangaCover.DEFAULT_COVER_RATIO)
     }
     val coverRatio = remember(successState.manga.id) { mutableFloatStateOf(initialCoverRatio) }
     val hazeState = remember { HazeState() }

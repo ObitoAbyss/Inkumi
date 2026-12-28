@@ -183,6 +183,13 @@ object MangaCoverMetadata {
         }
     }
 
+    fun getRatio(mangaId: Long): Float? = MangaCover.coverRatioMap[mangaId]
+
+    fun setRatio(mangaId: Long, ratio: Float) {
+        if (mangaId <= 0L || !ratio.isFinite() || ratio <= 0f) return
+        MangaCover.coverRatioMap[mangaId] = ratio.coerceIn(MangaCover.MIN_COVER_RATIO, MangaCover.MAX_COVER_RATIO)
+    }
+
     fun MangaCover.remove() {
         MangaCover.coverRatioMap.remove(mangaId)
         MangaCover.dominantCoverColorMap.remove(mangaId)

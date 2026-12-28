@@ -37,6 +37,7 @@ import eu.kanade.presentation.manga.components.MangaCover.Companion.COVER_TEMPLA
 import eu.kanade.presentation.manga.components.MangaCover.Companion.COVER_TEMPLATE_SIZE_NORMAL
 import eu.kanade.presentation.manga.components.MangaCover.Size
 import eu.kanade.tachiyomi.R
+import eu.kanade.tachiyomi.data.coil.MangaCoverMetadata
 import mihon.app.di.globalAppGraph
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
@@ -158,11 +159,25 @@ enum class MangaCover(val ratio: Float) {
                 onError = { loadState = it },
                 onSuccess = { result ->
                     loadState = result
-                    if (useImageRatio) {
-                        val image = result.result.image
-                        if (image.width > 0 && image.height > 0) {
-                            imageRatio = (image.width.toFloat() / image.height)
-                                .coerceIn(DomainMangaCover.MIN_COVER_RATIO, DomainMangaCover.MAX_COVER_RATIO)
+                    val image = result.result.image
+                    if (image.width > 0 && image.height > 0) {
+                        val resolvedRatio = (image.width.toFloat() / image.height)
+                            .coerceIn(DomainMangaCover.MIN_COVER_RATIO, DomainMangaCover.MAX_COVER_RATIO)
+                        if (useImageRatio) {
+                            imageRatio = resolvedRatio
+                        }
+                        val mangaId = when (data) {
+                            is DomainMangaCover -> data.mangaId
+                            is Manga -> data.id
+                            is ImageRequest -> when (val inner = data.data) {
+                                is DomainMangaCover -> inner.mangaId
+                                is Manga -> inner.id
+                                else -> 0L
+                            }
+                            else -> 0L
+                        }
+                        if (mangaId > 0L) {
+                            MangaCoverMetadata.setRatio(mangaId, resolvedRatio)
                         }
                     }
                     if (onCoverLoaded != null) {

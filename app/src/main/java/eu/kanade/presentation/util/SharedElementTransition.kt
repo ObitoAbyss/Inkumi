@@ -115,9 +115,14 @@ object ActiveSharedFolder {
     fun selectSeries(seriesId: Long) {
         this.seriesId = seriesId
         this.openSeriesId = seriesId
-        this.isSeriesSheetOpen = true
+        // Start false so both tile and sheet mount before flipping true on the next frame.
+        this.isSeriesSheetOpen = false
         this.groupCategoryId = null
         this.groupMatchMangaIds = emptySet()
+    }
+
+    fun markSeriesSheetOpen(open: Boolean) {
+        this.isSeriesSheetOpen = open
     }
 
     /** Called once the floating sheet settles open so manga taps inside use normal hero flight. */
@@ -125,10 +130,11 @@ object ActiveSharedFolder {
         this.seriesId = null
     }
 
+    /** Re-attaches tile and sheet in their open state for 1 frame before flipping closed. */
     fun beginSeriesClose(seriesId: Long) {
         this.seriesId = seriesId
         this.openSeriesId = seriesId
-        this.isSeriesSheetOpen = false
+        this.isSeriesSheetOpen = true
     }
 
     fun selectGroup(categoryId: Long, previewMangaIds: Set<Long>) {

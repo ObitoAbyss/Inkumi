@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -208,9 +209,10 @@ fun LibraryTab() {
     if (activeSeriesFolder != null) {
         retainedFolder = activeSeriesFolder
     }
-    val isFolderOpen = activeSeriesFolder != null
+    var sheetTargetOpen by remember { mutableStateOf(activeSeriesFolder != null) }
+    var closingSeriesId by remember { mutableStateOf<Long?>(null) }
     val folderTransition = updateTransition(
-        targetState = isFolderOpen,
+        targetState = sheetTargetOpen,
         label = "SeriesFolderSheetTransition",
     )
     val folderOpenProgress = folderTransition.animateFloat(
@@ -225,17 +227,49 @@ fun LibraryTab() {
         },
         label = "libraryScale",
     ) { open -> if (open) 0.965f else 1f }
+    LaunchedEffect(retainedFolder?.seriesId, activeSeriesFolder != null, reducedMotion) {
+        val openFolder = activeSeriesFolder
+        if (openFolder != null && retainedFolder?.seriesId == openFolder.seriesId && closingSeriesId == null) {
+            if (!reducedMotion) {
+                // Wait 1 layout frame so both tile and sheet mount before flipping visible.
+                withFrameNanos {}
+            }
+            ActiveSharedFolder.markSeriesSheetOpen(true)
+            sheetTargetOpen = true
+        }
+    }
+    LaunchedEffect(closingSeriesId) {
+        if (closingSeriesId != null) {
+            // Wait 1 layout frame so both sheet and tile re-attach open before reversing.
+            withFrameNanos {}
+            ActiveSharedFolder.markSeriesSheetOpen(false)
+            sheetTargetOpen = false
+            closingSeriesId = null
+            screenModel.closeSeriesFolder()
+        }
+    }
     LaunchedEffect(
         folderTransition.isRunning,
         folderTransition.currentState,
         folderTransition.targetState,
+        activeSeriesFolder == null,
+        closingSeriesId == null,
     ) {
-        if (!folderTransition.isRunning && folderTransition.currentState && folderTransition.targetState) {
+        if (
+            !folderTransition.isRunning &&
+            folderTransition.currentState &&
+            folderTransition.targetState &&
+            activeSeriesFolder != null &&
+            closingSeriesId == null &&
+            ActiveSharedFolder.isSeriesSheetOpen
+        ) {
             ActiveSharedFolder.onSeriesOpenSettled()
         } else if (
             !folderTransition.isRunning &&
             !folderTransition.currentState &&
             !folderTransition.targetState &&
+            activeSeriesFolder == null &&
+            closingSeriesId == null &&
             (retainedFolder != null || ActiveSharedFolder.seriesId != null || ActiveSharedFolder.openSeriesId != null)
         ) {
             retainedFolder = null
@@ -245,8 +279,16 @@ fun LibraryTab() {
         }
     }
     val closeSeriesFolder: () -> Unit = {
-        (retainedFolder?.seriesId ?: activeSeriesFolder?.seriesId)?.let(ActiveSharedFolder::beginSeriesClose)
-        screenModel.closeSeriesFolder()
+        val id = retainedFolder?.seriesId ?: activeSeriesFolder?.seriesId
+        if (reducedMotion || id == null) {
+            ActiveSharedFolder.markSeriesSheetOpen(false)
+            sheetTargetOpen = false
+            closingSeriesId = null
+            screenModel.closeSeriesFolder()
+        } else {
+            ActiveSharedFolder.beginSeriesClose(id)
+            closingSeriesId = id
+        }
     }
 
     Scaffold(
@@ -586,6 +628,22 @@ fun LibraryTab() {
                                 started
                             },
                             onAddTitles = { screenModel.openAddTitlesToSeriesDialog(folder.seriesId) },
+                            onReorder = { screenModel.openReorderSeriesDialog(folder.seriesId) },
+                            onRename = { screenModel.openRenameSeriesDialog(folder.seriesId) },
+                            onChangeCover = { screenModel.openSeriesCoverDialog(folder.seriesId) },
+                            onUpdateSeries = {
+                                val started = screenModel.updateSeriesFolderChapters(folder.seriesId)
+                                scope.launch {
+                                    val msgRes = if (started) {
+                                        KMR.strings.updating_series
+                                    } else {
+                                        MR.strings.update_already_running
+                                    }
+                                    snackbarHostState.showSnackbar(context.stringResource(msgRes))
+                                }
+                            },
+                            onDownloadUnread = { screenModel.downloadSeriesUnread(folder.seriesId) },
+                            onDisband = { screenModel.openDisbandSeriesConfirm(folder.seriesId) },
                             onClose = closeSeriesFolder,
                             folderOpenProgress = { folderOpenProgress.value },
                             reducedMotion = reducedMotion,
