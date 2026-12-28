@@ -30,6 +30,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.util.seriesFolderSharedElement
+import eu.kanade.presentation.util.seriesFolderSheetSharedBounds
 import eu.kanade.tachiyomi.ui.library.SeriesFolderPolicy
 import tachiyomi.presentation.core.util.LocalCensorEnabled
 import java.io.File
@@ -57,63 +58,89 @@ fun SeriesFolderCover(
     val resolvedBg = bgColor ?: MaterialTheme.colorScheme.surface.takeIf { isSelected }
     val blurModifier = if (shouldCensor) Modifier.blur(16.dp) else Modifier
 
-    when (coverChoice) {
-        is SeriesFolderPolicy.CoverChoice.CustomFile -> {
-            val context = LocalContext.current
-            val request = remember(coverChoice.seriesId, coverChoice.path, coverChoice.updatedAt) {
-                ImageRequest.Builder(context)
-                    .data(File(coverChoice.path))
-                    .memoryCacheKey("series_cover_${coverChoice.seriesId}_${coverChoice.updatedAt}")
-                    .diskCacheKey("series_cover_${coverChoice.seriesId}_${coverChoice.updatedAt}")
-                    .build()
-            }
-            coverVariant(
-                data = request,
-                modifier = modifier.then(blurModifier),
-                shape = shape,
-                alpha = alpha,
-                bgColor = resolvedBg,
-                size = size,
-            )
-        }
-
-        is SeriesFolderPolicy.CoverChoice.CustomUrl -> {
-            val context = LocalContext.current
-            val request = remember(coverChoice.seriesId, coverChoice.url, coverChoice.updatedAt) {
-                ImageRequest.Builder(context)
-                    .data(coverChoice.url)
-                    .memoryCacheKey(
-                        "series_cover_url_${coverChoice.seriesId}_${coverChoice.updatedAt}_${coverChoice.url.hashCode()}",
-                    )
-                    .diskCacheKey("series_cover_url_${coverChoice.seriesId}_${coverChoice.url.hashCode()}")
-                    .build()
-            }
-            coverVariant(
-                data = request,
-                modifier = modifier.then(blurModifier),
-                shape = shape,
-                alpha = alpha,
-                bgColor = resolvedBg,
-                size = size,
-            )
-        }
-
-        is SeriesFolderPolicy.CoverChoice.MemberManga -> {
-            if (coverManga != null) {
+    Box(
+        modifier = modifier.seriesFolderSheetSharedBounds(
+            seriesId = sharedSeriesId,
+            isSheet = false,
+        ),
+    ) {
+        when (coverChoice) {
+            is SeriesFolderPolicy.CoverChoice.CustomFile -> {
+                val context = LocalContext.current
+                val request = remember(coverChoice.seriesId, coverChoice.path, coverChoice.updatedAt) {
+                    ImageRequest.Builder(context)
+                        .data(File(coverChoice.path))
+                        .memoryCacheKey("series_cover_${coverChoice.seriesId}_${coverChoice.updatedAt}")
+                        .diskCacheKey("series_cover_${coverChoice.seriesId}_${coverChoice.updatedAt}")
+                        .build()
+                }
                 coverVariant(
-                    data = coverManga,
-                    modifier = modifier
-                        .seriesFolderSharedElement(seriesId = sharedSeriesId, mangaId = coverManga.mangaId)
+                    data = request,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .seriesFolderSharedElement(seriesId = sharedSeriesId, isCustomCover = true)
                         .then(blurModifier),
                     shape = shape,
                     alpha = alpha,
                     bgColor = resolvedBg,
                     size = size,
                 )
-            } else {
+            }
+
+            is SeriesFolderPolicy.CoverChoice.CustomUrl -> {
+                val context = LocalContext.current
+                val request = remember(coverChoice.seriesId, coverChoice.url, coverChoice.updatedAt) {
+                    ImageRequest.Builder(context)
+                        .data(coverChoice.url)
+                        .memoryCacheKey(
+                            "series_cover_url_${coverChoice.seriesId}_${coverChoice.updatedAt}_${coverChoice.url.hashCode()}",
+                        )
+                        .diskCacheKey("series_cover_url_${coverChoice.seriesId}_${coverChoice.url.hashCode()}")
+                        .build()
+                }
+                coverVariant(
+                    data = request,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .seriesFolderSharedElement(seriesId = sharedSeriesId, isCustomCover = true)
+                        .then(blurModifier),
+                    shape = shape,
+                    alpha = alpha,
+                    bgColor = resolvedBg,
+                    size = size,
+                )
+            }
+
+            is SeriesFolderPolicy.CoverChoice.MemberManga -> {
+                if (coverManga != null) {
+                    coverVariant(
+                        data = coverManga,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .seriesFolderSharedElement(seriesId = sharedSeriesId, mangaId = coverManga.mangaId)
+                            .then(blurModifier),
+                        shape = shape,
+                        alpha = alpha,
+                        bgColor = resolvedBg,
+                        size = size,
+                    )
+                } else {
+                    SeriesCollageCover(
+                        previewCovers = previewCovers,
+                        modifier = Modifier.fillMaxWidth(),
+                        ratio = coverVariant.ratio,
+                        alpha = alpha,
+                        shape = shape,
+                        bgColor = resolvedBg,
+                        sharedSeriesId = sharedSeriesId,
+                    )
+                }
+            }
+
+            is SeriesFolderPolicy.CoverChoice.Collage -> {
                 SeriesCollageCover(
                     previewCovers = previewCovers,
-                    modifier = modifier,
+                    modifier = Modifier.fillMaxWidth(),
                     ratio = coverVariant.ratio,
                     alpha = alpha,
                     shape = shape,
@@ -121,18 +148,6 @@ fun SeriesFolderCover(
                     sharedSeriesId = sharedSeriesId,
                 )
             }
-        }
-
-        is SeriesFolderPolicy.CoverChoice.Collage -> {
-            SeriesCollageCover(
-                previewCovers = previewCovers,
-                modifier = modifier,
-                ratio = coverVariant.ratio,
-                alpha = alpha,
-                shape = shape,
-                bgColor = resolvedBg,
-                sharedSeriesId = sharedSeriesId,
-            )
         }
     }
 }

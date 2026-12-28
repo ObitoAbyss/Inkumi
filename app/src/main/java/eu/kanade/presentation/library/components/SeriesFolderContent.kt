@@ -1,14 +1,32 @@
 package eu.kanade.presentation.library.components
 
 import android.content.res.Configuration
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.PlaylistAdd
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -16,11 +34,25 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 import eu.kanade.core.preference.PreferenceMutableState
+import eu.kanade.presentation.util.seriesFolderSharedElement
+import eu.kanade.presentation.util.seriesFolderSheetSharedBounds
 import eu.kanade.tachiyomi.ui.library.LibraryDisplayEntry
 import eu.kanade.tachiyomi.ui.library.SeriesFolderPolicy
 import kotlinx.collections.immutable.persistentListOf
@@ -29,15 +61,22 @@ import kotlinx.coroutines.launch
 import mihon.app.di.globalAppGraph
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.library.model.LibraryManga
+import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.PullRefresh
+import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.screens.EmptyScreen
 import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.util.LocalCensorEnabled
 import tachiyomi.presentation.core.util.collectAsState
+import java.io.File
 import kotlin.time.Duration.Companion.seconds
 
-/** Drill-in view displaying the titles inside a single [LibraryDisplayEntry.SeriesFolder] in custom reading order. */
+/**
+ * Overlaid Floating Sheet drill-in displaying the titles inside a single
+ * [LibraryDisplayEntry.SeriesFolder] in custom reading order while keeping the underlying
+ * Library grid permanently mounted.
+ */
 @Composable
 fun SeriesFolderContent(
     folder: LibraryDisplayEntry.SeriesFolder,
@@ -50,9 +89,14 @@ fun SeriesFolderContent(
     onContinueReadingClicked: ((LibraryManga) -> Unit)?,
     onRefresh: () -> Boolean,
     onAddTitles: () -> Unit,
+    onClose: () -> Unit = {},
+    folderOpenProgress: () -> Float = { 1f },
+    reducedMotion: Boolean = false,
     scrollPositionStore: LibraryScrollPositionStore = rememberLibraryScrollPositionStore(),
 ) {
     val censorEnabled by globalAppGraph.uiPreferences.censorLewdManga().collectAsState()
+    val shouldCensor = censorEnabled && folder.isLewd
+    val displayTitle = if (shouldCensor) stringResource(KMR.strings.censored_title) else folder.name
     val displayMode by getDisplayMode()
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val columns by remember(isLandscape) { getColumnsForOrientation(isLandscape) }
@@ -63,182 +107,316 @@ fun SeriesFolderContent(
 
     var isRefreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val topStartEndPadding = remember(contentPadding) {
-        object : PaddingValues {
-            override fun calculateLeftPadding(layoutDirection: androidx.compose.ui.unit.LayoutDirection) =
-                contentPadding.calculateLeftPadding(layoutDirection)
-
-            override fun calculateTopPadding() = contentPadding.calculateTopPadding()
-
-            override fun calculateRightPadding(layoutDirection: androidx.compose.ui.unit.LayoutDirection) =
-                contentPadding.calculateRightPadding(layoutDirection)
-
-            override fun calculateBottomPadding() = 0.dp
+    val innerPadding = remember { PaddingValues(bottom = 8.dp) }
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val sheetColor = if (isDark) Color(0xFF121216) else MaterialTheme.colorScheme.surfaceContainerLow
+    val borderColor = if (isDark) {
+        Color.White.copy(alpha = 0.13f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+    }
+    val dragHandleColor = if (isDark) {
+        Color.White.copy(alpha = 0.24f)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+    }
+    val context = LocalContext.current
+    val customCoverRequest = remember(folder.coverChoice) {
+        when (val choice = folder.coverChoice) {
+            is SeriesFolderPolicy.CoverChoice.CustomFile ->
+                ImageRequest.Builder(context)
+                    .data(File(choice.path))
+                    .memoryCacheKey("series_cover_${choice.seriesId}_${choice.updatedAt}")
+                    .diskCacheKey("series_cover_${choice.seriesId}_${choice.updatedAt}")
+                    .build()
+            is SeriesFolderPolicy.CoverChoice.CustomUrl ->
+                ImageRequest.Builder(context)
+                    .data(choice.url)
+                    .memoryCacheKey(
+                        "series_cover_url_${choice.seriesId}_${choice.updatedAt}_${choice.url.hashCode()}",
+                    )
+                    .diskCacheKey("series_cover_url_${choice.seriesId}_${choice.url.hashCode()}")
+                    .build()
+            else -> null
         }
     }
-    val innerPadding = remember(contentPadding) {
-        object : PaddingValues {
-            override fun calculateLeftPadding(layoutDirection: androidx.compose.ui.unit.LayoutDirection) = 0.dp
-
-            override fun calculateTopPadding() = 0.dp
-
-            override fun calculateRightPadding(layoutDirection: androidx.compose.ui.unit.LayoutDirection) = 0.dp
-
-            override fun calculateBottomPadding() = contentPadding.calculateBottomPadding()
+    val isCustomCover = customCoverRequest != null
+    val matchMangaIds = remember(folder.coverChoice, folder.coverManga, folder.previewCovers) {
+        when (folder.coverChoice) {
+            is SeriesFolderPolicy.CoverChoice.CustomFile,
+            is SeriesFolderPolicy.CoverChoice.CustomUrl,
+            -> emptySet()
+            is SeriesFolderPolicy.CoverChoice.MemberManga -> {
+                val picked = folder.coverManga?.mangaId
+                if (picked != null) {
+                    setOf(picked)
+                } else {
+                    folder.previewCovers.take(4).map { it.first.mangaId }.toSet()
+                }
+            }
+            is SeriesFolderPolicy.CoverChoice.Collage ->
+                folder.previewCovers.take(4).map { it.first.mangaId }.toSet()
         }
     }
+    val maxFanOffsetPx = with(LocalDensity.current) { (-24.dp).toPx() }
+    val heroCount = matchMangaIds.size
+    val folderCardModifier: ((Int, Long) -> Modifier)? = if (reducedMotion) {
+        null
+    } else {
+        remember(matchMangaIds, heroCount, maxFanOffsetPx, folderOpenProgress) {
+            { index, mangaId ->
+                if (mangaId in matchMangaIds) {
+                    Modifier
+                } else {
+                    val staggerIndex = (index - heroCount).coerceAtLeast(0).coerceAtMost(8)
+                    val staggerOffset = staggerIndex * 0.05f
+                    Modifier.graphicsLayer {
+                        val rawProgress = folderOpenProgress()
+                        val p = ((rawProgress - staggerOffset) / (1f - staggerOffset).coerceAtLeast(0.01f))
+                            .coerceIn(0f, 1f)
+                        alpha = p
+                        val scale = 0.78f + 0.22f * p
+                        scaleX = scale
+                        scaleY = scale
+                        translationY = (1f - p) * maxFanOffsetPx
+                    }
+                }
+            }
+        }
+    }
+    val countLabel = if (folder.members.size == 1) "1 title" else "${folder.members.size} titles"
 
     CompositionLocalProvider(LocalCensorEnabled provides censorEnabled) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(topStartEndPadding),
+                .padding(contentPadding),
+            contentAlignment = Alignment.Center,
         ) {
-            if (entries.isEmpty()) {
-                EmptyScreen(
-                    stringRes = KMR.strings.series_empty,
-                    modifier = Modifier.padding(innerPadding),
-                    actions = persistentListOf(
-                        EmptyScreenAction(
-                            stringRes = KMR.strings.action_add_titles_to_series,
-                            icon = Icons.Outlined.PlaylistAdd,
-                            onClick = onAddTitles,
-                        ),
-                    ),
-                )
-            } else {
-                PullRefresh(
-                    refreshing = isRefreshing,
-                    enabled = selection.isEmpty(),
-                    onRefresh = {
-                        val started = onRefresh()
-                        if (!started) return@PullRefresh
-                        scope.launch {
-                            isRefreshing = true
-                            delay(1.seconds)
-                            isRefreshing = false
-                        }
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth(0.93f)
+                    .fillMaxHeight(0.76f)
+                    .seriesFolderSheetSharedBounds(
+                        seriesId = folder.seriesId,
+                        isSheet = true,
+                    )
+                    .pointerInput(Unit) {
+                        detectTapGestures {}
                     },
-                ) {
-                    val baseScrollKey = "series-${folder.seriesId}"
-                    val isCustomCover = folder.coverChoice is SeriesFolderPolicy.CoverChoice.CustomFile ||
-                        folder.coverChoice is SeriesFolderPolicy.CoverChoice.CustomUrl
-                    val matchMangaIds = remember(folder.coverChoice, folder.coverManga, folder.previewCovers) {
-                        when (folder.coverChoice) {
-                            is SeriesFolderPolicy.CoverChoice.CustomFile,
-                            is SeriesFolderPolicy.CoverChoice.CustomUrl,
-                            -> emptySet()
-                            is SeriesFolderPolicy.CoverChoice.MemberManga -> {
-                                val picked = folder.coverManga?.mangaId
-                                if (picked != null) {
-                                    setOf(picked)
-                                } else {
-                                    folder.previewCovers.take(4).map { it.first.mangaId }.toSet()
-                                }
-                            }
-                            is SeriesFolderPolicy.CoverChoice.Collage ->
-                                folder.previewCovers.take(4).map { it.first.mangaId }.toSet()
+                shape = RoundedCornerShape(24.dp),
+                color = sheetColor,
+                border = BorderStroke(1.dp, borderColor),
+                shadowElevation = 16.dp,
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // Top drag pill
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp, bottom = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Surface(
+                            modifier = Modifier
+                                .width(36.dp)
+                                .height(4.dp),
+                            shape = CircleShape,
+                            color = dragHandleColor,
+                        ) {}
+                    }
+
+                    // Compact header
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 8.dp, top = 2.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        if (customCoverRequest != null) {
+                            AsyncImage(
+                                model = customCoverRequest,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(width = 32.dp, height = 48.dp)
+                                    .seriesFolderSharedElement(
+                                        seriesId = folder.seriesId,
+                                        isCustomCover = true,
+                                        isDestination = true,
+                                    )
+                                    .clip(MaterialTheme.shapes.extraSmall)
+                                    .then(if (shouldCensor) Modifier.blur(16.dp) else Modifier),
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = displayTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = if (shouldCensor) Modifier.blur(4.dp) else Modifier,
+                            )
+                            Text(
+                                text = countLabel,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(4.dp))
+                        IconButton(onClick = onClose) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = stringResource(MR.strings.action_close),
+                            )
                         }
                     }
-                    when (displayMode) {
-                        LibraryDisplayMode.List -> {
-                            val listState = rememberStoredLazyListState(scrollPositionStore, "$baseScrollKey-list")
-                            LibraryList(
-                                items = entries,
-                                contentPadding = innerPadding,
-                                selection = selection,
-                                onClick = onClickManga,
-                                onLongClick = onLongClickManga,
-                                onClickContinueReading = onContinueReadingClicked,
-                                searchQuery = null,
-                                onGlobalSearchClicked = {},
-                                enableSharedElement = true,
-                                listState = listState,
-                                seriesFolderSharedId = folder.seriesId,
-                                seriesFolderCustomCover = isCustomCover,
-                                seriesFolderMatchMangaIds = matchMangaIds,
-                            )
-                        }
 
-                        LibraryDisplayMode.CompactGrid, LibraryDisplayMode.CoverOnlyGrid -> {
-                            val gridState = rememberStoredLazyGridState(scrollPositionStore, "$baseScrollKey-compact")
-                            LibraryCompactGrid(
-                                items = entries,
-                                showTitle = displayMode is LibraryDisplayMode.CompactGrid,
-                                columns = columns,
-                                contentPadding = innerPadding,
-                                selection = selection,
-                                onClick = onClickManga,
-                                onLongClick = onLongClickManga,
-                                onClickContinueReading = onContinueReadingClicked,
-                                searchQuery = null,
-                                onGlobalSearchClicked = {},
-                                enableSharedElement = true,
-                                gridState = gridState,
-                                seriesFolderSharedId = folder.seriesId,
-                                seriesFolderCustomCover = isCustomCover,
-                                seriesFolderMatchMangaIds = matchMangaIds,
-                            )
-                        }
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+                    )
 
-                        LibraryDisplayMode.ComfortableGrid -> {
-                            val gridState = rememberStoredLazyGridState(scrollPositionStore, "$baseScrollKey-comf")
-                            LibraryComfortableGrid(
-                                items = entries,
-                                columns = columns,
-                                contentPadding = innerPadding,
-                                selection = selection,
-                                onClick = onClickManga,
-                                onLongClick = onLongClickManga,
-                                onClickContinueReading = onContinueReadingClicked,
-                                searchQuery = null,
-                                onGlobalSearchClicked = {},
-                                enableSharedElement = true,
-                                gridState = gridState,
-                                seriesFolderSharedId = folder.seriesId,
-                                seriesFolderCustomCover = isCustomCover,
-                                seriesFolderMatchMangaIds = matchMangaIds,
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        if (entries.isEmpty()) {
+                            EmptyScreen(
+                                stringRes = KMR.strings.series_empty,
+                                modifier = Modifier.padding(innerPadding),
+                                actions = persistentListOf(
+                                    EmptyScreenAction(
+                                        stringRes = KMR.strings.action_add_titles_to_series,
+                                        icon = Icons.Outlined.PlaylistAdd,
+                                        onClick = onAddTitles,
+                                    ),
+                                ),
                             )
-                        }
+                        } else {
+                            PullRefresh(
+                                refreshing = isRefreshing,
+                                enabled = selection.isEmpty(),
+                                onRefresh = {
+                                    val started = onRefresh()
+                                    if (!started) return@PullRefresh
+                                    scope.launch {
+                                        isRefreshing = true
+                                        delay(1.seconds)
+                                        isRefreshing = false
+                                    }
+                                },
+                            ) {
+                                val baseScrollKey = "series-${folder.seriesId}"
+                                when (displayMode) {
+                                    LibraryDisplayMode.List -> {
+                                        val listState = rememberStoredLazyListState(scrollPositionStore, "$baseScrollKey-list")
+                                        LibraryList(
+                                            items = entries,
+                                            contentPadding = innerPadding,
+                                            selection = selection,
+                                            onClick = onClickManga,
+                                            onLongClick = onLongClickManga,
+                                            onClickContinueReading = onContinueReadingClicked,
+                                            searchQuery = null,
+                                            onGlobalSearchClicked = {},
+                                            enableSharedElement = true,
+                                            listState = listState,
+                                            seriesFolderSharedId = folder.seriesId,
+                                            seriesFolderCustomCover = isCustomCover,
+                                            seriesFolderMatchMangaIds = matchMangaIds,
+                                            folderCardModifier = folderCardModifier,
+                                        )
+                                    }
 
-                        LibraryDisplayMode.ComfortableGridPanorama -> {
-                            val gridState = rememberStoredLazyGridState(scrollPositionStore, "$baseScrollKey-comf-pano")
-                            LibraryComfortableGrid(
-                                items = entries,
-                                columns = columns,
-                                contentPadding = innerPadding,
-                                selection = selection,
-                                onClick = onClickManga,
-                                onLongClick = onLongClickManga,
-                                onClickContinueReading = onContinueReadingClicked,
-                                searchQuery = null,
-                                onGlobalSearchClicked = {},
-                                usePanoramaCover = true,
-                                enableSharedElement = true,
-                                gridState = gridState,
-                                seriesFolderSharedId = folder.seriesId,
-                                seriesFolderCustomCover = isCustomCover,
-                                seriesFolderMatchMangaIds = matchMangaIds,
-                            )
-                        }
+                                    LibraryDisplayMode.CompactGrid, LibraryDisplayMode.CoverOnlyGrid -> {
+                                        val gridState = rememberStoredLazyGridState(scrollPositionStore, "$baseScrollKey-compact")
+                                        LibraryCompactGrid(
+                                            items = entries,
+                                            showTitle = displayMode is LibraryDisplayMode.CompactGrid,
+                                            columns = columns,
+                                            contentPadding = innerPadding,
+                                            selection = selection,
+                                            onClick = onClickManga,
+                                            onLongClick = onLongClickManga,
+                                            onClickContinueReading = onContinueReadingClicked,
+                                            searchQuery = null,
+                                            onGlobalSearchClicked = {},
+                                            enableSharedElement = true,
+                                            gridState = gridState,
+                                            seriesFolderSharedId = folder.seriesId,
+                                            seriesFolderCustomCover = isCustomCover,
+                                            seriesFolderMatchMangaIds = matchMangaIds,
+                                            folderCardModifier = folderCardModifier,
+                                        )
+                                    }
 
-                        LibraryDisplayMode.StaggeredGrid -> {
-                            val gridState = rememberStoredLazyStaggeredGridState(scrollPositionStore, "$baseScrollKey-staggered")
-                            LibraryStaggeredGrid(
-                                items = entries,
-                                columns = columns,
-                                contentPadding = innerPadding,
-                                selection = selection,
-                                onClick = onClickManga,
-                                onLongClick = onLongClickManga,
-                                searchQuery = null,
-                                onGlobalSearchClicked = {},
-                                enableSharedElement = true,
-                                gridState = gridState,
-                                seriesFolderSharedId = folder.seriesId,
-                                seriesFolderCustomCover = isCustomCover,
-                                seriesFolderMatchMangaIds = matchMangaIds,
-                            )
+                                    LibraryDisplayMode.ComfortableGrid -> {
+                                        val gridState = rememberStoredLazyGridState(scrollPositionStore, "$baseScrollKey-comf")
+                                        LibraryComfortableGrid(
+                                            items = entries,
+                                            columns = columns,
+                                            contentPadding = innerPadding,
+                                            selection = selection,
+                                            onClick = onClickManga,
+                                            onLongClick = onLongClickManga,
+                                            onClickContinueReading = onContinueReadingClicked,
+                                            searchQuery = null,
+                                            onGlobalSearchClicked = {},
+                                            enableSharedElement = true,
+                                            gridState = gridState,
+                                            seriesFolderSharedId = folder.seriesId,
+                                            seriesFolderCustomCover = isCustomCover,
+                                            seriesFolderMatchMangaIds = matchMangaIds,
+                                            folderCardModifier = folderCardModifier,
+                                        )
+                                    }
+
+                                    LibraryDisplayMode.ComfortableGridPanorama -> {
+                                        val gridState = rememberStoredLazyGridState(scrollPositionStore, "$baseScrollKey-comf-pano")
+                                        LibraryComfortableGrid(
+                                            items = entries,
+                                            columns = columns,
+                                            contentPadding = innerPadding,
+                                            selection = selection,
+                                            onClick = onClickManga,
+                                            onLongClick = onLongClickManga,
+                                            onClickContinueReading = onContinueReadingClicked,
+                                            searchQuery = null,
+                                            onGlobalSearchClicked = {},
+                                            usePanoramaCover = true,
+                                            enableSharedElement = true,
+                                            gridState = gridState,
+                                            seriesFolderSharedId = folder.seriesId,
+                                            seriesFolderCustomCover = isCustomCover,
+                                            seriesFolderMatchMangaIds = matchMangaIds,
+                                            folderCardModifier = folderCardModifier,
+                                        )
+                                    }
+
+                                    LibraryDisplayMode.StaggeredGrid -> {
+                                        val gridState = rememberStoredLazyStaggeredGridState(scrollPositionStore, "$baseScrollKey-staggered")
+                                        LibraryStaggeredGrid(
+                                            items = entries,
+                                            columns = columns,
+                                            contentPadding = innerPadding,
+                                            selection = selection,
+                                            onClick = onClickManga,
+                                            onLongClick = onLongClickManga,
+                                            searchQuery = null,
+                                            onGlobalSearchClicked = {},
+                                            enableSharedElement = true,
+                                            gridState = gridState,
+                                            seriesFolderSharedId = folder.seriesId,
+                                            seriesFolderCustomCover = isCustomCover,
+                                            seriesFolderMatchMangaIds = matchMangaIds,
+                                            folderCardModifier = folderCardModifier,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

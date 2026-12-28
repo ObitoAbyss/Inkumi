@@ -40,6 +40,7 @@ internal fun LibraryList(
     seriesFolderMatchMangaIds: Set<Long> = emptySet(),
     groupFolderSharedId: Long? = null,
     groupFolderMatchMangaIds: Set<Long> = emptySet(),
+    folderCardModifier: ((index: Int, mangaId: Long) -> Modifier)? = null,
 ) {
     val isSearching = !searchQuery.isNullOrBlank()
     val reducedMotion = rememberReducedMotion()
@@ -91,11 +92,18 @@ internal fun LibraryList(
                     val instanceKey = "library-list-${manga.id}"
                     val folderCoverModifier = when {
                         seriesFolderSharedId != null && manga.id in seriesFolderMatchMangaIds ->
-                            Modifier.seriesFolderSharedElement(seriesId = seriesFolderSharedId, mangaId = manga.id)
+                            Modifier.seriesFolderSharedElement(
+                                seriesId = seriesFolderSharedId,
+                                mangaId = manga.id,
+                                isDestination = true,
+                            )
                         groupFolderSharedId != null && manga.id in groupFolderMatchMangaIds ->
                             Modifier.groupFolderSharedElement(categoryId = groupFolderSharedId, mangaId = manga.id)
                         else -> Modifier
                     }
+                    val animatedItemModifier = itemModifier.then(
+                        folderCardModifier?.invoke(index, manga.id) ?: Modifier,
+                    )
                     MangaListItem(
                         isSelected = manga.id in selection,
                         title = manga.title,
@@ -133,7 +141,7 @@ internal fun LibraryList(
                         } else {
                             null
                         },
-                        modifier = itemModifier,
+                        modifier = animatedItemModifier,
                     )
                 }
 

@@ -50,11 +50,13 @@ import eu.kanade.presentation.manga.components.RatioSwitchToPanorama
 import eu.kanade.presentation.util.ActiveSharedManga
 import eu.kanade.presentation.util.mangaCoverSharedElement
 import exh.debug.DebugToggles
+import mihon.app.di.globalAppGraph
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.BadgeGroup
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.LocalCensorEnabled
+import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.presentation.core.util.selectedBackground
 import tachiyomi.domain.manga.model.MangaCover as MangaCoverModel
 
@@ -112,6 +114,7 @@ fun MangaCompactGridItem(
     val displayTitle = if (shouldCensor && title != null) stringResource(KMR.strings.censored_title) else title
     val bgColor = coverData.dominantCoverColors?.first?.let { Color(it) }.takeIf { libraryColored && !shouldCensor }
     val onBgColor = coverData.dominantCoverColors?.second.takeIf { libraryColored && !shouldCensor }
+    val showCoverSpinner by globalAppGraph.uiPreferences.mangaInfoCoverLoadingSpinner().collectAsState()
     // KMK <--
     GridItemSelectable(
         isSelected = isSelected,
@@ -147,7 +150,7 @@ fun MangaCompactGridItem(
                         alpha = if (isSelected) GRID_SELECTED_COVER_ALPHA else coverAlpha,
                         bgColor = bgColor ?: MaterialTheme.colorScheme.surface.takeIf { isSelected },
                         tint = onBgColor,
-                        showLoadingSpinner = !coverData.isMangaFavorite,
+                        showLoadingSpinner = showCoverSpinner,
                         // KMK <--
                     )
                 }
@@ -261,6 +264,7 @@ fun MangaComfortableGridItem(
     val coverIsWide = coverRatio.floatValue <= RatioSwitchToPanorama
     val bgColor = coverData.dominantCoverColors?.first?.let { Color(it) }.takeIf { libraryColored && !shouldCensor }
     val onBgColor = coverData.dominantCoverColors?.second.takeIf { libraryColored && !shouldCensor }
+    val showCoverSpinner by globalAppGraph.uiPreferences.mangaInfoCoverLoadingSpinner().collectAsState()
     GridItemSelectable(
         isSelected = isSelected,
         onClick = onClick,
@@ -301,7 +305,7 @@ fun MangaComfortableGridItem(
                             alpha = if (isSelected) GRID_SELECTED_COVER_ALPHA else coverAlpha,
                             bgColor = bgColor ?: MaterialTheme.colorScheme.surface.takeIf { isSelected },
                             tint = onBgColor,
-                            showLoadingSpinner = !coverData.isMangaFavorite,
+                            showLoadingSpinner = showCoverSpinner,
                             onCoverLoaded = { _, result ->
                                 if (!isSharedFlightActive) {
                                     val image = result.result.image
@@ -479,6 +483,7 @@ fun MangaListItem(
     val displayTitle = if (shouldCensor) stringResource(KMR.strings.censored_title) else title
     val bgColor = coverData.dominantCoverColors?.first?.let { Color(it) }.takeIf { libraryColored && !shouldCensor }
     val onBgColor = coverData.dominantCoverColors?.second.takeIf { libraryColored && !shouldCensor }
+    val showCoverSpinner by globalAppGraph.uiPreferences.mangaInfoCoverLoadingSpinner().collectAsState()
     Row(
         modifier = modifier
             .selectedBackground(isSelected)
@@ -514,7 +519,7 @@ fun MangaListItem(
                 bgColor = bgColor ?: MaterialTheme.colorScheme.surface.takeIf { isSelected },
                 tint = onBgColor,
                 size = MangaCover.Size.Big,
-                showLoadingSpinner = !coverData.isMangaFavorite,
+                showLoadingSpinner = showCoverSpinner,
             )
         }
         Text(

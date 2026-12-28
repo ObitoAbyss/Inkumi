@@ -104,10 +104,12 @@ fun <T : Any> rememberPredictiveBackNavEntryDecorator(
     currentRoute: () -> NavKey?,
     enabled: () -> Boolean = { true },
 ): NavEntryDecorator<T> {
-    return remember(currentRoute, enabled) {
+    val latestCurrentRoute by rememberUpdatedState(currentRoute)
+    val latestEnabled by rememberUpdatedState(enabled)
+    return remember {
         PredictiveBackNavEntryDecorator(
-            currentRoute = currentRoute,
-            enabled = enabled,
+            currentRoute = { latestCurrentRoute() },
+            enabled = { latestEnabled() },
         )
     }
 }
@@ -258,7 +260,7 @@ private fun PredictiveBackEntryContainer(
 
     // Track active predictive-back strictly on genuine closing or entering entries so nested
     // tab gestures inside HomeScreen never leak into the root HomeRoute.
-    val participates = isEnabled && (closing || entering) && motion.engaged
+    val participates = isEnabled && (closing || entering) && motion.engaged && motion.progress > 0.01f
     DisposableEffect(entryKey, participates) {
         PredictiveBackState.setActive(entryKey, participates)
         onDispose {

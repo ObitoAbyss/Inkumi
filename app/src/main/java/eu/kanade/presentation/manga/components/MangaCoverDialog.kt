@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -476,25 +477,28 @@ private fun FullCoverOverlayContent(
                     .clickableNoIndication(onClick = onRequestDismiss),
                 contentAlignment = Alignment.Center,
             ) {
-                // Stage 1: Lightweight Compose hero AsyncImage for smooth frame-1 open/close flight
-                if (!showInteractiveViewer || viewerAlpha < 1f) {
-                    AsyncImage(
-                        model = heroRequest,
-                        contentDescription = stringResource(MR.strings.manga_cover),
-                        contentScale = ContentScale.Fit,
-                        onSuccess = { result ->
-                            val image = result.result.image
-                            if (image.width > 0 && image.height > 0 && (state.initialCoverRatio == null || isSettledVisible)) {
-                                heroRatio = (image.width.toFloat() / image.height)
-                                    .coerceIn(DomainMangaCover.MIN_COVER_RATIO, DomainMangaCover.MAX_COVER_RATIO)
-                            }
+                // Stage 1: Lightweight Compose hero AsyncImage kept permanently mounted so closing
+                // always flies smoothly back to the detail thumbnail without unmounting.
+                AsyncImage(
+                    model = heroRequest,
+                    contentDescription = stringResource(MR.strings.manga_cover),
+                    contentScale = ContentScale.Fit,
+                    onSuccess = { result ->
+                        val image = result.result.image
+                        if (image.width > 0 && image.height > 0 && (state.initialCoverRatio == null || isSettledVisible)) {
+                            heroRatio = (image.width.toFloat() / image.height)
+                                .coerceIn(DomainMangaCover.MIN_COVER_RATIO, DomainMangaCover.MAX_COVER_RATIO)
+                        }
+                    },
+                    modifier = Modifier
+                        .padding(contentPadding)
+                        .then(if (heroRatio >= 1f) Modifier.fillMaxWidth() else Modifier.fillMaxHeight())
+                        .aspectRatio(heroRatio, matchHeightConstraintsFirst = heroRatio < 1f)
+                        .then(heroSharedModifier)
+                        .graphicsLayer {
+                            alpha = if (showInteractiveViewer && viewerAlpha >= 1f) 0f else 1f
                         },
-                        modifier = Modifier
-                            .padding(contentPadding)
-                            .aspectRatio(heroRatio, matchHeightConstraintsFirst = heroRatio < 1f)
-                            .then(heroSharedModifier),
-                    )
-                }
+                )
 
                 // Stage 2: Full-res interactive viewer mounted strictly after enter flight settles,
                 // and unmounted immediately on dismiss so SurfaceView never flickers during reverse flight.

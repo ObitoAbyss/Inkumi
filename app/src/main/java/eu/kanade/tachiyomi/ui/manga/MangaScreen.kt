@@ -9,7 +9,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.EnterExitState
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -24,6 +24,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -166,7 +167,13 @@ fun MangaScreen(
     val shimmerCoverContent: (@Composable (Modifier) -> Unit)? = cachedCoverData?.let { cover ->
         { mod ->
             shimmerCoverTemplate(
-                modifier = mod,
+                modifier = mod
+                    .aspectRatio(cachedRatio)
+                    .clip(MaterialTheme.shapes.extraSmall)
+                    .mangaCoverSharedElement(
+                        mangaId = mangaId,
+                        isDestination = true,
+                    ),
                 data = cover,
                 showLoadingSpinner = false,
                 useImageRatio = true,
@@ -174,19 +181,20 @@ fun MangaScreen(
         }
     }
     val renderShimmer: @Composable () -> Unit = {
+        val slotSharedModifier = if (shimmerCoverContent == null) shimmerCoverModifier else Modifier
         TachiyomiTheme(
             seedColor = cachedCoverData?.vibrantCoverColor?.let { Color(it) }.takeIf { themeCoverBased },
             animate = false,
         ) {
             if (isTabletUi) {
                 tachiyomi.presentation.core.components.MangaDetailTabletShimmer(
-                    coverModifier = shimmerCoverModifier,
+                    coverModifier = slotSharedModifier,
                     coverRatio = cachedRatio,
                     coverContent = shimmerCoverContent,
                 )
             } else {
                 tachiyomi.presentation.core.components.MangaDetailShimmer(
-                    coverModifier = shimmerCoverModifier,
+                    coverModifier = slotSharedModifier,
                     coverRatio = cachedRatio,
                     isPanorama = isCachedPanorama,
                     topAlignCover = topAlignCover,

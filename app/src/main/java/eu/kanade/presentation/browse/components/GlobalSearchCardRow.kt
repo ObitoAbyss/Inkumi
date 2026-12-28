@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -112,6 +113,21 @@ internal fun MangaItem(
     val coverRatio = remember(cover.mangaId, cover.url, cover.lastModified) {
         mutableFloatStateOf(initialRatio)
     }
+    val guardedCoverRatio = remember(coverRatio, cover.mangaId) {
+        object : MutableFloatState {
+            override var floatValue: Float
+                get() = coverRatio.floatValue
+                set(value) {
+                    if (ActiveSharedManga.mangaId != cover.mangaId) {
+                        coverRatio.floatValue = value
+                    }
+                }
+
+            override fun component1(): Float = floatValue
+
+            override fun component2(): (Float) -> Unit = { floatValue = it }
+        }
+    }
     // KMK <--
     Box(
         modifier = Modifier.width(
@@ -146,7 +162,7 @@ internal fun MangaItem(
             // KMK <--
             // KMK -->
             isSelected = isSelected,
-            coverRatio = coverRatio,
+            coverRatio = guardedCoverRatio,
             usePanoramaCover = panoramaCover,
             fitToPanoramaCover = true,
             // KMK <--
