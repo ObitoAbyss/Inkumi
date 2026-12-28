@@ -73,6 +73,9 @@ class WebtoonTransitionHolder(
      * Binds the given [transition] with this view holder, subscribing to its state.
      */
     fun bind(transition: ChapterTransition) {
+        stateJob?.cancel()
+        pagesContainer.removeAllViews()
+        pagesContainer.isVisible = false
         transitionView.bind(transition, viewer.downloadManager, viewer.activity.viewModel.manga)
 
         transition.to?.let { observeStatus(it, transition) }
@@ -83,6 +86,8 @@ class WebtoonTransitionHolder(
      */
     override fun recycle() {
         stateJob?.cancel()
+        pagesContainer.removeAllViews()
+        pagesContainer.isVisible = false
     }
 
     /**

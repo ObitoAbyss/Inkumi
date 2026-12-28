@@ -116,6 +116,8 @@ class WebtoonRecyclerView @JvmOverloads constructor(
         return positionY.coerceIn(-maxPositionY, maxPositionY)
     }
 
+    var doubleTapAnimDuration: Int = ANIMATOR_DURATION_TIME
+
     private fun zoom(
         fromRate: Float,
         toRate: Float,
@@ -146,7 +148,7 @@ class WebtoonRecyclerView @JvmOverloads constructor(
             setScaleRate(currentScale)
         }
         animatorSet.playTogether(translationXAnimator, translationYAnimator, scaleAnimator)
-        animatorSet.duration = ANIMATOR_DURATION_TIME.toLong()
+        animatorSet.duration = doubleTapAnimDuration.toLong()
         animatorSet.interpolator = DecelerateInterpolator()
         animatorSet.start()
         animatorSet.doOnEnd {

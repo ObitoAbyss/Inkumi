@@ -68,6 +68,7 @@ open class ReaderPageImageView @JvmOverloads constructor(
     private var pageView: View? = null
 
     private var config: Config? = null
+    private var landscapeZoomRunnable: Runnable? = null
 
     var onImageLoaded: (() -> Unit)? = null
     var onImageLoadError: ((Throwable?) -> Unit)? = null
@@ -124,14 +125,18 @@ open class ReaderPageImageView @JvmOverloads constructor(
     }
 
     private fun SubsamplingScaleImageView.landscapeZoom(forward: Boolean) {
+        landscapeZoomRunnable?.let { handler?.removeCallbacks(it) }
+        landscapeZoomRunnable = null
         val config = config
         if (config != null &&
+            !config.disableZoomIn &&
             config.landscapeZoom &&
             config.minimumScaleType == SCALE_TYPE_CENTER_INSIDE &&
             sWidth > sHeight &&
             scale == minScale
         ) {
-            handler?.postDelayed(500) {
+            val runnable = Runnable {
+                landscapeZoomRunnable = null
                 val point = when (config.zoomStartPosition) {
                     ZoomStartPosition.LEFT -> if (forward) PointF(0F, 0F) else PointF(sWidth.toFloat(), 0F)
                     ZoomStartPosition.RIGHT -> if (forward) PointF(sWidth.toFloat(), 0F) else PointF(0F, 0F)
@@ -143,12 +148,14 @@ open class ReaderPageImageView @JvmOverloads constructor(
                     // KMK <--
                     else -> height.toFloat() / sHeight.toFloat()
                 }
-                (animateScaleAndCenter(targetScale, point) ?: return@postDelayed)
-                    .withDuration(500)
+                (animateScaleAndCenter(targetScale, point) ?: return@Runnable)
+                    .withDuration(config.zoomDuration.getSystemScaledDuration().toLong())
                     .withEasing(EASE_IN_OUT_QUAD)
                     .withInterruptible(true)
                     .start()
             }
+            landscapeZoomRunnable = runnable
+            handler?.postDelayed(runnable, 500)
         }
     }
 
@@ -174,7 +181,15 @@ open class ReaderPageImageView @JvmOverloads constructor(
         }
     }
 
+    override fun onDetachedFromWindow() {
+        landscapeZoomRunnable?.let { handler?.removeCallbacks(it) }
+        landscapeZoomRunnable = null
+        super.onDetachedFromWindow()
+    }
+
     fun recycle() = pageView?.let {
+        landscapeZoomRunnable?.let { runnable -> handler?.removeCallbacks(runnable) }
+        landscapeZoomRunnable = null
         when (it) {
             is SubsamplingScaleImageView -> it.recycle()
             is AppCompatImageView -> it.dispose()

@@ -424,13 +424,11 @@ abstract class PagerViewer(
      * Moves to the page at the right.
      */
     protected open fun moveRight() {
-        if (pager.currentItem != adapter.count - 1) {
-            val holder = (currentPage as? ReaderPage)?.let(::getPageHolder)
-            if (holder != null && config.navigateToPan && holder.canPanRight()) {
-                holder.panRight()
-            } else {
-                pager.setCurrentItem(pager.currentItem + 1, config.usePageTransitions)
-            }
+        val holder = (currentPage as? ReaderPage)?.let(::getPageHolder)
+        if (holder != null && config.navigateToPan && holder.canPanRight()) {
+            holder.panRight()
+        } else if (pager.currentItem != adapter.count - 1) {
+            pager.setCurrentItem(pager.currentItem + 1, config.usePageTransitions)
         }
     }
 
@@ -438,13 +436,11 @@ abstract class PagerViewer(
      * Moves to the page at the left.
      */
     protected open fun moveLeft() {
-        if (pager.currentItem != 0) {
-            val holder = (currentPage as? ReaderPage)?.let(::getPageHolder)
-            if (holder != null && config.navigateToPan && holder.canPanLeft()) {
-                holder.panLeft()
-            } else {
-                pager.setCurrentItem(pager.currentItem - 1, config.usePageTransitions)
-            }
+        val holder = (currentPage as? ReaderPage)?.let(::getPageHolder)
+        if (holder != null && config.navigateToPan && holder.canPanLeft()) {
+            holder.panLeft()
+        } else if (pager.currentItem != 0) {
+            pager.setCurrentItem(pager.currentItem - 1, config.usePageTransitions)
         }
     }
 
@@ -454,7 +450,7 @@ abstract class PagerViewer(
     protected open fun moveUp() {
         // KMK -->
         val holder = (currentPage as? ReaderPage)?.let(::getPageHolder)
-        if (holder != null && holder.canPanUp()) {
+        if (holder != null && config.navigateToPan && holder.canPanUp()) {
             holder.panUp()
         } else {
             // KMK <--
@@ -468,7 +464,7 @@ abstract class PagerViewer(
     protected open fun moveDown() {
         // KMK -->
         val holder = (currentPage as? ReaderPage)?.let(::getPageHolder)
-        if (holder != null && holder.canPanDown()) {
+        if (holder != null && config.navigateToPan && holder.canPanDown()) {
             holder.panDown()
         } else {
             // KMK <--
@@ -511,19 +507,33 @@ abstract class PagerViewer(
                 }
             }
             KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                if (activity.viewModel.state.value.menuVisible) return false
                 if (isUp) {
                     if (ctrlPressed) moveToNext() else moveRight()
                 }
             }
             KeyEvent.KEYCODE_DPAD_LEFT -> {
+                if (activity.viewModel.state.value.menuVisible) return false
                 if (isUp) {
                     if (ctrlPressed) moveToPrevious() else moveLeft()
                 }
             }
-            KeyEvent.KEYCODE_DPAD_DOWN -> if (isUp) moveDown()
-            KeyEvent.KEYCODE_DPAD_UP -> if (isUp) moveUp()
-            KeyEvent.KEYCODE_PAGE_DOWN -> if (isUp) moveDown()
-            KeyEvent.KEYCODE_PAGE_UP -> if (isUp) moveUp()
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                if (activity.viewModel.state.value.menuVisible) return false
+                if (isUp) moveDown()
+            }
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                if (activity.viewModel.state.value.menuVisible) return false
+                if (isUp) moveUp()
+            }
+            KeyEvent.KEYCODE_PAGE_DOWN -> {
+                if (activity.viewModel.state.value.menuVisible) return false
+                if (isUp) moveDown()
+            }
+            KeyEvent.KEYCODE_PAGE_UP -> {
+                if (activity.viewModel.state.value.menuVisible) return false
+                if (isUp) moveUp()
+            }
             KeyEvent.KEYCODE_MENU -> if (isUp) activity.toggleMenu()
             else -> return false
         }

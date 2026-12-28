@@ -28,8 +28,7 @@ class JoystickScrollHelper(
         override fun doFrame(frameTimeNs: Long) {
             if (!running) return
             if (!isEnabled()) {
-                lastFrameNs = frameTimeNs
-                choreographer.postFrameCallback(this)
+                stopLoop()
                 return
             }
             val effective = effectiveAxis()
@@ -55,6 +54,7 @@ class JoystickScrollHelper(
      * we handle (so the activity can treat it as consumed).
      */
     fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if (!isEnabled()) return false
         val sources = event.source
         val isJoystick =
             (sources and InputDevice.SOURCE_CLASS_JOYSTICK) == InputDevice.SOURCE_CLASS_JOYSTICK ||
@@ -77,6 +77,7 @@ class JoystickScrollHelper(
      * Returns true when the key was handled.
      */
     fun onDpadKeyEvent(event: KeyEvent): Boolean {
+        if (!isEnabled()) return false
         val direction = when (event.keyCode) {
             KeyEvent.KEYCODE_DPAD_DOWN -> 1f
             KeyEvent.KEYCODE_DPAD_UP -> -1f

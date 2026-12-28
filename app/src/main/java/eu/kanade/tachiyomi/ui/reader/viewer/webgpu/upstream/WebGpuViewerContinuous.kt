@@ -150,9 +150,33 @@ class WebGpuViewerContinuous(activity: ReaderActivity, val useGap: Boolean = fal
         state.animateScroll(direction * state.height / 2f)
     }
 
-    override fun moveRight() = scrollByHalfPage(1)
+    override fun moveRight() {
+        if (useGap && readerPreferences.continuousVerticalTappingByPage().get()) {
+            val current = (currentPage as? ViewerReaderPage)?.page
+            val pages = current?.chapter?.pages
+            val index = if (current != null && pages != null) pages.indexOf(current) else -1
+            val next = if (index >= 0) pages?.getOrNull(index + 1) else null
+            if (next != null) {
+                moveToPage(next)
+                return
+            }
+        }
+        scrollByHalfPage(1)
+    }
 
-    override fun moveLeft() = scrollByHalfPage(-1)
+    override fun moveLeft() {
+        if (useGap && readerPreferences.continuousVerticalTappingByPage().get()) {
+            val current = (currentPage as? ViewerReaderPage)?.page
+            val pages = current?.chapter?.pages
+            val index = if (current != null && pages != null) pages.indexOf(current) else -1
+            val prev = if (index > 0) pages?.getOrNull(index - 1) else null
+            if (prev != null) {
+                moveToPage(prev)
+                return
+            }
+        }
+        scrollByHalfPage(-1)
+    }
 
     override fun moveToPage(page: ReaderPage) {
         super.moveToPage(page)

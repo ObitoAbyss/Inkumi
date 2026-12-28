@@ -260,8 +260,14 @@ class WebtoonViewer(
 
         config.navigationModeChangedListener = {
             val showOnStart = config.navigationOverlayOnStart || config.forceNavigationOverlay
+            config.forceNavigationOverlay = false
             activity.binding.navigationOverlay.setNavigation(config.navigator, showOnStart)
         }
+
+        recycler.doubleTapAnimDuration = config.doubleTapAnimDuration
+        readerPreferences.doubleTapAnimSpeed().changes()
+            .onEach { recycler.doubleTapAnimDuration = it }
+            .launchIn(scope)
 
         frame.layoutParams = ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
         frame.addView(recycler)
@@ -673,6 +679,21 @@ class WebtoonViewer(
      * Scrolls up by [scrollDistance].
      */
     private fun scrollUp() {
+        if (!isContinuous && config.tapByPage) {
+            val currentPage = currentPage
+            if (currentPage is ReaderPage) {
+                val position = adapter.items.indexOf(currentPage)
+                val prevItem = adapter.items.getOrNull(position - 1)
+                if (prevItem is ReaderPage) {
+                    if (config.usePageTransitions) {
+                        recycler.smoothScrollToPosition(position - 1)
+                    } else {
+                        recycler.scrollToPosition(position - 1)
+                    }
+                    return
+                }
+            }
+        }
         if (config.usePageTransitions) {
             recycler.smoothScrollBy(0, -scrollDistance)
         } else {
@@ -711,7 +732,7 @@ class WebtoonViewer(
     /* [EXH] private */
     fun scrollDown() {
         // SY -->
-        if (!isContinuous && tapByPage) {
+        if (!isContinuous && config.tapByPage) {
             val currentPage = currentPage
             if (currentPage is ReaderPage) {
                 val position = adapter.items.indexOf(currentPage)
@@ -765,15 +786,27 @@ class WebtoonViewer(
             // KMK --> Stick-emulated / held D-pad: continuous scroll. Page keys stay discrete.
             KeyEvent.KEYCODE_DPAD_UP,
             KeyEvent.KEYCODE_DPAD_DOWN,
-            -> return joystickScroll.onDpadKeyEvent(event)
+            -> {
+                if (activity.viewModel.state.value.menuVisible) {
+                    joystickScroll.stop()
+                    return false
+                }
+                return joystickScroll.onDpadKeyEvent(event)
+            }
 
             KeyEvent.KEYCODE_DPAD_LEFT,
             KeyEvent.KEYCODE_PAGE_UP,
-            -> if (isUp) scrollUp()
+            -> {
+                if (activity.viewModel.state.value.menuVisible) return false
+                if (isUp) scrollUp()
+            }
 
             KeyEvent.KEYCODE_DPAD_RIGHT,
             KeyEvent.KEYCODE_PAGE_DOWN,
-            -> if (isUp) scrollDown()
+            -> {
+                if (activity.viewModel.state.value.menuVisible) return false
+                if (isUp) scrollDown()
+            }
             // KMK <--
             else -> return false
         }
@@ -809,10 +842,11 @@ class WebtoonViewer(
     private fun refreshAdapter() {
         val position = layoutManager.findLastEndVisibleItemPosition()
         adapter.refresh()
-        adapter.notifyItemRangeChanged(
-            max(0, position - 3),
-            min(position + 3, adapter.itemCount - 1),
-        )
+        val start = max(0, position - 3)
+        val end = min(position + 3, adapter.itemCount - 1)
+        if (end >= start) {
+            adapter.notifyItemRangeChanged(start, end - start + 1)
+        }
     }
 }
 

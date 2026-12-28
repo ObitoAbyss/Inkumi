@@ -51,6 +51,9 @@ class WebtoonConfig(
         private set
 
     var webtoonScaleTypeChangedListener: ((ReaderPreferences.WebtoonScaleType) -> Unit)? = null
+
+    var tapByPage = false
+        private set
     // KMK <--
 
     // SY -->
@@ -125,6 +128,15 @@ class WebtoonConfig(
                 { webtoonScaleType = it },
                 { webtoonScaleTypeChangedListener?.invoke(it) },
             )
+
+        readerPreferences.longStripGapSmartScale()
+            .register(
+                {},
+                { webtoonScaleTypeChangedListener?.invoke(webtoonScaleType) },
+            )
+
+        readerPreferences.continuousVerticalTappingByPage()
+            .register({ tapByPage = it })
         // KMK <--
 
         readerPreferences.readerTheme().changes()
