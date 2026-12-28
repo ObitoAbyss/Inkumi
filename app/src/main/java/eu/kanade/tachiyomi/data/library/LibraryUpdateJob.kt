@@ -19,6 +19,8 @@ import androidx.work.WorkQuery
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import eu.kanade.domain.manga.interactor.UpdateManga
+import eu.kanade.domain.track.model.toDbTrack
+import eu.kanade.domain.track.model.toDomainTrack
 import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.sync.SyncPreferences
 import eu.kanade.tachiyomi.data.LibraryUpdateStatus
@@ -113,6 +115,12 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
     private val getMergedMangaForDownloading: GetMergedMangaForDownloading = globalAppGraph.getMergedMangaForDownloading
     private val getTracks: GetTracks = globalAppGraph.getTracks
     private val trackerManager: TrackerManager = globalAppGraph.trackerManager
+    private val mdList = trackerManager.mdList
+    private val insertTrack = globalAppGraph.insertTrack
+    private val networkToLocalManga = globalAppGraph.networkToLocalManga
+    private val insertFlatMetadata = globalAppGraph.insertFlatMetadata
+    private val getFavorites = globalAppGraph.getFavorites
+    private val chapterRepository = globalAppGraph.chapterRepository
     // SY <--
 
     private val notifier = LibraryUpdateNotifier(context)
@@ -175,6 +183,8 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
             try {
                 when (target) {
                     Target.CHAPTERS -> updateChapterList()
+                    Target.SYNC_FOLLOWS -> syncFollows()
+                    Target.PUSH_FAVORITES -> pushFavorites()
                 }
                 Result.success()
             } catch (e: Exception) {
@@ -680,7 +690,110 @@ class LibraryUpdateJob(private val context: Context, workerParams: WorkerParamet
      */
     enum class Target {
         CHAPTERS, // Manga chapters
+        SYNC_FOLLOWS, // MangaDex specific, pull mangadex manga in reading, rereading
+        PUSH_FAVORITES, // MangaDex specific, push mangadex manga to mangadex
     }
+
+    // SY -->
+    private suspend fun syncFollows() = coroutineScope {
+        val preferences = globalAppGraph.sourcePreferences
+        var count = 0
+        val mangaDex = exh.md.utils.MdUtil.getEnabledMangaDex(preferences, sourceManager = sourceManager)
+            ?: return@coroutineScope
+        val syncFollowStatusInts = preferences.mangadexSyncToLibraryIndexes().get().mapNotNull { it.toIntOrNull() }
+
+        val follows = mangaDex.fetchAllFollows()
+            .filter { (_, metadata) ->
+                syncFollowStatusInts.contains(metadata.followStatus)
+            }
+        val size = follows.size
+        follows.forEach { (networkManga, metadata) ->
+            ensureActive()
+
+            count++
+            notifier.showProgressNotification(
+                listOf(Manga.create().copy(ogTitle = networkManga.title)),
+                count,
+                size,
+            )
+
+            var dbManga = getManga.await(networkManga.url, mangaDex.id)
+            val remoteThumbnailUrl = networkManga.thumbnail_url?.takeIf { it.isNotEmpty() }
+            var refreshCover = false
+
+            if (dbManga == null) {
+                dbManga = networkToLocalManga(
+                    Manga.create().copy(
+                        url = networkManga.url,
+                        ogTitle = networkManga.title,
+                        ogThumbnailUrl = remoteThumbnailUrl,
+                        source = mangaDex.id,
+                        favorite = true,
+                        dateAdded = System.currentTimeMillis(),
+                    ),
+                )
+                refreshCover = true
+            } else if (!dbManga.favorite) {
+                updateManga.awaitUpdateFavorite(dbManga.id, true)
+            }
+
+            if (remoteThumbnailUrl != null && dbManga.ogThumbnailUrl.isNullOrBlank()) {
+                val shownThumbnailUrl = dbManga.thumbnailUrl
+                dbManga = dbManga.copy(ogThumbnailUrl = remoteThumbnailUrl)
+                if (dbManga.thumbnailUrl != shownThumbnailUrl) refreshCover = true
+            }
+
+            updateMangaFromRemote(
+                manga = dbManga,
+                manualFetch = refreshCover,
+            ).onSuccess {
+                if (!refreshCover) {
+                    try {
+                        if (chapterRepository.getChapterByMangaId(dbManga.id).isNotEmpty()) {
+                            updateManga.awaitUpdateFetchInterval(dbManga)
+                        }
+                    } catch (e: Exception) {
+                        if (e is CancellationException) throw e
+                        logcat(LogPriority.ERROR, e)
+                    }
+                }
+            }
+
+            metadata.mangaId = dbManga.id
+            insertFlatMetadata.await(metadata)
+        }
+
+        notifier.cancelProgressNotification()
+    }
+
+    private suspend fun pushFavorites() = coroutineScope {
+        var count = 0
+        val listManga = getFavorites.await().filter { it.source in exh.source.mangaDexSourceIds }
+
+        if (mdList.isLoggedIn) {
+            listManga.forEach { manga ->
+                ensureActive()
+
+                count++
+                notifier.showProgressNotification(listOf(manga), count, listManga.size)
+
+                val dbTracks = getTracks.await(manga.id)
+                var tracker = dbTracks.firstOrNull { it.trackerId == TrackerManager.MDLIST }
+                    ?: mdList.createInitialTracker(manga).toDomainTrack(idRequired = false)
+
+                if (tracker?.status == exh.md.utils.FollowStatus.UNFOLLOWED.long) {
+                    tracker = tracker.copy(
+                        status = exh.md.utils.FollowStatus.READING.long,
+                    )
+                    val updatedTrack = mdList.update(tracker.toDbTrack())
+                    insertTrack.await(updatedTrack.toDomainTrack(false)!!)
+                }
+            }
+        }
+
+        notifier.cancelProgressNotification()
+    }
+    // SY <--
 
     companion object {
         private const val TAG = "LibraryUpdate"

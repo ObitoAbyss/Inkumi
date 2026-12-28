@@ -143,6 +143,11 @@ data class BrowseSourceRoute(
 data class SourceFeedRoute(val sourceId: Long) : NavKey
 // KMK <--
 
+// SY -->
+@Serializable
+data class MangaDexFollowsRoute(val sourceId: Long) : NavKey
+// SY <--
+
 @Serializable
 data class ExtensionDetailsRoute(val pkgName: String) : NavKey
 

@@ -66,6 +66,11 @@ internal fun MainActivity.handleIntentAction(
             backStack.popUntilRoot()
             TabEvent.More(toDownloads = false, toLibraryUpdateErrors = true)
         }
+        Constants.SHORTCUT_MANGADEX_SETTINGS -> {
+            backStack.popUntilRoot()
+            backStack.add(eu.kanade.presentation.more.settings.screen.SettingsMangadexRoute)
+            null
+        }
         // KMK <--
         Intent.ACTION_APPLICATION_PREFERENCES -> {
             backStack.popUntilRoot()

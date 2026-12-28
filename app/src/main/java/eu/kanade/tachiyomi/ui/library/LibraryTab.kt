@@ -419,6 +419,7 @@ fun LibraryTab() {
                 },
                 // KMK <--
                 // SY -->
+                onClickAddToMangaDex = screenModel::syncMangaToDex.takeIf { state.showAddToMangadex },
                 onClickCleanTitles = screenModel::cleanTitles.takeIf { state.showCleanTitles },
                 onClickCollectRecommendations = screenModel::showRecommendationSearchDialog.takeIf { state.selection.size > 1 },
                 onClickResetInfo = screenModel::openResetInfoMangaDialog.takeIf { state.showResetInfo },

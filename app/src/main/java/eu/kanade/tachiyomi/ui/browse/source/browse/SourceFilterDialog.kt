@@ -56,6 +56,8 @@ fun SourceFilterDialog(
     shouldShowSavingButton: Boolean = true,
     // KMK <--
     // SY <--
+    openMangaDexRandom: (() -> Unit)? = null,
+    openMangaDexFollows: (() -> Unit)? = null,
 ) {
     val updateFilters = { onUpdate(filters) }
 
@@ -101,6 +103,15 @@ fun SourceFilterDialog(
                     }
                 }
                 HorizontalDivider()
+            }
+
+            if (openMangaDexRandom != null && openMangaDexFollows != null) {
+                item {
+                    MangaDexFilterHeader(
+                        openMangaDexRandom = openMangaDexRandom,
+                        openMangaDexFollows = openMangaDexFollows,
+                    )
+                }
             }
 
             item {
@@ -235,7 +246,7 @@ private fun Int.toTriStateFilter(): TriState {
         Filter.TriState.STATE_IGNORE -> TriState.DISABLED
         Filter.TriState.STATE_INCLUDE -> TriState.ENABLED_IS
         Filter.TriState.STATE_EXCLUDE -> TriState.ENABLED_NOT
-        else -> throw IllegalStateException("Unknown TriState state: $this")
+        else -> TriState.DISABLED
     }
 }
 

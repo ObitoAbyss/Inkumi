@@ -16,6 +16,7 @@ import eu.kanade.presentation.more.settings.screen.SettingsDiscordRoute
 import eu.kanade.presentation.more.settings.screen.SettingsDownloadRoute
 import eu.kanade.presentation.more.settings.screen.SettingsEhRoute
 import eu.kanade.presentation.more.settings.screen.SettingsLibraryRoute
+import eu.kanade.presentation.more.settings.screen.SettingsMangadexRoute
 import eu.kanade.presentation.more.settings.screen.SettingsNovelPluginsRoute
 import eu.kanade.presentation.more.settings.screen.SettingsReaderRoute
 import eu.kanade.presentation.more.settings.screen.SettingsSearchScreen
@@ -245,6 +246,12 @@ fun EntryProviderScope<NavKey>.appEntries() {
         eu.kanade.tachiyomi.ui.browse.source.feed.SourceFeedScreen(route.sourceId)
     }
     // KMK <--
+
+    // SY -->
+    entry<MangaDexFollowsRoute> { route ->
+        exh.md.follows.MangaDexFollowsScreen(route.sourceId)
+    }
+    // SY <--
 
     entry<ExtensionDetailsRoute> { route ->
         eu.kanade.tachiyomi.ui.browse.extension.details.ExtensionDetailsScreen(route.pkgName)
@@ -543,6 +550,9 @@ fun EntryProviderScope<NavKey>.appEntries() {
     }
     entry<SettingsEhRoute> {
         SettingsEhRoute.Content()
+    }
+    entry<SettingsMangadexRoute> {
+        SettingsMangadexRoute.Content()
     }
     entry<SettingsWebhookRoute> {
         SettingsWebhookRoute.Content()

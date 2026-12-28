@@ -25,9 +25,11 @@ import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.components.SEARCH_DEBOUNCE_MILLIS
 import eu.kanade.presentation.library.components.LibraryToolbarTitle
 import eu.kanade.presentation.manga.DownloadAction
+import eu.kanade.presentation.util.formattedMessage
 import eu.kanade.tachiyomi.data.cache.CoverCache
 import eu.kanade.tachiyomi.data.cache.SeriesCoverCache
 import eu.kanade.tachiyomi.data.download.DownloadCache
+import eu.kanade.tachiyomi.util.system.toast
 import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
 import eu.kanade.tachiyomi.data.track.TrackerManager
@@ -875,6 +877,21 @@ class LibraryViewModel(
         clearSelection()
         updateSelectedManga()
     }
+
+    fun syncMangaToDex() {
+        val selected = state.value.selectedManga.filter { it.source in exh.source.mangaDexSourceIds }
+        clearSelection()
+        if (selected.isEmpty()) return
+        viewModelScope.launchIO {
+            val failure = selectionController.syncMangaToDex(selected)
+            failure?.let { e ->
+                val context = mihon.app.di.globalAppGraph.context
+                tachiyomi.core.common.util.lang.withUIContext {
+                    context.toast(with(context) { e.formattedMessage })
+                }
+            }
+        }
+    }
     // SY <--
 
     // KMK -->
@@ -1688,6 +1705,12 @@ class LibraryViewModel(
         // INKUMI <--
 
         // SY -->
+        val showAddToMangadex: Boolean by lazy {
+            selectedManga.fastAny {
+                it.source in exh.source.mangaDexSourceIds
+            }
+        }
+
         val showCleanTitles: Boolean by lazy {
             selectedManga.fastAny {
                 it.isEhBasedManga()

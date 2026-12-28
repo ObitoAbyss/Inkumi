@@ -252,6 +252,28 @@ fun SourceFeedScreen(sourceId: Long) {
                 onSavedSearchPressDesc = stringResource(KMR.strings.saved_searches_add_feed),
                 shouldShowSavingButton = false,
                 // KMK <--
+                openMangaDexRandom = if (screenModel.sourceIsMangaDex) {
+                    {
+                        screenModel.onMangaDexRandom {
+                            onDismissRequest()
+                            onBrowseClick(
+                                backStack = backStack,
+                                sourceId = sourceId,
+                                search = "id:$it",
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
+                openMangaDexFollows = if (screenModel.sourceIsMangaDex) {
+                    {
+                        onDismissRequest()
+                        backStack.add(mihon.core.navigation.MangaDexFollowsRoute(sourceId))
+                    }
+                } else {
+                    null
+                },
             )
         }
         null -> Unit

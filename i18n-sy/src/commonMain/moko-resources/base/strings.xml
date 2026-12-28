@@ -735,6 +735,15 @@
     <string name="humanize_fallback">moments ago</string>
 
     <!-- MangaDex follows -->
+    <string name="pref_category_mangadex">MangaDex</string>
+    <string name="pref_mangadex_summary">MangaDex login, follows sync</string>
     <string name="md_follows_unfollowed">Unfollowed</string>
+    <string name="mangadex_sync_follows_to_library">Sync MangaDex entries to your library</string>
+    <string name="mangadex_sync_follows_to_library_summary">Pulls entries from MangaDex into your library if they are not already added.</string>
+    <string name="mangadex_preffered_source">Preferred MangaDex source</string>
+    <string name="mangadex_preffered_source_summary">Set your chosen MangaDex source, this will be used for follows and a bunch more features around the app</string>
+    <string name="mangadex_add_to_follows">Add to MangaDex follows</string>
     <string name="mangadex_follows">MangaDex follows</string>
+    <string name="mangadex_push_favorites_to_mangadex">Sync library entries to MangaDex</string>
+    <string name="mangadex_push_favorites_to_mangadex_summary">Syncs any non MdList tracked entries to MangaDex as reading.</string>
 </resources>

@@ -37,6 +37,7 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -106,6 +107,9 @@ open class SourceFeedViewModel(
     }
 
     var source = sourceManager.getOrStub(sourceId)
+
+    val sourceIsMangaDex: Boolean
+        get() = source.getMainSource<eu.kanade.tachiyomi.source.online.all.MangaDex>() != null
 
     private val coroutineDispatcher = appDispatchers.extensions
 
@@ -393,6 +397,19 @@ open class SourceFeedViewModel(
                 return@launchIO
             }
             openAddFeed(search.id, search.name)
+        }
+    }
+
+    fun onMangaDexRandom(onRandomFound: (String) -> Unit) {
+        viewModelScope.launchIO {
+            val random = try {
+                source.getMainSource<eu.kanade.tachiyomi.source.online.all.MangaDex>()?.fetchRandomMangaUrl()
+            } catch (e: Throwable) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                logcat(LogPriority.ERROR, e) { "Failed to get a random title from ${source.name}" }
+                null
+            } ?: return@launchIO
+            onRandomFound(random)
         }
     }
 

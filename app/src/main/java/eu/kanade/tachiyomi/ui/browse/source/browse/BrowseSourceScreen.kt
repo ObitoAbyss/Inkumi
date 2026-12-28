@@ -56,6 +56,7 @@ import eu.kanade.tachiyomi.ui.browse.source.browse.BrowseSourceViewModel.Listing
 import eu.kanade.tachiyomi.util.system.toast
 import exh.source.ExhPreferences
 import exh.source.anyIs
+import exh.source.getMainSource
 import exh.source.isEhBasedSource
 import kotlinx.coroutines.flow.collectLatest
 import mihon.app.di.globalAppGraph
@@ -425,6 +426,29 @@ fun BrowseSourceScreen(
                 onSavedSearchPressDesc = stringResource(KMR.strings.saved_searches_delete),
                 // KMK <--
                 // SY <--
+                openMangaDexRandom = if (viewModel.source.getMainSource<eu.kanade.tachiyomi.source.online.all.MangaDex>() != null) {
+                    {
+                        viewModel.onMangaDexRandom {
+                            onDismissRequest()
+                            backStack.add(
+                                BrowseSourceRoute(
+                                    sourceId = sourceId,
+                                    listingQuery = "id:$it",
+                                ),
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
+                openMangaDexFollows = if (viewModel.source.getMainSource<eu.kanade.tachiyomi.source.online.all.MangaDex>() != null) {
+                    {
+                        onDismissRequest()
+                        backStack.add(mihon.core.navigation.MangaDexFollowsRoute(sourceId))
+                    }
+                } else {
+                    null
+                },
             )
         }
         is BrowseSourceViewModel.Dialog.AddDuplicateManga -> {

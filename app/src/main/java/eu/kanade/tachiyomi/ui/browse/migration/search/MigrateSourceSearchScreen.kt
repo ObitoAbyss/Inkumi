@@ -236,6 +236,8 @@ fun MigrateSourceSearchScreen(
                 // KMK <--
                 onSavedSearchPress = {},
                 // SY <--
+                openMangaDexRandom = null,
+                openMangaDexFollows = null,
             )
         }
         is BrowseSourceViewModel.Dialog.Migrate -> {

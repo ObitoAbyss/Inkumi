@@ -306,6 +306,7 @@ fun LibraryBottomActionMenu(
     onRemoveFromSeriesClicked: (() -> Unit)? = null,
     // KMK <--
     // SY -->
+    onClickAddToMangaDex: (() -> Unit)? = null,
     onClickCleanTitles: (() -> Unit)?,
     onClickCollectRecommendations: (() -> Unit)?,
     onClickResetInfo: (() -> Unit)?,
@@ -464,6 +465,12 @@ fun LibraryBottomActionMenu(
                                     overflowMenuOpen = false
                                     onRemoveFromSeriesClicked()
                                 },
+                            )
+                        }
+                        if (onClickAddToMangaDex != null) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(SYMR.strings.mangadex_add_to_follows)) },
+                                onClick = onClickAddToMangaDex,
                             )
                         }
                         if (onClickCleanTitles != null) {

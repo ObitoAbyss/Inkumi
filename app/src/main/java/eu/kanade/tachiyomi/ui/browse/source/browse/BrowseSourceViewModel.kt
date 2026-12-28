@@ -58,6 +58,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -712,5 +713,18 @@ open class BrowseSourceViewModel(
     ) = savedSearchController.saveSearch(name)
 
     fun deleteSearch(savedSearchId: Long) = savedSearchController.deleteSearch(savedSearchId)
+
+    fun onMangaDexRandom(onRandomFound: (String) -> Unit) {
+        viewModelScope.launchIO {
+            val random = try {
+                source.getMainSource<eu.kanade.tachiyomi.source.online.all.MangaDex>()?.fetchRandomMangaUrl()
+            } catch (e: Throwable) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                logcat(LogPriority.ERROR, e) { "Failed to get a random title from ${source.name}" }
+                null
+            } ?: return@launchIO
+            onRandomFound(random)
+        }
+    }
     // EXH <--
 }

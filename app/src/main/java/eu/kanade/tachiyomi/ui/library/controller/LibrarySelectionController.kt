@@ -12,10 +12,16 @@ import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.source.online.all.MergedSource
 import eu.kanade.tachiyomi.util.retainCovers
+import exh.md.utils.FollowStatus
+import exh.md.utils.MdUtil
 import exh.source.isEhBasedManga
 import exh.source.isMergedSourceId
 import exh.util.nullIfBlank
 import kotlinx.collections.immutable.PersistentList
+import kotlinx.coroutines.ensureActive
+import logcat.LogPriority
+import mihon.app.di.globalAppGraph
+import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.interactor.GetMergedMangaById
 import tachiyomi.domain.manga.interactor.SetCustomMangaInfo
 import tachiyomi.domain.manga.model.CustomMangaInfo
@@ -97,6 +103,24 @@ class LibrarySelectionController(
 
             setCustomMangaInfo.set(mangaInfo)
         }
+    }
+
+    /**
+     * Adds the given MangaDex entries to the user's MangaDex follows as Reading.
+     */
+    suspend fun syncMangaToDex(mangas: List<Manga>): Throwable? {
+        var failure: Throwable? = null
+        val mdex = MdUtil.getEnabledMangaDex(globalAppGraph.sourcePreferences, sourceManager) ?: return null
+        mangas.forEach { manga ->
+            try {
+                mdex.updateFollowStatus(MdUtil.getMangaId(manga.url), FollowStatus.READING)
+            } catch (e: Throwable) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                logcat(LogPriority.ERROR, e) { "Failed to add ${manga.title} to the MangaDex follows" }
+                failure = e
+            }
+        }
+        return failure
     }
 
     /**
