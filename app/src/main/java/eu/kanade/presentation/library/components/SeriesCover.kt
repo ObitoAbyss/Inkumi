@@ -24,13 +24,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import eu.kanade.presentation.manga.components.MangaCover
+import eu.kanade.presentation.util.ActiveSharedFolder
 import eu.kanade.presentation.util.seriesFolderSharedElement
-import eu.kanade.presentation.util.seriesFolderSheetSharedBounds
 import eu.kanade.tachiyomi.ui.library.SeriesFolderPolicy
 import tachiyomi.presentation.core.util.LocalCensorEnabled
 import java.io.File
@@ -59,10 +61,16 @@ fun SeriesFolderCover(
     val blurModifier = if (shouldCensor) Modifier.blur(16.dp) else Modifier
 
     Box(
-        modifier = modifier.seriesFolderSheetSharedBounds(
-            seriesId = sharedSeriesId,
-            isSheet = false,
-        ),
+        modifier = modifier.onGloballyPositioned { coords ->
+            if (
+                sharedSeriesId != null &&
+                coords.isAttached &&
+                ActiveSharedFolder.seriesId != sharedSeriesId &&
+                ActiveSharedFolder.openSeriesId != sharedSeriesId
+            ) {
+                ActiveSharedFolder.updateTileBounds(sharedSeriesId, coords.boundsInRoot())
+            }
+        },
     ) {
         when (coverChoice) {
             is SeriesFolderPolicy.CoverChoice.CustomFile -> {

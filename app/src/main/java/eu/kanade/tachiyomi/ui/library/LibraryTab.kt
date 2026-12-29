@@ -4,10 +4,8 @@ import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
@@ -220,13 +218,14 @@ fun LibraryTab() {
     var closingSeriesId by remember { mutableStateOf<Long?>(null) }
     var heroTargetsReadySeriesId by remember { mutableStateOf<Long?>(null) }
     var pendingClearAfterUnmount by remember { mutableStateOf(false) }
+    var folderOpenNonce by remember { mutableStateOf(0) }
     val folderTransition = updateTransition(
         targetState = sheetTargetOpen,
         label = "SeriesFolderSheetTransition",
     )
     val folderOpenProgress = folderTransition.animateFloat(
         transitionSpec = {
-            if (reducedMotion) snap() else tween(360, easing = FastOutSlowInEasing)
+            if (reducedMotion) snap() else folderSheetSpringFloat()
         },
         label = "folderOpenProgress",
     ) { open -> if (open) 1f else 0f }
@@ -254,7 +253,8 @@ fun LibraryTab() {
     }
     LaunchedEffect(closingSeriesId) {
         if (closingSeriesId != null) {
-            // Wait 1 layout frame so both sheet and tile re-attach open before reversing.
+            // Wait 2 layout frames so un-nested hero cover(s) report matched Lookahead bounds before reversing.
+            withFrameNanos {}
             withFrameNanos {}
             ActiveSharedFolder.markSeriesSheetOpen(false)
             sheetTargetOpen = false
@@ -595,6 +595,7 @@ fun LibraryTab() {
                                 heroTargetsReadySeriesId = null
                                 sheetVisibleForAnimation = false
                                 pendingClearAfterUnmount = false
+                                folderOpenNonce += 1
                                 ActiveSharedFolder.selectSeries(seriesId)
                                 screenModel.openSeriesFolder(seriesId)
                             },
@@ -619,6 +620,7 @@ fun LibraryTab() {
                     val latestReducedMotion by rememberUpdatedState(reducedMotion)
                     val latestRootNavScope by rememberUpdatedState(rootNavScope)
                     val latestNavScope by rememberUpdatedState(navScope)
+                    val latestOpenNonce by rememberUpdatedState(folderOpenNonce)
                     if (seriesFolderOverlayController != null) {
                         DisposableEffect(seriesFolderOverlayController, hasRetainedFolder) {
                             if (hasRetainedFolder) {
@@ -703,6 +705,7 @@ fun LibraryTab() {
                                                     onDisband = { screenModel.openDisbandSeriesConfirm(folder.seriesId) },
                                                     onClose = onClose,
                                                     onHeroTargetsPlaced = { heroTargetsReadySeriesId = folder.seriesId },
+                                                    openNonce = latestOpenNonce,
                                                     folderOpenProgress = { folderOpenProgress.value },
                                                     reducedMotion = isReduced,
                                                     scrollPositionStore = scrollPositionStore,

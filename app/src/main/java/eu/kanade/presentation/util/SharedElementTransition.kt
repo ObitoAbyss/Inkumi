@@ -5,10 +5,8 @@ import androidx.compose.animation.BoundsTransform
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
@@ -112,9 +110,22 @@ object ActiveSharedFolder {
     var groupMatchMangaIds: Set<Long> by mutableStateOf(emptySet())
         private set
 
+    var sourceTileBounds: Rect? by mutableStateOf(null)
+        private set
+
+    private val tileBoundsCache = HashMap<Long, Rect>()
+
+    fun updateTileBounds(seriesId: Long, bounds: Rect) {
+        tileBoundsCache[seriesId] = bounds
+        if (this.seriesId == seriesId || this.openSeriesId == seriesId) {
+            this.sourceTileBounds = bounds
+        }
+    }
+
     fun selectSeries(seriesId: Long) {
         this.seriesId = seriesId
         this.openSeriesId = seriesId
+        this.sourceTileBounds = tileBoundsCache[seriesId]
         // Start false so both tile and sheet mount before flipping true on the next frame.
         this.isSeriesSheetOpen = false
         this.groupCategoryId = null
@@ -130,10 +141,11 @@ object ActiveSharedFolder {
         this.seriesId = null
     }
 
-    /** Re-attaches tile and sheet in their open state for 1 frame before flipping closed. */
+    /** Re-attaches tile and sheet in their open state for 2 frames before flipping closed. */
     fun beginSeriesClose(seriesId: Long) {
         this.seriesId = seriesId
         this.openSeriesId = seriesId
+        this.sourceTileBounds = tileBoundsCache[seriesId] ?: this.sourceTileBounds
         this.isSeriesSheetOpen = true
     }
 
@@ -149,6 +161,7 @@ object ActiveSharedFolder {
         seriesId = null
         openSeriesId = null
         isSeriesSheetOpen = false
+        sourceTileBounds = null
         groupCategoryId = null
         groupMatchMangaIds = emptySet()
     }
@@ -181,9 +194,6 @@ fun mangaCoverSharedKey(mangaId: Long): String = "manga-cover-$mangaId"
 
 /** Dedicated shared-element key for the in-window full-screen cover viewer overlay. */
 fun mangaCoverFullSharedKey(mangaId: Long): String = "manga-cover-full-$mangaId"
-
-/** Dedicated shared-bounds key for the Floating Sheet Series Folder container morph. */
-fun seriesFolderSheetSharedKey(seriesId: Long): String = "series-folder-sheet-$seriesId"
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 internal val MangaCoverBoundsTransform = BoundsTransform { _, _ ->
@@ -274,40 +284,6 @@ fun Modifier.mangaCoverFullSourceSharedElement(
             visible = !isFullCoverVisible,
             boundsTransform = MangaCoverBoundsTransform,
             clipInOverlayDuringTransition = OverlayClip(shape),
-        )
-    }
-}
-
-/**
- * Morphs the Floating Sheet Series Folder container between the library folder tile and the
- * centered floating sheet using unscaled bounds and circular corner interpolation (`11.dp` → `24.dp`).
- */
-@OptIn(ExperimentalSharedTransitionApi::class)
-@Composable
-fun Modifier.seriesFolderSheetSharedBounds(
-    seriesId: Long?,
-    isSheet: Boolean = false,
-): Modifier {
-    if (seriesId == null) return this
-    val isActive by remember(seriesId) {
-        derivedStateOf { ActiveSharedFolder.seriesId == seriesId }
-    }
-    if (!isActive) return this
-    val sharedTransitionScope = LocalSharedTransitionScope.current ?: return this
-    if (rememberReducedMotion()) return this
-    val animatedCornerDp by animateDpAsState(
-        targetValue = if (ActiveSharedFolder.isSeriesSheetOpen) 24.dp else 11.dp,
-        animationSpec = spring(dampingRatio = 0.86f, stiffness = 400f),
-        label = "series_folder_sheet_corner",
-    )
-    val isVisible = if (isSheet) ActiveSharedFolder.isSeriesSheetOpen else !ActiveSharedFolder.isSeriesSheetOpen
-    return with(sharedTransitionScope) {
-        this@seriesFolderSheetSharedBounds.sharedElementWithCallerManagedVisibility(
-            sharedContentState = rememberSharedContentState(key = seriesFolderSheetSharedKey(seriesId)),
-            visible = isVisible,
-            boundsTransform = FolderSheetBoundsTransform,
-            zIndexInOverlay = 1f,
-            clipInOverlayDuringTransition = OverlayClip(RoundedCornerShape(animatedCornerDp)),
         )
     }
 }

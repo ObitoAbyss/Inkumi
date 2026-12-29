@@ -36,6 +36,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -44,12 +45,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -58,7 +63,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import eu.kanade.core.preference.PreferenceMutableState
-import eu.kanade.presentation.util.seriesFolderSheetSharedBounds
+import eu.kanade.presentation.util.ActiveSharedFolder
 import eu.kanade.tachiyomi.ui.library.LibraryDisplayEntry
 import eu.kanade.tachiyomi.ui.library.SeriesFolderPolicy
 import kotlinx.collections.immutable.persistentListOf
@@ -78,6 +83,7 @@ import tachiyomi.presentation.core.util.LocalCensorEnabled
 import tachiyomi.presentation.core.util.collectAsState
 import java.io.File
 import kotlin.math.ceil
+import kotlin.random.Random
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -115,6 +121,7 @@ fun SeriesFolderContent(
     onDisband: () -> Unit = {},
     onClose: () -> Unit = {},
     onHeroTargetsPlaced: () -> Unit = {},
+    openNonce: Int = 0,
     folderOpenProgress: () -> Float = { 1f },
     reducedMotion: Boolean = false,
     scrollPositionStore: LibraryScrollPositionStore = rememberLibraryScrollPositionStore(),
@@ -210,39 +217,111 @@ fun SeriesFolderContent(
                 folder.previewCovers.take(4).map { it.first.mangaId }.toSet()
         }
     }
-    val maxFanOffsetPx = with(LocalDensity.current) { (-24.dp).toPx() }
-    val heroCount = matchMangaIds.size
-    var placedHeroIds by remember(folder.seriesId, matchMangaIds) { mutableStateOf(emptySet<Long>()) }
-    var emptyHeroNotified by remember(folder.seriesId, matchMangaIds) { mutableStateOf(false) }
+    val density = LocalDensity.current
+    val maxFanOffsetPx = with(density) { (-24.dp).toPx() }
+    val cornerRadiusStartPx = with(density) { 11.dp.toPx() }
+    val cornerRadiusEndPx = with(density) { 24.dp.toPx() }
+    var sheetBounds by remember(folder.seriesId, openNonce) { mutableStateOf<Rect?>(null) }
+    var sheetCoords by remember(folder.seriesId, openNonce) { mutableStateOf<LayoutCoordinates?>(null) }
+    val heroCenters = remember(folder.seriesId, openNonce) { mutableStateMapOf<Long, Offset>() }
+    val cardCenters = remember(folder.seriesId, openNonce) { mutableStateMapOf<Long, Offset>() }
+    val fanAssignments = remember(folder.seriesId, openNonce, matchMangaIds, entries) {
+        val heroList = matchMangaIds.toList()
+        buildMap<Long, Pair<Long?, Float>> {
+            entries.forEach { entry ->
+                val id = entry.item.libraryManga.manga.id
+                if (id !in matchMangaIds) {
+                    val assignedHero = when {
+                        heroList.size >= 2 -> heroList[Random.nextInt(heroList.size)]
+                        heroList.size == 1 -> heroList[0]
+                        else -> null
+                    }
+                    put(id, assignedHero to (Random.nextFloat() * 0.12f))
+                }
+            }
+        }
+    }
+    var placedHeroIds by remember(folder.seriesId, openNonce, matchMangaIds) { mutableStateOf(emptySet<Long>()) }
+    var emptyHeroNotified by remember(folder.seriesId, openNonce, matchMangaIds) { mutableStateOf(false) }
+    val headerAlpha: () -> Float = remember(folderOpenProgress) {
+        { ((folderOpenProgress() - 0.25f) / 0.6f).coerceIn(0f, 1f) }
+    }
     val folderCardModifier: ((Int, Long) -> Modifier)? = if (reducedMotion) {
         null
     } else {
-        remember(folder.seriesId, matchMangaIds, heroCount, maxFanOffsetPx, folderOpenProgress) {
-            { index, mangaId ->
+        remember(folder.seriesId, openNonce, matchMangaIds, fanAssignments, maxFanOffsetPx, folderOpenProgress) {
+            { _, mangaId ->
                 if (mangaId in matchMangaIds) {
-                    Modifier.onPlaced {
+                    Modifier.onGloballyPositioned { coords ->
+                        val parent = sheetCoords
+                        if (parent != null && parent.isAttached && coords.isAttached) {
+                            val topLeft = parent.localPositionOf(coords, Offset.Zero)
+                            val center = Offset(
+                                x = topLeft.x + coords.size.width / 2f,
+                                y = topLeft.y + coords.size.height / 2f,
+                            )
+                            if (heroCenters[mangaId] != center) {
+                                heroCenters[mangaId] = center
+                            }
+                        }
                         if (mangaId !in placedHeroIds) {
                             placedHeroIds = placedHeroIds + mangaId
                         }
                     }
                 } else {
-                    val staggerIndex = (index - heroCount).coerceAtLeast(0).coerceAtMost(8)
-                    val staggerOffset = staggerIndex * 0.015f
-                    Modifier.graphicsLayer {
-                        val rawProgress = folderOpenProgress()
-                        val p = ((rawProgress - staggerOffset) / (1f - staggerOffset).coerceAtLeast(0.01f))
-                            .coerceIn(0f, 1f)
-                        alpha = p
-                        val scale = 0.78f + 0.22f * p
-                        scaleX = scale
-                        scaleY = scale
-                        translationY = (1f - p) * maxFanOffsetPx
-                    }
+                    val assignment = fanAssignments[mangaId]
+                    val targetHeroId = assignment?.first
+                    val staggerOffset = assignment?.second ?: 0f
+                    Modifier
+                        // Placed before graphicsLayer so localPositionOf captures the resting grid-slot center.
+                        .onGloballyPositioned { coords ->
+                            val parent = sheetCoords
+                            if (parent != null && parent.isAttached && coords.isAttached) {
+                                val topLeft = parent.localPositionOf(coords, Offset.Zero)
+                                val center = Offset(
+                                    x = topLeft.x + coords.size.width / 2f,
+                                    y = topLeft.y + coords.size.height / 2f,
+                                )
+                                if (cardCenters[mangaId] != center) {
+                                    cardCenters[mangaId] = center
+                                }
+                            }
+                        }
+                        .graphicsLayer {
+                            val rawProgress = folderOpenProgress()
+                            val p = ((rawProgress - staggerOffset) / (1f - staggerOffset).coerceAtLeast(0.01f))
+                                .coerceIn(0f, 1f)
+                            val cardCenter = cardCenters[mangaId]
+                            val originCenter = when {
+                                targetHeroId != null -> heroCenters[targetHeroId] ?: heroCenters.values.firstOrNull()
+                                else -> {
+                                    val src = ActiveSharedFolder.sourceTileBounds
+                                    val dst = sheetBounds
+                                    if (src != null && dst != null) {
+                                        Offset(src.center.x - dst.left, src.center.y - dst.top)
+                                    } else {
+                                        null
+                                    }
+                                }
+                            }
+                            if (cardCenter != null && originCenter != null) {
+                                val dx = originCenter.x - cardCenter.x
+                                val dy = originCenter.y - cardCenter.y
+                                translationX = (1f - p) * dx
+                                translationY = (1f - p) * dy
+                            } else {
+                                translationY = (1f - p) * maxFanOffsetPx
+                            }
+                            val s = 0.55f + 0.45f * p
+                            scaleX = s
+                            scaleY = s
+                            alpha = (p * 1.4f).coerceIn(0f, 1f)
+                        }
                 }
             }
         }
     }
-    LaunchedEffect(folder.seriesId, placedHeroIds.size, matchMangaIds.size) {
+    LaunchedEffect(folder.seriesId, openNonce, placedHeroIds.size, matchMangaIds.size) {
         if (matchMangaIds.isNotEmpty() && placedHeroIds.size >= matchMangaIds.size) {
             onHeroTargetsPlaced()
         }
@@ -269,21 +348,46 @@ fun SeriesFolderContent(
                     .pointerInput(Unit) {
                         detectTapGestures {}
                     }
-                    .onPlaced {
-                        if (matchMangaIds.isEmpty() && !emptyHeroNotified) {
-                            emptyHeroNotified = true
-                            onHeroTargetsPlaced()
+                    .onGloballyPositioned { coords ->
+                        if (coords.isAttached) {
+                            sheetCoords = coords
+                            val newBounds = coords.boundsInRoot()
+                            if (sheetBounds != newBounds) {
+                                sheetBounds = newBounds
+                            }
+                            if (matchMangaIds.isEmpty() && !emptyHeroNotified) {
+                                emptyHeroNotified = true
+                                onHeroTargetsPlaced()
+                            }
                         }
                     },
             ) {
-                // Layer 1: Background surface morph only so LazyVerticalGrid is never squeezed.
+                // Layer 1: Background surface morph driven in normal layer behind Layer 2.
                 Surface(
                     modifier = Modifier
                         .matchParentSize()
-                        .seriesFolderSheetSharedBounds(
-                            seriesId = folder.seriesId,
-                            isSheet = true,
-                        ),
+                        .graphicsLayer {
+                            val p = folderOpenProgress().coerceIn(0f, 1f)
+                            val src = ActiveSharedFolder.sourceTileBounds
+                            val dst = sheetBounds
+                            if (src != null && dst != null && dst.width > 0f && dst.height > 0f) {
+                                val sx = (src.width / dst.width).coerceAtLeast(0.05f)
+                                val sy = (src.height / dst.height).coerceAtLeast(0.05f)
+                                scaleX = sx + (1f - sx) * p
+                                scaleY = sy + (1f - sy) * p
+                                translationX = (1f - p) * (src.center.x - dst.center.x)
+                                translationY = (1f - p) * (src.center.y - dst.center.y)
+                            } else {
+                                val s = 0.85f + 0.15f * p
+                                scaleX = s
+                                scaleY = s
+                            }
+                            val avgScale = ((scaleX + scaleY) * 0.5f).coerceAtLeast(0.05f)
+                            val cornerPx = cornerRadiusStartPx + (cornerRadiusEndPx - cornerRadiusStartPx) * p
+                            shape = RoundedCornerShape(cornerPx / avgScale)
+                            clip = true
+                            alpha = (p * 4f).coerceIn(0f, 1f)
+                        },
                     shape = RoundedCornerShape(24.dp),
                     color = sheetColor,
                     border = BorderStroke(1.dp, borderColor),
@@ -296,7 +400,7 @@ fun SeriesFolderContent(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .graphicsLayer { alpha = folderOpenProgress().coerceIn(0f, 1f) }
+                            .graphicsLayer { alpha = headerAlpha() }
                             .padding(top = 10.dp, bottom = 6.dp),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -313,7 +417,7 @@ fun SeriesFolderContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .graphicsLayer { alpha = folderOpenProgress().coerceIn(0f, 1f) }
+                            .graphicsLayer { alpha = headerAlpha() }
                             .padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -424,7 +528,7 @@ fun SeriesFolderContent(
 
                     HorizontalDivider(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-                        modifier = Modifier.graphicsLayer { alpha = folderOpenProgress().coerceIn(0f, 1f) },
+                        modifier = Modifier.graphicsLayer { alpha = headerAlpha() },
                     )
 
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
