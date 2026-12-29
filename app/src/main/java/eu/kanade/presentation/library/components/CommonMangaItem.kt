@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -106,6 +107,7 @@ fun MangaCompactGridItem(
     sharedElementMangaId: Long? = null,
     sharedElementInstanceKey: String? = null,
     coverSharedModifier: Modifier = Modifier,
+    chromeAlpha: (() -> Float)? = null,
     modifier: Modifier = Modifier,
 ) {
     // KMK --> modular: censor state via CompositionLocal, not per-item globalAppGraph collector (was 202 collectors)
@@ -157,11 +159,13 @@ fun MangaCompactGridItem(
             },
             badgesStart = coverBadgeStart,
             badgesEnd = coverBadgeEnd,
+            chromeAlpha = chromeAlpha,
             content = {
                 if (displayTitle != null) {
                     CoverTextOverlay(
                         title = displayTitle,
                         onClickContinueReading = onClickContinueReading,
+                        chromeAlpha = chromeAlpha,
                     )
                 } else if (onClickContinueReading != null) {
                     ContinueReadingButton(
@@ -185,9 +189,16 @@ fun MangaCompactGridItem(
 internal fun BoxScope.CoverTextOverlay(
     title: String,
     onClickContinueReading: (() -> Unit)? = null,
+    chromeAlpha: (() -> Float)? = null,
 ) {
+    val overlayChromeModifier = if (chromeAlpha != null) {
+        Modifier.graphicsLayer { alpha = chromeAlpha() }
+    } else {
+        Modifier
+    }
     Box(
         modifier = Modifier
+            .then(overlayChromeModifier)
             .clip(RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp))
             .background(
                 Brush.verticalGradient(
@@ -200,7 +211,9 @@ internal fun BoxScope.CoverTextOverlay(
             .align(Alignment.BottomCenter),
     )
     Row(
-        modifier = Modifier.align(Alignment.BottomStart),
+        modifier = Modifier
+            .align(Alignment.BottomStart)
+            .then(overlayChromeModifier),
         verticalAlignment = Alignment.Bottom,
     ) {
         GridItemTitle(
@@ -256,6 +269,7 @@ fun MangaComfortableGridItem(
     sharedElementMangaId: Long? = null,
     sharedElementInstanceKey: String? = null,
     coverSharedModifier: Modifier = Modifier,
+    chromeAlpha: (() -> Float)? = null,
     modifier: Modifier = Modifier,
 ) {
     val censorEnabled = LocalCensorEnabled.current
@@ -331,6 +345,7 @@ fun MangaComfortableGridItem(
                 // KMK <--
                 badgesStart = coverBadgeStart,
                 badgesEnd = coverBadgeEnd,
+                chromeAlpha = chromeAlpha,
                 content = {
                     if (onClickContinueReading != null) {
                         ContinueReadingButton(
@@ -345,7 +360,10 @@ fun MangaComfortableGridItem(
                 },
             )
             GridItemTitle(
-                modifier = Modifier.padding(4.dp).then(if (shouldCensor) Modifier.blur(4.dp) else Modifier),
+                modifier = Modifier
+                    .padding(4.dp)
+                    .then(if (chromeAlpha != null) Modifier.graphicsLayer { alpha = chromeAlpha() } else Modifier)
+                    .then(if (shouldCensor) Modifier.blur(4.dp) else Modifier),
                 title = displayTitle,
                 style = MaterialTheme.typography.titleSmall,
                 minLines = 2,
@@ -367,8 +385,14 @@ internal fun MangaGridCover(
     // KMK <--
     badgesStart: (@Composable RowScope.() -> Unit)? = null,
     badgesEnd: (@Composable RowScope.() -> Unit)? = null,
+    chromeAlpha: (() -> Float)? = null,
     content: @Composable (BoxScope.() -> Unit)? = null,
 ) {
+    val badgeChromeModifier = if (chromeAlpha != null) {
+        Modifier.graphicsLayer { alpha = chromeAlpha() }
+    } else {
+        Modifier
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -380,7 +404,8 @@ internal fun MangaGridCover(
             BadgeGroup(
                 modifier = Modifier
                     .padding(4.dp)
-                    .align(Alignment.TopStart),
+                    .align(Alignment.TopStart)
+                    .then(badgeChromeModifier),
                 content = badgesStart,
             )
         }
@@ -389,7 +414,8 @@ internal fun MangaGridCover(
             BadgeGroup(
                 modifier = Modifier
                     .padding(4.dp)
-                    .align(Alignment.TopEnd),
+                    .align(Alignment.TopEnd)
+                    .then(badgeChromeModifier),
                 content = badgesEnd,
             )
         }

@@ -216,8 +216,15 @@ fun LibraryTab() {
     }
     val openProgress = remember { Animatable(if (activeSeriesFolder != null) 1f else 0f) }
     var folderOpenNonce by remember { mutableStateOf(0) }
+    var lastOpenedSeriesId by remember { mutableStateOf(activeSeriesFolder?.seriesId) }
     LaunchedEffect(isFolderOpen, activeSeriesFolder?.seriesId, folderOpenNonce, reducedMotion) {
         if (isFolderOpen) {
+            val currentId = activeSeriesFolder.seriesId
+            val isSwitchingFolder = lastOpenedSeriesId != null && lastOpenedSeriesId != currentId
+            lastOpenedSeriesId = currentId
+            if (isSwitchingFolder && openProgress.value > 0f) {
+                openProgress.snapTo(0f)
+            }
             if (reducedMotion) {
                 openProgress.snapTo(1f)
             } else if (openProgress.value < 1f) {
@@ -244,7 +251,9 @@ fun LibraryTab() {
                     animationSpec = folderCloseSpringFloat(),
                 )
             }
+            ActiveSharedFolder.markOverlayReady(false)
             retainedFolder = null
+            lastOpenedSeriesId = null
             withFrameNanos {}
             if (retainedFolder == null && ActiveSharedFolder.groupCategoryId == null) {
                 ActiveSharedFolder.clear()
@@ -292,7 +301,6 @@ fun LibraryTab() {
                         val randomItem = screenModel.getRandomLibraryItemForCurrentCategory()
                         if (randomItem != null) {
                             if (canNavigate()) {
-                                ActiveSharedManga.clear()
                                 backStack.add(MangaRoute(randomItem.libraryManga.manga.id))
                             }
                         } else {

@@ -19,6 +19,7 @@ import exh.metadata.metadata.RaisedSearchMetadata
 import exh.metadata.metadata.RankedSearchMetadata
 import exh.util.isLewd
 import kotlinx.coroutines.flow.StateFlow
+import mihon.core.navigation.util.LocalBackStack
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.domain.manga.model.asMangaCover
@@ -39,6 +40,7 @@ fun BrowseSourceList(
     selection: List<Manga>,
     // KMK <--
 ) {
+    val backStack = LocalBackStack.current
     LazyColumn(
         state = listState,
         contentPadding = contentPadding + PaddingValues(vertical = 8.dp),
@@ -71,7 +73,12 @@ fun BrowseSourceList(
                 // SY <--
                 onClick = {
                     if (selection.isEmpty() && instanceKey != null) {
-                        ActiveSharedManga.select(manga.id, instanceKey, coverData = manga.asMangaCover())
+                        ActiveSharedManga.select(
+                            manga.id,
+                            instanceKey,
+                            coverData = manga.asMangaCover(),
+                            destinationDepth = backStack.size,
+                        )
                     }
                     onMangaClick(manga)
                 },

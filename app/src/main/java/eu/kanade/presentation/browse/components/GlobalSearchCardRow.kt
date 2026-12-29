@@ -26,6 +26,7 @@ import eu.kanade.presentation.util.ActiveSharedManga
 import eu.kanade.presentation.util.formatChapterNumber
 import exh.util.isLewd
 import mihon.app.di.globalAppGraph
+import mihon.core.navigation.util.LocalBackStack
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.domain.manga.model.asMangaCover
@@ -53,6 +54,7 @@ fun GlobalSearchCardRow(
     }
 
     val panoramaCover = globalAppGraph.uiPreferences.usePanoramaCoverFlow().collectAsState().value
+    val backStack = LocalBackStack.current
     LazyRow(
         contentPadding = PaddingValues(MaterialTheme.padding.small),
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
@@ -72,7 +74,12 @@ fun GlobalSearchCardRow(
                 isLewd = title.isLewd(),
                 onClick = {
                     if (selection.isEmpty() && instanceKey != null) {
-                        ActiveSharedManga.select(title.id, instanceKey, coverData = cover)
+                        ActiveSharedManga.select(
+                            title.id,
+                            instanceKey,
+                            coverData = cover,
+                            destinationDepth = backStack.size,
+                        )
                     }
                     onClick(title)
                 },

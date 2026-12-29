@@ -97,7 +97,9 @@ import eu.kanade.presentation.manga.components.FullCoverOverlayHost
 import eu.kanade.presentation.manga.components.LocalFullCoverOverlayController
 import eu.kanade.presentation.more.settings.screen.ConfigureExhDialog
 import eu.kanade.presentation.more.settings.screen.about.WhatsNewDialog
+import eu.kanade.presentation.util.ActiveSharedManga
 import eu.kanade.presentation.util.HERO_TRANSITION_DURATION_MS
+import eu.kanade.presentation.util.LocalSharedElementEnabled
 import eu.kanade.presentation.util.LocalSharedTransitionScope
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.BackupRestoreStatus
@@ -282,6 +284,7 @@ class MainActivity : BaseActivity() {
             val updatingProgressBanner by libraryPreferences.showUpdatingProgressBanner().collectAsState()
             val autoHideHeaderOnScroll by globalAppGraph.uiPreferences.headerAutoHideOnScroll().collectAsState()
             val predictiveBackEnabled by globalAppGraph.uiPreferences.predictiveBackAnimation().collectAsState()
+            val sharedElementEnabled by globalAppGraph.uiPreferences.sharedElementAnimations().collectAsState()
             val restoring = restoringState && restoringProgressBanner
             val syncing = syncingState && syncingProgressBanner
             val updating = updatingState && updatingProgressBanner
@@ -440,11 +443,12 @@ class MainActivity : BaseActivity() {
                         // KMK <--
                         val fullCoverController = remember { FullCoverOverlayController() }
                         val usePredictiveBack by rememberUpdatedState(predictiveBackEnabled)
+                        val useSharedElement by rememberUpdatedState(sharedElementEnabled)
                         val leavingEntryDecorator = rememberLeavingEntryInputNavEntryDecorator<NavKey>()
                         val predictiveBackDecorator = rememberPredictiveBackNavEntryDecorator<NavKey>(
                             currentRoute = remember(backStack) { { backStack.lastOrNull() } },
                             enabled = remember { { usePredictiveBack } },
-                            isHeroRoute = remember { { it is MangaRoute } },
+                            isHeroRoute = remember { { it is MangaRoute && useSharedElement } },
                         )
                         val saveableDecorator = rememberSaveableStateHolderNavEntryDecorator<NavKey>()
                         val viewModelDecorator = rememberViewModelStoreNavEntryDecorator<NavKey>()
@@ -468,6 +472,7 @@ class MainActivity : BaseActivity() {
                             CompositionLocalProvider(
                                 LocalSharedTransitionScope provides this,
                                 LocalFullCoverOverlayController provides fullCoverController,
+                                LocalSharedElementEnabled provides sharedElementEnabled,
                             ) {
                                 Box(modifier = Modifier.fillMaxSize()) {
                                     NavDisplay(
@@ -486,7 +491,7 @@ class MainActivity : BaseActivity() {
                                         // KMK <--
                                         sceneStrategies = listOf(twoPaneStrategy, overlaySheetSceneStrategy),
                                         transitionSpec = {
-                                            val isHero = targetState.entries.lastOrNull()
+                                            val isHero = useSharedElement && targetState.entries.lastOrNull()
                                                 ?.metadata
                                                 ?.contains(SharedElementHeroKey) == true
                                             if (isHero) {
@@ -502,7 +507,7 @@ class MainActivity : BaseActivity() {
                                             }
                                         },
                                         popTransitionSpec = {
-                                            val isHero = initialState.entries.lastOrNull()
+                                            val isHero = useSharedElement && initialState.entries.lastOrNull()
                                                 ?.metadata
                                                 ?.contains(SharedElementHeroKey) == true
                                             if (isHero) {
@@ -518,7 +523,7 @@ class MainActivity : BaseActivity() {
                                             }
                                         },
                                         predictivePopTransitionSpec = {
-                                            val isHero = initialState.entries.lastOrNull()
+                                            val isHero = useSharedElement && initialState.entries.lastOrNull()
                                                 ?.metadata
                                                 ?.contains(SharedElementHeroKey) == true
                                             when {
@@ -574,6 +579,7 @@ class MainActivity : BaseActivity() {
                             if (currentRoute is BrowseSourceRoute ||
                                 (currentRoute is MangaRoute && currentRoute.fromSource)
                             ) {
+                                ActiveSharedManga.clear()
                                 backStack.popUntilRoot()
                             }
                         }

@@ -22,6 +22,7 @@ import exh.metadata.metadata.RaisedSearchMetadata
 import exh.metadata.metadata.RankedSearchMetadata
 import exh.util.isLewd
 import kotlinx.coroutines.flow.StateFlow
+import mihon.core.navigation.util.LocalBackStack
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.domain.manga.model.asMangaCover
@@ -48,6 +49,7 @@ fun BrowseSourceCompactGrid(
 ) {
     // First page in flight with nothing to show: draw the grid's own cells *instead of* the grid.
     // Nesting a lazy grid inside a lazy grid item throws, so this cannot be a full-span item.
+    val backStack = LocalBackStack.current
     if (mangaList.loadState.refresh is LoadState.Loading && mangaList.itemCount == 0) {
         BrowseSourceCompactGridShimmer(columns = columns, contentPadding = contentPadding)
         return
@@ -87,7 +89,12 @@ fun BrowseSourceCompactGrid(
                 // SY <--
                 onClick = {
                     if (selection.isEmpty() && instanceKey != null) {
-                        ActiveSharedManga.select(manga.id, instanceKey, coverData = manga.asMangaCover())
+                        ActiveSharedManga.select(
+                            manga.id,
+                            instanceKey,
+                            coverData = manga.asMangaCover(),
+                            destinationDepth = backStack.size,
+                        )
                     }
                     onMangaClick(manga)
                 },

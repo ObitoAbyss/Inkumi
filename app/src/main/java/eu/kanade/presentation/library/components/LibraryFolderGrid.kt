@@ -37,6 +37,7 @@ import eu.kanade.presentation.util.groupFolderSharedElement
 import eu.kanade.tachiyomi.ui.library.LibraryDisplayEntry
 import eu.kanade.tachiyomi.ui.library.LibraryItem
 import exh.util.isLewd
+import mihon.core.navigation.util.LocalBackStack
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.model.LibraryDisplayMode
 import tachiyomi.domain.library.model.LibraryManga
@@ -73,6 +74,7 @@ internal fun LibraryFolderGrid(
     gridState: LazyGridState = rememberLazyGridState(),
 ) {
     val reducedMotion = rememberReducedMotion()
+    val backStack = LocalBackStack.current
     LazyLibraryGrid(
         modifier = Modifier.fillMaxSize(),
         columns = if (displayMode == LibraryDisplayMode.List) 1 else columns,
@@ -139,7 +141,12 @@ internal fun LibraryFolderGrid(
                     val instanceKey = "library-folder-${manga.id}"
                     val onLooseMangaClick = {
                         if (selection.isEmpty() && enableSharedElement) {
-                            ActiveSharedManga.select(manga.id, instanceKey, coverData = coverData)
+                            ActiveSharedManga.select(
+                                manga.id,
+                                instanceKey,
+                                coverData = coverData,
+                                destinationDepth = backStack.size,
+                            )
                         }
                         onClickManga(libraryItem.libraryManga)
                     }

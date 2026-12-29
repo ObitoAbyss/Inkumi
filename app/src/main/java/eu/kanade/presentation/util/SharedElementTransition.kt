@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,43 +52,86 @@ val LocalFolderAnimatedVisibilityScope = compositionLocalOf<AnimatedVisibilitySc
  */
 val LocalIsActiveTab = compositionLocalOf { true }
 
+/** Current entry's depth in the root Navigation 3 back stack. */
+val LocalBackStackDepth = compositionLocalOf { 0 }
+
+/** Whether shared-element cover transitions are enabled in Appearance settings. */
+val LocalSharedElementEnabled = compositionLocalOf { true }
+
 /**
- * Tracks the single manga cover currently participating in a shared-element transition to/from
- * `MangaRoute`. Backed by Compose snapshot state so calling [select] immediately before pushing
- * `MangaRoute` invalidates the tapped card on the exact same frame (zero 1-frame lag).
+ * Tracks a stack of manga covers participating in shared-element transitions to/from nested
+ * `MangaRoute` entries (e.g., Library/Folder -> M1 -> M2 -> M3). Backed by Compose snapshot
+ * state so calling [select] immediately before pushing `MangaRoute` invalidates the tapped card
+ * on the exact same frame (zero 1-frame lag).
  *
- * Only the single matching source item and the destination cover on `MangaScreen` attach
- * `.sharedElement(...)`, dropping lookahead tracking from ~30+ items per frame down to 1 and
- * preventing duplicate-key collisions across History, Updates, Browse, and Global Search.
+ * Only the single matching source item and destination cover for [top] attach
+ * `.sharedElement(...)`, keeping lookahead tracking at 1 active pair per frame and preventing
+ * duplicate-key collisions across nested screens, History, Updates, Browse, and Global Search.
  */
 object ActiveSharedManga {
-    var mangaId: Long? by mutableStateOf(null)
-        private set
+    class Entry(
+        val depth: Int,
+        val mangaId: Long,
+        val instanceKey: String?,
+        val coverData: MangaCover?,
+    )
 
-    var instanceKey: String? by mutableStateOf(null)
-        private set
+    private val stack = mutableStateListOf<Entry>()
 
-    var coverData: MangaCover? by mutableStateOf(null)
-        private set
+    val top: Entry?
+        get() = stack.lastOrNull()
+
+    val mangaId: Long?
+        get() = top?.mangaId
+
+    val instanceKey: String?
+        get() = top?.instanceKey
+
+    val coverData: MangaCover?
+        get() = top?.coverData
+
+    fun entryFor(depth: Int, mangaId: Long): Entry? =
+        stack.lastOrNull { it.depth == depth && it.mangaId == mangaId }
 
     fun select(
         mangaId: Long,
         instanceKey: String? = null,
         coverData: MangaCover? = null,
+        destinationDepth: Int = 1,
     ) {
         if (mangaId <= 0L) {
-            clear()
+            stack.removeAll { it.depth >= destinationDepth }
             return
         }
-        this.mangaId = mangaId
-        this.instanceKey = instanceKey
-        this.coverData = coverData
+        stack.removeAll { it.depth >= destinationDepth }
+        stack.add(
+            Entry(
+                depth = destinationDepth,
+                mangaId = mangaId,
+                instanceKey = instanceKey,
+                coverData = coverData,
+            ),
+        )
+    }
+
+    /** Removes [entry] by object identity so a delayed dispose never wipes a newer replacement. */
+    fun popEntry(entry: Entry) {
+        val index = stack.indexOfFirst { it === entry }
+        if (index >= 0) {
+            stack.removeAt(index)
+        }
+    }
+
+    fun popFor(depth: Int) {
+        stack.removeAll { it.depth >= depth }
+    }
+
+    fun syncWithBackStack(backStackSize: Int) {
+        stack.removeAll { it.depth >= backStackSize }
     }
 
     fun clear() {
-        mangaId = null
-        instanceKey = null
-        coverData = null
+        stack.clear()
     }
 }
 
@@ -113,6 +157,9 @@ object ActiveSharedFolder {
     var sourceTileBounds: Rect? by mutableStateOf(null)
         private set
 
+    var isOverlayReady: Boolean by mutableStateOf(false)
+        private set
+
     private val tileCoordinates = HashMap<Long, LayoutCoordinates>()
 
     fun registerTileCoordinates(seriesId: Long, coords: LayoutCoordinates) {
@@ -129,11 +176,19 @@ object ActiveSharedFolder {
         tileCoordinates[seriesId]?.takeIf { it.isAttached }?.boundsInRoot()
 
     fun selectSeries(seriesId: Long) {
+        val switchingFolder = this.openSeriesId != seriesId
         this.seriesId = seriesId
         this.openSeriesId = seriesId
+        if (switchingFolder) {
+            this.isOverlayReady = false
+        }
         this.sourceTileBounds = captureTileBounds(seriesId)
         this.groupCategoryId = null
         this.groupMatchMangaIds = emptySet()
+    }
+
+    fun markOverlayReady(ready: Boolean) {
+        this.isOverlayReady = ready
     }
 
     /** Called once the floating sheet settles open so manga taps inside use normal hero flight. */
@@ -141,11 +196,11 @@ object ActiveSharedFolder {
         this.seriesId = null
     }
 
-    /** Marks the series folder as actively closing while keeping its captured unscaled bounds. */
+    /** Marks the series folder as actively closing while refreshing tile bounds if still attached. */
     fun beginSeriesClose(seriesId: Long) {
         this.seriesId = seriesId
         this.openSeriesId = seriesId
-        this.sourceTileBounds = this.sourceTileBounds ?: captureTileBounds(seriesId)
+        this.sourceTileBounds = captureTileBounds(seriesId) ?: this.sourceTileBounds
     }
 
     fun selectGroup(categoryId: Long, previewMangaIds: Set<Long>) {
@@ -153,12 +208,14 @@ object ActiveSharedFolder {
         this.groupMatchMangaIds = previewMangaIds
         this.seriesId = null
         this.openSeriesId = null
+        this.isOverlayReady = false
         this.sourceTileBounds = null
     }
 
     fun clear() {
         seriesId = null
         openSeriesId = null
+        isOverlayReady = false
         sourceTileBounds = null
         groupCategoryId = null
         groupMatchMangaIds = emptySet()
@@ -185,8 +242,8 @@ fun folderCloseSpringFloat() = spring<Float>(
     stiffness = 310f,
 )
 
-/** Stable shared-element key for a manga cover transitioning to/from `MangaRoute`. */
-fun mangaCoverSharedKey(mangaId: Long): String = "manga-cover-$mangaId"
+/** Stable shared-element key for a manga cover transitioning to/from `MangaRoute` at [depth]. */
+fun mangaCoverSharedKey(mangaId: Long, depth: Int): String = "manga-cover-$mangaId-$depth"
 
 /** Dedicated shared-element key for the in-window full-screen cover viewer overlay. */
 fun mangaCoverFullSharedKey(mangaId: Long): String = "manga-cover-full-$mangaId"
@@ -229,21 +286,31 @@ fun Modifier.mangaCoverSharedElement(
     isDestination: Boolean = false,
 ): Modifier {
     if (mangaId == null || mangaId <= 0L) return this
-    val isActive by remember(mangaId, instanceKey, isDestination) {
+    if (!LocalSharedElementEnabled.current) return this
+    val currentDepth = LocalBackStackDepth.current
+    val activeEntry by remember(mangaId, instanceKey, isDestination, currentDepth) {
         derivedStateOf {
             if (
                 PredictiveBackState.isActive ||
                 ActiveSharedFolder.seriesId != null ||
                 ActiveSharedFolder.groupCategoryId != null
             ) {
-                false
+                null
             } else {
-                ActiveSharedManga.mangaId == mangaId &&
-                    (isDestination || ActiveSharedManga.instanceKey == instanceKey)
+                val top = ActiveSharedManga.top
+                if (
+                    top != null &&
+                    top.mangaId == mangaId &&
+                    (if (isDestination) top.depth == currentDepth else top.instanceKey == instanceKey)
+                ) {
+                    top
+                } else {
+                    null
+                }
             }
         }
     }
-    if (!isActive) return this
+    val entry = activeEntry ?: return this
     if (!isDestination && !LocalIsActiveTab.current) return this
     val sharedTransitionScope = LocalSharedTransitionScope.current ?: return this
     val animatedContentScope = LocalRootNavAnimatedContentScope.current ?: LocalNavAnimatedContentScope.current
@@ -251,7 +318,7 @@ fun Modifier.mangaCoverSharedElement(
     val shape = MaterialTheme.shapes.extraSmall
     return with(sharedTransitionScope) {
         this@mangaCoverSharedElement.sharedElement(
-            sharedContentState = rememberSharedContentState(key = mangaCoverSharedKey(mangaId)),
+            sharedContentState = rememberSharedContentState(key = mangaCoverSharedKey(mangaId, entry.depth)),
             animatedVisibilityScope = animatedContentScope,
             boundsTransform = MangaCoverBoundsTransform,
             clipInOverlayDuringTransition = OverlayClip(shape),
@@ -271,6 +338,7 @@ fun Modifier.mangaCoverFullSourceSharedElement(
     isActive: Boolean,
 ): Modifier {
     if (!isActive || mangaId <= 0L) return this
+    if (!LocalSharedElementEnabled.current) return this
     val sharedTransitionScope = LocalSharedTransitionScope.current ?: return this
     if (rememberReducedMotion()) return this
     val shape = MaterialTheme.shapes.extraSmall

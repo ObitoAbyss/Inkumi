@@ -33,29 +33,39 @@ import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import dev.zacsweers.metrox.viewmodel.LocalMetroViewModelFactory
+import eu.kanade.domain.ui.model.AnimationSpeed
 import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.tachiyomi.R
 import mihon.app.di.appGraph
+import mihon.app.di.globalAppGraph
 
 /**
  * Fixed [MotionDurationScale] installed on window recomposers so Compose animations run at a
  * consistent pace independent of Android's system Window / Transition / Animator duration scales.
  */
 @Stable
-class AppMotionDurationScale(initialScale: Float = 1.0f) : MotionDurationScale {
+class AppMotionDurationScale(initialScale: Float = AnimationSpeed.BALANCED.scaleFactor) : MotionDurationScale {
     override var scaleFactor: Float by mutableFloatStateOf(initialScale)
 }
 
+/** Shared window motion scale controlled by the in-app Animation speed preference. */
+val appMotionDurationScale = AppMotionDurationScale(AnimationSpeed.BALANCED.scaleFactor)
+
+private fun syncAppMotionDurationScale() {
+    appMotionDurationScale.scaleFactor = globalAppGraph.uiPreferences.animationSpeed().get().scaleFactor
+}
+
 /**
- * Installs (or reuses) a lifecycle-aware window [Recomposer] pinned to [AppMotionDurationScale]
+ * Installs (or reuses) a lifecycle-aware window [Recomposer] pinned to [appMotionDurationScale]
  * on [ComponentActivity.getWindow]'s decorView so dialogs, popups, and sheets inherit it too.
  */
 fun ComponentActivity.installFixedMotionRecomposer(): Recomposer {
+    syncAppMotionDurationScale()
     val decorView = window.decorView
     val existing = decorView.compositionContext as? Recomposer
     if (existing != null) return existing
     return decorView.createLifecycleAwareWindowRecomposer(
-        coroutineContext = AppMotionDurationScale(1.0f),
+        coroutineContext = appMotionDurationScale,
         lifecycle = lifecycle,
     ).also {
         decorView.compositionContext = it
@@ -102,17 +112,22 @@ fun ComposeView.setComposeContent(
     content: @Composable () -> Unit,
 ) {
     setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-    val lifecycleOwner = findViewTreeLifecycleOwner() ?: context.findLifecycleOwner()
-    if (lifecycleOwner != null) {
-        val targetView = context.findActivity()?.window?.decorView ?: this
-        val rootRecomposer = (targetView.compositionContext as? Recomposer)
-            ?: targetView.createLifecycleAwareWindowRecomposer(
-                coroutineContext = AppMotionDurationScale(1.0f),
-                lifecycle = lifecycleOwner.lifecycle,
-            ).also {
-                targetView.compositionContext = it
-            }
-        setParentCompositionContext(rootRecomposer)
+    val activity = context.findActivity() as? ComponentActivity
+    if (activity != null) {
+        setParentCompositionContext(activity.installFixedMotionRecomposer())
+    } else {
+        val lifecycleOwner = findViewTreeLifecycleOwner() ?: context.findLifecycleOwner()
+        if (lifecycleOwner != null) {
+            syncAppMotionDurationScale()
+            val rootRecomposer = (compositionContext as? Recomposer)
+                ?: createLifecycleAwareWindowRecomposer(
+                    coroutineContext = appMotionDurationScale,
+                    lifecycle = lifecycleOwner.lifecycle,
+                ).also {
+                    compositionContext = it
+                }
+            setParentCompositionContext(rootRecomposer)
+        }
     }
     setContent {
         TachiyomiTheme {

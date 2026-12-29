@@ -40,6 +40,7 @@ import eu.kanade.presentation.util.formatChapterNumber
 import eu.kanade.presentation.util.mangaCoverSharedElement
 import eu.kanade.tachiyomi.util.lang.toTimestampString
 import exh.debug.DebugToggles
+import mihon.core.navigation.util.LocalBackStack
 import tachiyomi.domain.history.model.HistoryWithRelations
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
@@ -71,6 +72,7 @@ fun HistoryItem(
 ) {
     // KMK -->
     val haptic = LocalHapticFeedback.current
+    val backStack = LocalBackStack.current
     val textAlpha = if (history.read) DISABLED_ALPHA else 1f
     // KMK <--
     Row(
@@ -104,7 +106,12 @@ fun HistoryItem(
         } else {
             val instanceKey = "history-${history.id}"
             val onCoverClick = {
-                ActiveSharedManga.select(history.mangaId, instanceKey, coverData = mangaCover)
+                ActiveSharedManga.select(
+                    history.mangaId,
+                    instanceKey,
+                    coverData = mangaCover,
+                    destinationDepth = backStack.size,
+                )
                 onClickCover()
             }
             if (usePanoramaCover && coverIsWide) {

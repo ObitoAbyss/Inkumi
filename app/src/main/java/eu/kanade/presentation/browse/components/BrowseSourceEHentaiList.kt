@@ -51,6 +51,7 @@ import exh.util.SourceTagsUtil.censorshipTextColor
 import exh.util.SourceTagsUtil.genreTextColor
 import exh.util.floor
 import kotlinx.coroutines.flow.StateFlow
+import mihon.core.navigation.util.LocalBackStack
 import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.domain.manga.model.Manga
@@ -77,6 +78,7 @@ fun BrowseSourceEHentaiList(
     selection: List<Manga>,
     // KMK <--
 ) {
+    val backStack = LocalBackStack.current
     LazyColumn(
         state = listState,
         contentPadding = contentPadding,
@@ -100,7 +102,12 @@ fun BrowseSourceEHentaiList(
                 // SY <--
                 onClick = {
                     if (selection.isEmpty() && instanceKey != null) {
-                        ActiveSharedManga.select(manga.id, instanceKey, coverData = manga.asMangaCover())
+                        ActiveSharedManga.select(
+                            manga.id,
+                            instanceKey,
+                            coverData = manga.asMangaCover(),
+                            destinationDepth = backStack.size,
+                        )
                     }
                     onMangaClick(manga)
                 },

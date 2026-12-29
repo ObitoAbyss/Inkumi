@@ -452,7 +452,8 @@ private fun FullCoverOverlayContent(
                     heroRatio = cachedRatio
                 }
             }
-            val heroSharedModifier = if (sharedTransitionScope != null && !reducedMotion) {
+            val sharedElementEnabled = eu.kanade.presentation.util.LocalSharedElementEnabled.current
+            val heroSharedModifier = if (sharedTransitionScope != null && sharedElementEnabled && !reducedMotion) {
                 with(sharedTransitionScope) {
                     Modifier.sharedElementWithCallerManagedVisibility(
                         sharedContentState = rememberSharedContentState(key = mangaCoverFullSharedKey(manga.id)),

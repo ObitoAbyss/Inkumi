@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -37,6 +38,7 @@ import eu.kanade.presentation.util.groupFolderSharedElement
 import eu.kanade.presentation.util.mangaCoverSharedElement
 import eu.kanade.tachiyomi.ui.library.LibraryDisplayEntry
 import eu.kanade.tachiyomi.ui.library.LibraryItem
+import mihon.core.navigation.util.LocalBackStack
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
@@ -77,9 +79,11 @@ internal fun LibraryStaggeredGrid(
     groupFolderMatchMangaIds: Set<Long> = emptySet(),
     folderCardModifier: ((index: Int, mangaId: Long) -> Modifier)? = null,
     fillMaxHeight: Boolean = true,
+    chromeAlpha: (() -> Float)? = null,
 ) {
     val isSearching = !searchQuery.isNullOrBlank()
     val reducedMotion = rememberReducedMotion()
+    val backStack = LocalBackStack.current
     // Hoisted from the item: a remembered-per-composition ratio resets whenever an item is
     // evicted, then jumps to the real value when the cover reloads - reflowing the whole
     // masonry below it, which reads as entries swapping places when scrolling back up.
@@ -159,7 +163,12 @@ internal fun LibraryStaggeredGrid(
                         seriesName = entry.seriesName.takeIf { isSearching },
                         onClick = {
                             if (selection.isEmpty() && enableSharedElement) {
-                                ActiveSharedManga.select(manga.id, instanceKey, coverData = coverData)
+                                ActiveSharedManga.select(
+                                    manga.id,
+                                    instanceKey,
+                                    coverData = coverData,
+                                    destinationDepth = backStack.size,
+                                )
                             }
                             onClick(libraryItem.libraryManga)
                         },
@@ -167,6 +176,7 @@ internal fun LibraryStaggeredGrid(
                         sharedElementMangaId = manga.id.takeIf { enableSharedElement && folderCoverModifier === Modifier },
                         sharedElementInstanceKey = instanceKey.takeIf { enableSharedElement && folderCoverModifier === Modifier },
                         coverSharedModifier = folderCoverModifier,
+                        chromeAlpha = chromeAlpha,
                         modifier = animatedItemModifier,
                     )
                 }
@@ -209,7 +219,9 @@ private fun SeriesFolderStaggeredItem(
             coverChoice = entry.coverChoice,
             coverManga = entry.coverManga,
             previewCovers = entry.previewCovers,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(LibraryStaggeredGridDefaults.DEFAULT_COVER_RATIO),
             alpha = if (isSelected) GRID_SELECTED_COVER_ALPHA else 1f,
             isSelected = isSelected,
             shouldCensor = shouldCensor,
@@ -251,9 +263,15 @@ private fun LibraryStaggeredGridItem(
     sharedElementMangaId: Long? = null,
     sharedElementInstanceKey: String? = null,
     coverSharedModifier: Modifier = Modifier,
+    chromeAlpha: (() -> Float)? = null,
     modifier: Modifier = Modifier,
 ) {
     val manga = item.libraryManga.manga
+    val chromeModifier = if (chromeAlpha != null) {
+        Modifier.graphicsLayer { alpha = chromeAlpha() }
+    } else {
+        Modifier
+    }
 
     Column(
         modifier = modifier
@@ -294,14 +312,18 @@ private fun LibraryStaggeredGridItem(
 
         Text(
             text = manga.title,
-            modifier = Modifier.padding(top = 4.dp),
+            modifier = Modifier
+                .padding(top = 4.dp)
+                .then(chromeModifier),
             style = MaterialTheme.typography.bodySmall,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
 
         Row(
-            modifier = Modifier.padding(top = 2.dp),
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .then(chromeModifier),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

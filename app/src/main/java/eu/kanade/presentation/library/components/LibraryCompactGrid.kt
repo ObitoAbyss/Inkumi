@@ -14,6 +14,7 @@ import eu.kanade.presentation.util.ActiveSharedManga
 import eu.kanade.presentation.util.groupFolderSharedElement
 import eu.kanade.tachiyomi.ui.library.LibraryDisplayEntry
 import exh.util.isLewd
+import mihon.core.navigation.util.LocalBackStack
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.domain.manga.model.MangaCover
 import tachiyomi.presentation.core.motion.rememberReducedMotion
@@ -38,9 +39,11 @@ internal fun LibraryCompactGrid(
     groupFolderMatchMangaIds: Set<Long> = emptySet(),
     folderCardModifier: ((index: Int, mangaId: Long) -> Modifier)? = null,
     fillMaxHeight: Boolean = true,
+    chromeAlpha: (() -> Float)? = null,
 ) {
     val isSearching = !searchQuery.isNullOrBlank()
     val reducedMotion = rememberReducedMotion()
+    val backStack = LocalBackStack.current
     LazyLibraryGrid(
         modifier = if (fillMaxHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth().wrapContentHeight(),
         columns = columns,
@@ -118,7 +121,12 @@ internal fun LibraryCompactGrid(
                         onLongClick = { onLongClick(libraryItem.libraryManga) },
                         onClick = {
                             if (selection.isEmpty() && enableSharedElement) {
-                                ActiveSharedManga.select(manga.id, instanceKey, coverData = coverData)
+                                ActiveSharedManga.select(
+                                    manga.id,
+                                    instanceKey,
+                                    coverData = coverData,
+                                    destinationDepth = backStack.size,
+                                )
                             }
                             onClick(libraryItem.libraryManga)
                         },
@@ -127,6 +135,7 @@ internal fun LibraryCompactGrid(
                         } else {
                             null
                         },
+                        chromeAlpha = chromeAlpha,
                         modifier = animatedItemModifier,
                     )
                 }

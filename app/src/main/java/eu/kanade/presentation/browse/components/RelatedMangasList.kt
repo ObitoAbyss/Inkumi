@@ -10,12 +10,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.util.fastAny
 import eu.kanade.presentation.browse.RelatedMangaTitle
 import eu.kanade.presentation.browse.RelatedMangasLoadingItem
 import eu.kanade.presentation.util.ActiveSharedManga
 import eu.kanade.tachiyomi.ui.manga.RelatedManga
+import mihon.core.navigation.util.LocalBackStack
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
@@ -36,6 +38,8 @@ fun RelatedMangasList(
     onKeywordLongClick: (String) -> Unit,
     selection: List<Manga>,
 ) {
+    val backStack = LocalBackStack.current
+    val ownerDepth = remember { (backStack.size - 1).coerceAtLeast(0) }
     FastScrollLazyColumn(
         // Using modifier instead of contentPadding so we can use stickyHeader
         modifier = Modifier.padding(contentPadding),
@@ -101,12 +105,17 @@ fun RelatedMangasList(
                         count = relatedManga.mangaList.size,
                     ) { index ->
                         val manga by getManga(relatedManga.mangaList[index])
-                        val instanceKey = "related-list-${manga.id}".takeIf { manga.id > 0L }
+                        val instanceKey = "related-list-d$ownerDepth-${manga.id}".takeIf { manga.id > 0L }
                         BrowseSourceListItem(
                             manga = manga,
                             onClick = {
                                 if (selection.isEmpty() && instanceKey != null) {
-                                    ActiveSharedManga.select(manga.id, instanceKey, coverData = manga.asMangaCover())
+                                    ActiveSharedManga.select(
+                                        manga.id,
+                                        instanceKey,
+                                        coverData = manga.asMangaCover(),
+                                        destinationDepth = backStack.size,
+                                    )
                                 }
                                 onMangaClick(manga)
                             },

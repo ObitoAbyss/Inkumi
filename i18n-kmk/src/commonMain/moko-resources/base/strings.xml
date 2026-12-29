@@ -1012,6 +1012,12 @@
   <string name="pref_header_auto_hide_scroll_summary">Hide the top app bar while scrolling down and show it again when scrolling up</string>
   <string name="pref_predictive_back_animation">Predictive back animation</string>
   <string name="pref_predictive_back_animation_summary">Smoothly preview the previous screen when swiping back from the edge</string>
+  <string name="pref_animation_speed">Animation speed</string>
+  <string name="pref_animation_speed_fast">Fast</string>
+  <string name="pref_animation_speed_balanced">Balanced</string>
+  <string name="pref_animation_speed_relaxing">Relaxing</string>
+  <string name="pref_shared_element_animations">Shared element transitions</string>
+  <string name="pref_shared_element_animations_summary">Animate covers smoothly between screens and the full-screen cover viewer</string>
   <string name="pref_navbar_start_tab">Default startup tab</string>
   <string name="pref_navbar_customize_tabs">Customize navigation tabs</string>
   <string name="pref_navbar_customize_tabs_hint">Drag handles to reorder tabs, and switch tabs off to hide them. Hidden tabs stay accessible from More.</string>

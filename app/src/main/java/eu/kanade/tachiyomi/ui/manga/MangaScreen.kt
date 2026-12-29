@@ -61,6 +61,7 @@ import eu.kanade.presentation.manga.components.StopRereadDialog
 import eu.kanade.presentation.more.settings.screen.SettingsEhRoute
 import eu.kanade.presentation.theme.TachiyomiTheme
 import eu.kanade.presentation.util.ActiveSharedManga
+import eu.kanade.presentation.util.LocalBackStackDepth
 import eu.kanade.presentation.util.LocalRootNavAnimatedContentScope
 import eu.kanade.presentation.util.mangaCoverSharedElement
 import eu.kanade.tachiyomi.data.coil.MangaCoverMetadata
@@ -139,13 +140,14 @@ fun MangaScreen(
     val navTransition = navAnimatedScope.transition
     val isNavTransitionRunning = navTransition.isRunning || navTransition.currentState != navTransition.targetState
 
-    DisposableEffect(mangaId) {
+    val currentDepth = LocalBackStackDepth.current
+    val ownedSharedEntry = remember(currentDepth, mangaId) {
+        ActiveSharedManga.entryFor(currentDepth, mangaId)
+    }
+    DisposableEffect(ownedSharedEntry) {
         onDispose {
-            if (
-                ActiveSharedManga.mangaId == mangaId &&
-                backStack.none { it is MangaRoute && it.mangaId == mangaId }
-            ) {
-                ActiveSharedManga.clear()
+            if (ownedSharedEntry != null) {
+                ActiveSharedManga.popEntry(ownedSharedEntry)
             }
         }
     }
@@ -157,7 +159,7 @@ fun MangaScreen(
         mangaId = mangaId,
         isDestination = true,
     )
-    val cachedCoverData = ActiveSharedManga.coverData?.takeIf { ActiveSharedManga.mangaId == mangaId }
+    val cachedCoverData = ownedSharedEntry?.coverData
     val cachedRatio = (cachedCoverData?.ratio ?: MangaCoverMetadata.getRatio(mangaId))
         ?.takeIf { it > 0f }
         ?.coerceIn(DomainMangaCover.MIN_COVER_RATIO, DomainMangaCover.MAX_COVER_RATIO)
@@ -343,9 +345,10 @@ private fun MangaDetailContent(
     // SY <--
 
     // KMK -->
-    val initialCoverRatio = remember(successState.manga.id) {
+    val currentDepth = LocalBackStackDepth.current
+    val initialCoverRatio = remember(successState.manga.id, currentDepth) {
         (
-            ActiveSharedManga.coverData?.takeIf { ActiveSharedManga.mangaId == successState.manga.id }?.ratio
+            ActiveSharedManga.entryFor(currentDepth, successState.manga.id)?.coverData?.ratio
                 ?: MangaCoverMetadata.getRatio(successState.manga.id)
             )
             ?.takeIf { it > 0f }
@@ -550,7 +553,6 @@ private fun MangaDetailContent(
                 // A library entry opens even for a web novel; the browser is not a substitute.
                 SequelPrequelAction.OPEN_LIBRARY -> scope.launch {
                     screenModel.resolveSequelPrequel(entry)?.let {
-                        ActiveSharedManga.clear()
                         backStack.add(MangaRoute(it, true))
                     }
                         // Tracker-sourced entries (e.g. AniList siteUrl) don't resolve
@@ -657,7 +659,6 @@ private fun MangaDetailContent(
                 onDismissRequest = onDismissRequest,
                 onConfirm = { screenModel.toggleFavorite(onRemoved = {}, checkDuplicate = false) },
                 onOpenManga = {
-                    ActiveSharedManga.clear()
                     backStack.add(MangaRoute(it.id))
                 },
                 onMigrate = { screenModel.showMigrateDialog(it) },
@@ -673,7 +674,6 @@ private fun MangaDetailContent(
                 target = dialog.target,
                 // Initiated from the context of [dialog.target] so we show [dialog.current].
                 onClickTitle = {
-                    ActiveSharedManga.clear()
                     backStack.add(MangaRoute(dialog.current.id))
                 },
                 onDismissRequest = onDismissRequest,
@@ -822,7 +822,6 @@ private fun MangaDetailContent(
                 // KMK -->
                 onOpenEntryClick = { merge ->
                     merge.mangaId?.let {
-                        ActiveSharedManga.clear()
                         backStack.add(MangaRoute(it))
                     }
                 },

@@ -13,6 +13,7 @@ import androidx.core.app.ActivityCompat
 import androidx.navigation3.runtime.NavKey
 import com.materialkolor.PaletteStyle
 import eu.kanade.domain.ui.UiPreferences
+import eu.kanade.domain.ui.model.AnimationSpeed
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.domain.ui.model.NavBarStyle
 import eu.kanade.domain.ui.model.NavLabelMode
@@ -31,6 +32,7 @@ import eu.kanade.presentation.more.settings.screen.appearance.AppLanguageScreen
 import eu.kanade.presentation.more.settings.screen.appearance.SettingsNavbarTabsRoute
 import eu.kanade.presentation.more.settings.widget.AppThemeModePreferenceWidget
 import eu.kanade.presentation.more.settings.widget.AppThemePreferenceWidget
+import eu.kanade.tachiyomi.util.view.appMotionDurationScale
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.serialization.Serializable
@@ -285,6 +287,22 @@ data object SettingsAppearanceRoute : NavKey, SearchableRoute {
                     preference = uiPreferences.predictiveBackAnimation(),
                     title = stringResource(KMR.strings.pref_predictive_back_animation),
                     subtitle = stringResource(KMR.strings.pref_predictive_back_animation_summary),
+                ),
+                Preference.PreferenceItem.ListPreference(
+                    preference = uiPreferences.animationSpeed(),
+                    entries = AnimationSpeed.entries
+                        .associateWith { stringResource(it.titleRes) }
+                        .toImmutableMap(),
+                    title = stringResource(KMR.strings.pref_animation_speed),
+                    onValueChanged = {
+                        appMotionDurationScale.scaleFactor = it.scaleFactor
+                        true
+                    },
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = uiPreferences.sharedElementAnimations(),
+                    title = stringResource(KMR.strings.pref_shared_element_animations),
+                    subtitle = stringResource(KMR.strings.pref_shared_element_animations_summary),
                 ),
                 // INKUMI <--
                 Preference.PreferenceItem.ListPreference(

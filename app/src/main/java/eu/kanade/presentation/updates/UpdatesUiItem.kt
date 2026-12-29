@@ -65,6 +65,7 @@ import eu.kanade.tachiyomi.ui.updates.UpdatesViewModel.UpdateSelectionOptions
 import eu.kanade.tachiyomi.ui.updates.groupByDateAndManga
 import exh.debug.DebugToggles
 import me.saket.swipe.SwipeableActionsBox
+import mihon.core.navigation.util.LocalBackStack
 import mihon.feature.upcoming.DateHeading
 import tachiyomi.domain.library.service.LibraryPreferences
 import tachiyomi.domain.updates.model.UpdatesWithRelations
@@ -250,6 +251,7 @@ private fun UpdatesUiItem(
     // KMK <--
 ) {
     val haptic = LocalHapticFeedback.current
+    val backStack = LocalBackStack.current
     val textAlpha = if (update.read) DISABLED_ALPHA else 1f
 
     // KMK -->
@@ -320,7 +322,12 @@ private fun UpdatesUiItem(
                     val instanceKey = "updates-${update.chapterId}"
                     val onCoverClick = onClickCover?.let { click ->
                         {
-                            ActiveSharedManga.select(update.mangaId, instanceKey, coverData = mangaCover)
+                            ActiveSharedManga.select(
+                                update.mangaId,
+                                instanceKey,
+                                coverData = mangaCover,
+                                destinationDepth = backStack.size,
+                            )
                             click()
                         }
                     }

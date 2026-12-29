@@ -32,9 +32,11 @@ import eu.kanade.presentation.browse.components.EmptyResultItem
 import eu.kanade.presentation.browse.components.GlobalSearchLoadingResultItem
 import eu.kanade.presentation.browse.components.MangaItem
 import eu.kanade.presentation.util.ActiveSharedManga
+import eu.kanade.presentation.util.LocalBackStackDepth
 import eu.kanade.tachiyomi.ui.manga.RelatedManga
 import eu.kanade.tachiyomi.ui.manga.sequelPrequelEntryKey
 import exh.util.isLewd
+import mihon.core.navigation.util.LocalBackStack
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.SequelPrequelEntry
 import tachiyomi.domain.manga.model.asMangaCover
@@ -87,6 +89,8 @@ fun RelatedMangaCardRow(
         .distinctBy { it.id }
     val loading = relatedMangas.filterIsInstance<RelatedManga.Loading>().firstOrNull()
 
+    val currentDepth = LocalBackStackDepth.current
+    val backStack = LocalBackStack.current
     LazyRow(
         contentPadding = PaddingValues(MaterialTheme.padding.small),
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
@@ -94,7 +98,7 @@ fun RelatedMangaCardRow(
         items(mangas, key = { "related-row-${it.id}" }) {
             val manga by getManga(it)
             val cover = manga.asMangaCover()
-            val instanceKey = "related-row-${manga.id}".takeIf { manga.id > 0L }
+            val instanceKey = "related-row-d$currentDepth-${manga.id}".takeIf { manga.id > 0L }
             MangaItem(
                 title = manga.title,
                 cover = cover,
@@ -102,7 +106,12 @@ fun RelatedMangaCardRow(
                 isLewd = manga.isLewd(),
                 onClick = {
                     if (instanceKey != null) {
-                        ActiveSharedManga.select(manga.id, instanceKey, coverData = cover)
+                        ActiveSharedManga.select(
+                            manga.id,
+                            instanceKey,
+                            coverData = cover,
+                            destinationDepth = backStack.size,
+                        )
                     }
                     onMangaClick(manga)
                 },

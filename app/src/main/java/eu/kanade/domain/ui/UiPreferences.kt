@@ -5,6 +5,7 @@ import com.materialkolor.PaletteStyle
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import eu.kanade.domain.ui.model.AnimationSpeed
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.domain.ui.model.NavBarStyle
 import eu.kanade.domain.ui.model.NavLabelMode
@@ -140,6 +141,10 @@ class UiPreferences(
     fun headerAutoHideOnScroll() = preferenceStore.getBoolean("pref_header_auto_hide_scroll", false)
 
     fun predictiveBackAnimation() = preferenceStore.getBoolean("pref_predictive_back_animation", false)
+
+    fun animationSpeed() = preferenceStore.getEnum("pref_animation_speed", AnimationSpeed.BALANCED)
+
+    fun sharedElementAnimations() = preferenceStore.getBoolean("pref_shared_element_animations", true)
 
     fun navBarStartTab() = preferenceStore.getEnum("pref_nav_start_tab", NavTabId.LIBRARY)
 

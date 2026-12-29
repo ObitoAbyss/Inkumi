@@ -34,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -67,6 +68,7 @@ import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import eu.kanade.core.preference.PreferenceMutableState
+import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.util.ActiveSharedFolder
 import eu.kanade.tachiyomi.ui.library.LibraryDisplayEntry
 import eu.kanade.tachiyomi.ui.library.SeriesFolderPolicy
@@ -141,25 +143,27 @@ fun SeriesFolderContent(
     val entries = remember(folder.members) {
         folder.members.map { LibraryDisplayEntry.MangaItem(item = it) }
     }
-    val effectiveCols = if (columns > 0) {
-        columns
-    } else {
-        ((configuration.screenWidthDp - 36) / 128).coerceAtLeast(2)
+    val effectiveCols = when {
+        displayMode == LibraryDisplayMode.List -> 1
+        columns > 0 -> columns
+        else -> ((configuration.screenWidthDp - 36) / 128).coerceAtLeast(2)
     }
     val targetSheetHeight = remember(entries.size, effectiveCols, displayMode, configuration.screenWidthDp, maxSheetHeight) {
         if (entries.isEmpty()) {
             260.dp
         } else {
-            val rows = ceil(entries.size / effectiveCols.toFloat()).toInt().coerceIn(1, 3)
+            val maxRows = if (displayMode == LibraryDisplayMode.List) 6 else 3
+            val rows = ceil(entries.size / effectiveCols.toFloat()).toInt().coerceIn(1, maxRows)
             val contentWidthDp = (configuration.screenWidthDp - 36f - 4f * (effectiveCols - 1)).coerceAtLeast(180f)
             val cellWidthDp = contentWidthDp / effectiveCols
             val rowHeightDp = when (displayMode) {
                 LibraryDisplayMode.List -> 60f
-                LibraryDisplayMode.ComfortableGridPanorama -> cellWidthDp * (2f / 3f) + 46f
-                LibraryDisplayMode.ComfortableGrid -> cellWidthDp * 1.5f + 46f
+                LibraryDisplayMode.ComfortableGridPanorama,
+                LibraryDisplayMode.ComfortableGrid,
+                LibraryDisplayMode.StaggeredGrid,
+                -> cellWidthDp * 1.5f + 46f
                 LibraryDisplayMode.CompactGrid,
                 LibraryDisplayMode.CoverOnlyGrid,
-                LibraryDisplayMode.StaggeredGrid,
                 -> cellWidthDp * 1.5f + 8f
             }
             (108f + rows * rowHeightDp).dp
@@ -204,19 +208,20 @@ fun SeriesFolderContent(
                     .memoryCacheKey(
                         "series_cover_url_${choice.seriesId}_${choice.updatedAt}_${choice.url.hashCode()}",
                     )
-                    .diskCacheKey("series_cover_url_${choice.seriesId}_${choice.url.hashCode()}")
+                    .diskCacheKey("series_cover_url_${choice.seriesId}_${choice.updatedAt}_${choice.url.hashCode()}")
                     .build()
             else -> null
         }
     }
-    val heroOrder = remember(folder.coverChoice, folder.coverManga, folder.previewCovers) {
+    val heroOrder = remember(folder.coverChoice, folder.coverManga, folder.previewCovers, entries) {
         when (folder.coverChoice) {
             is SeriesFolderPolicy.CoverChoice.CustomFile,
             is SeriesFolderPolicy.CoverChoice.CustomUrl,
             -> emptyList()
             is SeriesFolderPolicy.CoverChoice.MemberManga -> {
                 val picked = folder.coverManga?.mangaId
-                if (picked != null) {
+                val memberIds = entries.mapTo(HashSet(entries.size)) { it.item.libraryManga.manga.id }
+                if (picked != null && picked in memberIds) {
                     listOf(picked)
                 } else {
                     folder.previewCovers.take(4).map { it.first.mangaId }
@@ -231,12 +236,19 @@ fun SeriesFolderContent(
     }
     val cornerRadiusStartPx = with(density) { 11.dp.toPx() }
     val cornerRadiusEndPx = with(density) { 24.dp.toPx() }
+    val shadowElevationMaxPx = with(density) { 16.dp.toPx() }
 
     // Plain holders avoid snapshot writes on layout/scroll frames; only sheetMeasured triggers once.
     val sheetBoundsRef = remember(folder.seriesId, openNonce) { arrayOfNulls<Rect>(1) }
     val gridContentCoordsRef = remember(folder.seriesId, openNonce) { arrayOfNulls<LayoutCoordinates>(1) }
     val cardRects = remember(folder.seriesId, openNonce) { HashMap<Long, Rect>() }
     var sheetMeasured by remember(folder.seriesId, openNonce) { mutableStateOf(false) }
+
+    LaunchedEffect(sheetMeasured, reducedMotion, folder.seriesId, openNonce) {
+        if (sheetMeasured || reducedMotion) {
+            ActiveSharedFolder.markOverlayReady(true)
+        }
+    }
 
     val fanAssignments = remember(folder.seriesId, openNonce, heroOrder, entries) {
         val heroCount = heroOrder.size
@@ -257,11 +269,14 @@ fun SeriesFolderContent(
     val headerAlpha: () -> Float = remember(folderOpenProgress) {
         { ((folderOpenProgress() - 0.35f) / 0.55f).coerceIn(0f, 1f) }
     }
+    val chromeAlpha: () -> Float = remember(folderOpenProgress) {
+        { ((folderOpenProgress() - 0.55f) / 0.45f).coerceIn(0f, 1f) }
+    }
 
     val folderCardModifier: ((Int, Long) -> Modifier)? = if (reducedMotion) {
         null
     } else {
-        remember(folder.seriesId, openNonce, heroOrder, heroIndexMap, fanAssignments, folderOpenProgress) {
+        remember(folder.seriesId, openNonce, heroOrder, heroIndexMap, fanAssignments, folderOpenProgress, displayMode) {
             { _, mangaId ->
                 val heroIndex = heroIndexMap[mangaId]
                 val isHero = heroIndex != null
@@ -293,22 +308,32 @@ fun SeriesFolderContent(
                             ?: sheetBoundsRef[0]?.height
                             ?: 0f
                         if (isHero) {
-                            val p = rawP.coerceIn(0f, 1f)
                             val src = ActiveSharedFolder.sourceTileBounds
                             if (src != null && cardRect != null && cardRect.width > 0f && cardRect.height > 0f && sheetW > 0f && sheetH > 0f) {
                                 val originRect = heroOriginRect(heroIndex, heroOrder.size, sheetW, sheetH)
+                                val isList = displayMode == LibraryDisplayMode.List
+                                val coverH = if (isList) {
+                                    cardRect.height
+                                } else {
+                                    (cardRect.width / MangaCover.Book.ratio).coerceIn(1f, cardRect.height)
+                                }
+                                transformOrigin = if (isList) TransformOrigin.Center else TransformOrigin(0.5f, 0f)
                                 val sx0 = (originRect.width / cardRect.width).coerceAtLeast(0.05f)
-                                val sy0 = (originRect.height / cardRect.height).coerceAtLeast(0.05f)
+                                val sy0 = (originRect.height / coverH).coerceAtLeast(0.05f)
                                 scaleX = (sx0 + (1f - sx0) * rawP).coerceAtLeast(0.05f)
                                 scaleY = (sy0 + (1f - sy0) * rawP).coerceAtLeast(0.05f)
                                 translationX = (1f - rawP) * (originRect.center.x - cardRect.center.x)
-                                translationY = (1f - rawP) * (originRect.center.y - cardRect.center.y)
+                                translationY = if (isList) {
+                                    (1f - rawP) * (originRect.center.y - cardRect.center.y)
+                                } else {
+                                    (1f - rawP) * (originRect.top - cardRect.top)
+                                }
                                 alpha = 1f
                             } else {
                                 val s = (0.88f + 0.12f * rawP).coerceAtLeast(0.05f)
                                 scaleX = s
                                 scaleY = s
-                                alpha = p
+                                alpha = 1f
                             }
                         } else {
                             val p = ((rawP - staggerOffset) / (1f - staggerOffset).coerceAtLeast(0.01f))
@@ -381,14 +406,17 @@ fun SeriesFolderContent(
                                 scaleY = (sy0 + (1f - sy0) * rawP).coerceAtLeast(0.05f)
                                 translationX = (1f - rawP) * (src.center.x - dst.center.x)
                                 translationY = (1f - rawP) * (src.center.y - dst.center.y)
+                                alpha = 1f
                             } else {
                                 val s = (0.85f + 0.15f * rawP).coerceAtLeast(0.05f)
                                 scaleX = s
                                 scaleY = s
+                                alpha = p
                             }
                             val avgScale = ((scaleX + scaleY) * 0.5f).coerceAtLeast(0.05f)
                             val cornerPx = cornerRadiusStartPx + (cornerRadiusEndPx - cornerRadiusStartPx) * p
                             shape = RoundedCornerShape(cornerPx / avgScale)
+                            shadowElevation = shadowElevationMaxPx * p
                             clip = true
                         }
                         .pointerInput(Unit) {
@@ -397,14 +425,14 @@ fun SeriesFolderContent(
                     shape = RoundedCornerShape(24.dp),
                     color = sheetColor,
                     border = BorderStroke(1.dp, borderColor),
-                    shadowElevation = 16.dp,
+                    shadowElevation = 0.dp,
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         // Grid fills the full sheet so hero cards can fly to all 4 quadrants without viewport clipping.
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .onGloballyPositioned { coords ->
+                                .onPlaced { coords ->
                                     if (coords.isAttached) {
                                         gridContentCoordsRef[0] = coords
                                     }
@@ -472,6 +500,7 @@ fun SeriesFolderContent(
                                                 enableSharedElement = true,
                                                 gridState = gridState,
                                                 folderCardModifier = folderCardModifier,
+                                                chromeAlpha = chromeAlpha.takeUnless { reducedMotion },
                                             )
                                         }
 
@@ -490,6 +519,7 @@ fun SeriesFolderContent(
                                                 enableSharedElement = true,
                                                 gridState = gridState,
                                                 folderCardModifier = folderCardModifier,
+                                                chromeAlpha = chromeAlpha.takeUnless { reducedMotion },
                                             )
                                         }
 
@@ -509,6 +539,7 @@ fun SeriesFolderContent(
                                                 enableSharedElement = true,
                                                 gridState = gridState,
                                                 folderCardModifier = folderCardModifier,
+                                                chromeAlpha = chromeAlpha.takeUnless { reducedMotion },
                                             )
                                         }
 
@@ -526,6 +557,7 @@ fun SeriesFolderContent(
                                                 enableSharedElement = true,
                                                 gridState = gridState,
                                                 folderCardModifier = folderCardModifier,
+                                                chromeAlpha = chromeAlpha.takeUnless { reducedMotion },
                                             )
                                         }
                                     }

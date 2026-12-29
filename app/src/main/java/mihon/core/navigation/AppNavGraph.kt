@@ -1,6 +1,7 @@
 package mihon.core.navigation
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
@@ -43,6 +44,7 @@ import eu.kanade.presentation.more.settings.screen.debug.DebugInfoScreen
 import eu.kanade.presentation.more.settings.screen.debug.LogViewerScreen
 import eu.kanade.presentation.more.settings.screen.debug.WorkerInfoScreen
 import eu.kanade.presentation.more.settings.screen.downloaded.DownloadedContentScreen
+import eu.kanade.presentation.util.LocalBackStackDepth
 import eu.kanade.presentation.util.LocalRootNavAnimatedContentScope
 import eu.kanade.tachiyomi.ui.browse.extension.ExtensionsRoute
 import eu.kanade.tachiyomi.ui.browse.extension.ExtensionsScreen
@@ -168,12 +170,20 @@ fun EntryProviderScope<NavKey>.appEntries() {
     }
 
     entry<MangaRoute>(metadata = sharedElementHeroTransition()) { route ->
-        MangaScreen(
-            mangaId = route.mangaId,
-            fromSource = route.fromSource,
-            smartSearchOrigTitle = route.smartSearchOrigTitle,
-            smartSearchOrigMangaId = route.smartSearchOrigMangaId,
-        )
+        val backStack = LocalBackStack.current
+        val entryDepth = remember {
+            backStack.indexOfLast { it === route }.takeIf { it >= 0 }
+                ?: backStack.indexOfLast { it == route }.takeIf { it >= 0 }
+                ?: (backStack.size - 1).coerceAtLeast(0)
+        }
+        CompositionLocalProvider(LocalBackStackDepth provides entryDepth) {
+            MangaScreen(
+                mangaId = route.mangaId,
+                fromSource = route.fromSource,
+                smartSearchOrigTitle = route.smartSearchOrigTitle,
+                smartSearchOrigMangaId = route.smartSearchOrigMangaId,
+            )
+        }
     }
 
     entry<TrackInfoDialogRoute>(metadata = OverlaySheetScene.overlaySheet()) { route ->

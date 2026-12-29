@@ -81,7 +81,15 @@ fun SeriesFolderCover(
                 }
             }
             .graphicsLayer {
-                this.alpha = if (sharedSeriesId != null && ActiveSharedFolder.openSeriesId == sharedSeriesId) 0f else 1f
+                this.alpha = if (
+                    sharedSeriesId != null &&
+                    ActiveSharedFolder.openSeriesId == sharedSeriesId &&
+                    ActiveSharedFolder.isOverlayReady
+                ) {
+                    0f
+                } else {
+                    1f
+                }
             },
     ) {
         when (coverChoice) {
@@ -97,7 +105,7 @@ fun SeriesFolderCover(
                 coverVariant(
                     data = request,
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .fillMaxSize()
                         .then(blurModifier),
                     shape = shape,
                     alpha = alpha,
@@ -114,13 +122,15 @@ fun SeriesFolderCover(
                         .memoryCacheKey(
                             "series_cover_url_${coverChoice.seriesId}_${coverChoice.updatedAt}_${coverChoice.url.hashCode()}",
                         )
-                        .diskCacheKey("series_cover_url_${coverChoice.seriesId}_${coverChoice.url.hashCode()}")
+                        .diskCacheKey(
+                            "series_cover_url_${coverChoice.seriesId}_${coverChoice.updatedAt}_${coverChoice.url.hashCode()}",
+                        )
                         .build()
                 }
                 coverVariant(
                     data = request,
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .fillMaxSize()
                         .then(blurModifier),
                     shape = shape,
                     alpha = alpha,
@@ -134,7 +144,7 @@ fun SeriesFolderCover(
                     coverVariant(
                         data = coverManga,
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .fillMaxSize()
                             .then(blurModifier),
                         shape = shape,
                         alpha = alpha,
@@ -144,7 +154,7 @@ fun SeriesFolderCover(
                 } else {
                     SeriesCollageCover(
                         previewCovers = previewCovers,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxSize(),
                         ratio = coverVariant.ratio,
                         alpha = alpha,
                         shape = shape,
@@ -156,7 +166,7 @@ fun SeriesFolderCover(
             is SeriesFolderPolicy.CoverChoice.Collage -> {
                 SeriesCollageCover(
                     previewCovers = previewCovers,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxSize(),
                     ratio = coverVariant.ratio,
                     alpha = alpha,
                     shape = shape,
