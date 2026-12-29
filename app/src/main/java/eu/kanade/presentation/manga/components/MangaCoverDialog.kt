@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -492,7 +491,6 @@ private fun FullCoverOverlayContent(
                     },
                     modifier = Modifier
                         .padding(contentPadding)
-                        .then(if (heroRatio >= 1f) Modifier.fillMaxWidth() else Modifier.fillMaxHeight())
                         .aspectRatio(heroRatio, matchHeightConstraintsFirst = heroRatio < 1f)
                         .then(heroSharedModifier)
                         .graphicsLayer {
@@ -553,7 +551,13 @@ private fun FullCoverOverlayContent(
                                     .build()
                                     .let(view.context.imageLoader::enqueue)
                             }
-                            ImageViewer(state = viewerState)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(contentPadding),
+                            ) {
+                                ImageViewer(state = viewerState)
+                            }
                         } else {
                             val statusBarPaddingPx = with(LocalDensity.current) { contentPadding.calculateTopPadding().roundToPx() }
                             val bottomPaddingPx = with(LocalDensity.current) { contentPadding.calculateBottomPadding().roundToPx() }

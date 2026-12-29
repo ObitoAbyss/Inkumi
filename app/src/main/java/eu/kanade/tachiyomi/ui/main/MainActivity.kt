@@ -92,6 +92,8 @@ import eu.kanade.presentation.components.IndexingBannerBackgroundColor
 import eu.kanade.presentation.components.RestoringBannerBackgroundColor
 import eu.kanade.presentation.components.SyncingBannerBackgroundColor
 import eu.kanade.presentation.components.UpdatingBannerBackgroundColor
+import eu.kanade.presentation.library.components.LocalSeriesFolderOverlayController
+import eu.kanade.presentation.library.components.SeriesFolderOverlayController
 import eu.kanade.presentation.manga.components.FullCoverOverlayController
 import eu.kanade.presentation.manga.components.FullCoverOverlayHost
 import eu.kanade.presentation.manga.components.LocalFullCoverOverlayController
@@ -452,11 +454,13 @@ class MainActivity : BaseActivity() {
                         }
                         // KMK <--
                         val fullCoverController = remember { FullCoverOverlayController() }
+                        val seriesFolderOverlayController = remember { SeriesFolderOverlayController() }
                         val usePredictiveBack by rememberUpdatedState(predictiveBackEnabled && !systemReducedMotion)
                         val leavingEntryDecorator = rememberLeavingEntryInputNavEntryDecorator<NavKey>()
                         val predictiveBackDecorator = rememberPredictiveBackNavEntryDecorator<NavKey>(
                             currentRoute = remember(backStack) { { backStack.lastOrNull() } },
                             enabled = remember { { usePredictiveBack } },
+                            isHeroRoute = remember { { it is MangaRoute } },
                         )
                         val saveableDecorator = rememberSaveableStateHolderNavEntryDecorator<NavKey>()
                         val viewModelDecorator = rememberViewModelStoreNavEntryDecorator<NavKey>()
@@ -480,6 +484,7 @@ class MainActivity : BaseActivity() {
                             CompositionLocalProvider(
                                 LocalSharedTransitionScope provides this,
                                 LocalFullCoverOverlayController provides fullCoverController,
+                                LocalSeriesFolderOverlayController provides seriesFolderOverlayController,
                             ) {
                                 Box(modifier = Modifier.fillMaxSize()) {
                                     NavDisplay(
@@ -530,15 +535,14 @@ class MainActivity : BaseActivity() {
                                             }
                                         },
                                         predictivePopTransitionSpec = {
-                                            if (usePredictiveBack) {
-                                                predictiveBackPop()
-                                            } else {
-                                                val isHero = initialState.entries.lastOrNull()
-                                                    ?.metadata
-                                                    ?.contains(SharedElementHeroKey) == true
-                                                if (isHero) {
+                                            val isHero = initialState.entries.lastOrNull()
+                                                ?.metadata
+                                                ?.contains(SharedElementHeroKey) == true
+                                            when {
+                                                isHero ->
                                                     EnterTransition.None togetherWith fadeOut(tween(HERO_TRANSITION_DURATION_MS))
-                                                } else {
+                                                usePredictiveBack -> predictiveBackPop()
+                                                else ->
                                                     materialSharedAxisXIn(
                                                         forward = false,
                                                         slideDistance = slideDistance,
@@ -546,7 +550,6 @@ class MainActivity : BaseActivity() {
                                                         forward = false,
                                                         slideDistance = slideDistance,
                                                     )
-                                                }
                                             }
                                         },
                                         entryDecorators = entryDecorators,
@@ -572,6 +575,9 @@ class MainActivity : BaseActivity() {
 
                                     // Edge-to-edge in-window full-cover overlay rendered above NavDisplay and scrim
                                     FullCoverOverlayHost(controller = fullCoverController)
+
+                                    // Floating Series Folder sheet rendered above LibraryToolbar and bottom nav bar
+                                    seriesFolderOverlayController.content?.invoke()
                                 }
                             }
                         }

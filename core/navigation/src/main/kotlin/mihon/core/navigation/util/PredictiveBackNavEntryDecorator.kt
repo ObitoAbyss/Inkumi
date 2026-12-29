@@ -103,13 +103,16 @@ fun predictiveBackPop(): ContentTransform =
 fun <T : Any> rememberPredictiveBackNavEntryDecorator(
     currentRoute: () -> NavKey?,
     enabled: () -> Boolean = { true },
+    isHeroRoute: (NavKey?) -> Boolean = { false },
 ): NavEntryDecorator<T> {
     val latestCurrentRoute by rememberUpdatedState(currentRoute)
     val latestEnabled by rememberUpdatedState(enabled)
+    val latestIsHeroRoute by rememberUpdatedState(isHeroRoute)
     return remember {
         PredictiveBackNavEntryDecorator(
             currentRoute = { latestCurrentRoute() },
             enabled = { latestEnabled() },
+            isHeroRoute = { latestIsHeroRoute(it) },
         )
     }
 }
@@ -123,6 +126,7 @@ private class GestureMotion {
     var deltaY by mutableFloatStateOf(0f)
     var startRoute by mutableStateOf<NavKey?>(null)
     var engaged by mutableStateOf(false)
+    var closing by mutableStateOf(false)
     var ending: Job? = null
 
     fun reset() {
@@ -134,12 +138,14 @@ private class GestureMotion {
         deltaY = 0f
         startRoute = null
         engaged = false
+        closing = false
     }
 }
 
 private class PredictiveBackNavEntryDecorator<T : Any>(
     private val currentRoute: () -> NavKey?,
     private val enabled: () -> Boolean,
+    private val isHeroRoute: (NavKey?) -> Boolean,
 ) : NavEntryDecorator<T>(
     decorate = { entry ->
         if (entry.metadata.contains(OverlaySheetScene.OverlaySheetKey)) {
@@ -147,8 +153,10 @@ private class PredictiveBackNavEntryDecorator<T : Any>(
         } else {
             PredictiveBackEntryContainer(
                 entryKey = entry.contentKey,
+                isHeroEntry = entry.metadata.contains(SharedElementHeroKey),
                 currentRoute = currentRoute,
                 enabled = enabled,
+                isHeroRoute = isHeroRoute,
                 content = { entry.Content() },
             )
         }
@@ -158,8 +166,10 @@ private class PredictiveBackNavEntryDecorator<T : Any>(
 @Composable
 private fun PredictiveBackEntryContainer(
     entryKey: Any,
+    isHeroEntry: Boolean,
     currentRoute: () -> NavKey?,
     enabled: () -> Boolean,
+    isHeroRoute: (NavKey?) -> Boolean,
     content: @Composable () -> Unit,
 ) {
     val isEnabled = enabled()
@@ -171,6 +181,9 @@ private fun PredictiveBackEntryContainer(
     val isTransitionSettled = navTransition.currentState == navTransition.targetState
 
     val currentRouteState by rememberUpdatedState(currentRoute)
+    val isHeroRouteState by rememberUpdatedState(isHeroRoute)
+    val isClosingState by rememberUpdatedState(closing)
+    val isEnteringState by rememberUpdatedState(entering)
     val isTransitionSettledState by rememberUpdatedState(isTransitionSettled)
     val motion = remember(entryKey) { GestureMotion() }
 
@@ -191,8 +204,12 @@ private fun PredictiveBackEntryContainer(
                 motion.ending = null
                 val event = back.latestEvent
                 if (!motion.engaged) {
+                    if (!isClosingState && !isEnteringState) return@collect
+                    val activeRoute = currentRouteState()
+                    if (isHeroEntry || isHeroRouteState(activeRoute)) return@collect
                     motion.engaged = true
-                    motion.startRoute = currentRouteState()
+                    motion.closing = isClosingState
+                    motion.startRoute = activeRoute
                     motion.commit = 0f
                     motion.scrimCommit = 0f
                     motion.initialTouchY = event.touchY
@@ -217,17 +234,23 @@ private fun PredictiveBackEntryContainer(
                                 motion.scrimCommit = value
                             }
                         }
-                        val commitAnim = Animatable(motion.commit)
-                        commitAnim.animateTo(
-                            targetValue = 1f,
-                            animationSpec = tween(
-                                durationMillis = CLOSING_DURATION_MILLIS,
-                                easing = LinearEasing,
-                            ),
-                        ) {
-                            motion.commit = value
+                        val commitAnim = launch {
+                            val anim = Animatable(motion.commit)
+                            anim.animateTo(
+                                targetValue = 1f,
+                                animationSpec = tween(
+                                    durationMillis = CLOSING_DURATION_MILLIS,
+                                    easing = LinearEasing,
+                                ),
+                            ) {
+                                motion.commit = value
+                            }
                         }
                         scrimJob.join()
+                        commitAnim.join()
+                        if (!motion.closing) {
+                            motion.reset()
+                        }
                     } else {
                         // Cancelled gesture: smoothly settle back to 0f, stopping early once Nav3 settles.
                         val duration = (motion.progress * SETTLE_DURATION_MILLIS).toInt()
@@ -258,9 +281,12 @@ private fun PredictiveBackEntryContainer(
         }
     }
 
-    // Track active predictive-back strictly on genuine closing or entering entries so nested
-    // tab gestures inside HomeScreen never leak into the root HomeRoute.
-    val participates = isEnabled && (closing || entering) && motion.engaged && motion.progress > 0.01f
+    // Track active predictive-back strictly on genuine non-hero closing or entering entries so
+    // nested tab gestures or hero route pops never suppress shared-element cover flights.
+    val isHeroTransition = isHeroEntry ||
+        isHeroRouteState(currentRouteState()) ||
+        isHeroRouteState(motion.startRoute)
+    val participates = isEnabled && !isHeroTransition && (closing || entering) && motion.engaged && motion.progress > 0.01f
     DisposableEffect(entryKey, participates) {
         PredictiveBackState.setActive(entryKey, participates)
         onDispose {
@@ -283,7 +309,7 @@ private fun PredictiveBackEntryContainer(
         propagateMinConstraints = true,
         modifier = Modifier
             .graphicsLayer {
-                if (!isEnabled || !closing || !motion.engaged) return@graphicsLayer
+                if (!isEnabled || isHeroTransition || !closing || !motion.engaged) return@graphicsLayer
 
                 val easedProgress = GestureEasing.transform(motion.progress)
                 val scale = 1f - (1f - MIN_SCALE) * easedProgress
@@ -335,7 +361,7 @@ private fun PredictiveBackEntryContainer(
             }
             .drawWithContent {
                 drawContent()
-                if (!isEnabled || !motion.engaged) return@drawWithContent
+                if (!isEnabled || isHeroTransition || !motion.engaged) return@drawWithContent
                 val easedProgress = GestureEasing.transform(motion.progress)
                 if (entering) {
                     val scrimFactor = if (motion.commit > 0f || motion.scrimCommit > 0f) {

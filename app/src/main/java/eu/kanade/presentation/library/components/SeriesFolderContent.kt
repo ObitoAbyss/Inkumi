@@ -35,6 +35,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +51,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -80,6 +83,16 @@ import java.io.File
 import kotlin.time.Duration.Companion.seconds
 
 /**
+ * Hosts the Floating Sheet Series Folder above `LibraryToolbar` and `HomeScreen`'s bottom
+ * navigation bar while remaining inside `MainActivity`'s `SharedTransitionLayout`.
+ */
+class SeriesFolderOverlayController {
+    var content: (@Composable () -> Unit)? by mutableStateOf(null)
+}
+
+val LocalSeriesFolderOverlayController = compositionLocalOf<SeriesFolderOverlayController?> { null }
+
+/**
  * Overlaid Floating Sheet drill-in displaying the titles inside a single
  * [LibraryDisplayEntry.SeriesFolder] in custom reading order while keeping the underlying
  * Library grid permanently mounted.
@@ -103,6 +116,7 @@ fun SeriesFolderContent(
     onDownloadUnread: () -> Unit = {},
     onDisband: () -> Unit = {},
     onClose: () -> Unit = {},
+    onHeroTargetsPlaced: () -> Unit = {},
     folderOpenProgress: () -> Float = { 1f },
     reducedMotion: Boolean = false,
     scrollPositionStore: LibraryScrollPositionStore = rememberLibraryScrollPositionStore(),
@@ -176,13 +190,18 @@ fun SeriesFolderContent(
     }
     val maxFanOffsetPx = with(LocalDensity.current) { (-24.dp).toPx() }
     val heroCount = matchMangaIds.size
+    var placedHeroIds by remember(folder.seriesId, matchMangaIds) { mutableStateOf(emptySet<Long>()) }
     val folderCardModifier: ((Int, Long) -> Modifier)? = if (reducedMotion) {
         null
     } else {
-        remember(matchMangaIds, heroCount, maxFanOffsetPx, folderOpenProgress) {
+        remember(folder.seriesId, matchMangaIds, heroCount, maxFanOffsetPx, folderOpenProgress) {
             { index, mangaId ->
                 if (mangaId in matchMangaIds) {
-                    Modifier
+                    Modifier.onPlaced {
+                        if (mangaId !in placedHeroIds) {
+                            placedHeroIds = placedHeroIds + mangaId
+                        }
+                    }
                 } else {
                     val staggerIndex = (index - heroCount).coerceAtLeast(0).coerceAtMost(8)
                     val staggerOffset = staggerIndex * 0.05f
@@ -198,6 +217,11 @@ fun SeriesFolderContent(
                     }
                 }
             }
+        }
+    }
+    LaunchedEffect(folder.seriesId, placedHeroIds.size, matchMangaIds.size) {
+        if (matchMangaIds.isNotEmpty() && placedHeroIds.size >= matchMangaIds.size) {
+            onHeroTargetsPlaced()
         }
     }
     val countLabel = pluralStringResource(

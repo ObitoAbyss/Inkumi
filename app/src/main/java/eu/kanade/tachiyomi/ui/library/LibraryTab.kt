@@ -24,7 +24,10 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +47,7 @@ import androidx.compose.ui.util.fastAll
 import androidx.compose.ui.util.fastAny
 import androidx.navigation3.runtime.result.LocalResultEventBus
 import androidx.navigation3.runtime.result.ResultEffect
+import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.category.components.ChangeCategoryDialog
 import eu.kanade.presentation.category.components.CreateSubcategoryDialog
@@ -57,6 +61,7 @@ import eu.kanade.presentation.library.components.GroupIntoSeriesDialog
 import eu.kanade.presentation.library.components.LibraryContent
 import eu.kanade.presentation.library.components.LibraryLayoutShimmer
 import eu.kanade.presentation.library.components.LibraryToolbar
+import eu.kanade.presentation.library.components.LocalSeriesFolderOverlayController
 import eu.kanade.presentation.library.components.RenameSeriesDialog
 import eu.kanade.presentation.library.components.ReorderSeriesDialog
 import eu.kanade.presentation.library.components.SeriesCoverDialog
@@ -71,6 +76,7 @@ import eu.kanade.presentation.manga.components.LibraryBottomActionMenu
 import eu.kanade.presentation.more.onboarding.GETTING_STARTED_URL
 import eu.kanade.presentation.util.ActiveSharedFolder
 import eu.kanade.presentation.util.ActiveSharedManga
+import eu.kanade.presentation.util.LocalRootNavAnimatedContentScope
 import eu.kanade.presentation.util.folderSheetSpringFloat
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
@@ -211,6 +217,7 @@ fun LibraryTab() {
     }
     var sheetTargetOpen by remember { mutableStateOf(activeSeriesFolder != null) }
     var closingSeriesId by remember { mutableStateOf<Long?>(null) }
+    var heroTargetsReadySeriesId by remember { mutableStateOf<Long?>(null) }
     val folderTransition = updateTransition(
         targetState = sheetTargetOpen,
         label = "SeriesFolderSheetTransition",
@@ -231,8 +238,12 @@ fun LibraryTab() {
         val openFolder = activeSeriesFolder
         if (openFolder != null && retainedFolder?.seriesId == openFolder.seriesId && closingSeriesId == null) {
             if (!reducedMotion) {
-                // Wait 1 layout frame so both tile and sheet mount before flipping visible.
-                withFrameNanos {}
+                var frames = 0
+                while (heroTargetsReadySeriesId != openFolder.seriesId && frames < 3) {
+                    withFrameNanos {}
+                    frames++
+                }
+                withFrameNanos {} // final Lookahead bounds frame after all 4 hero covers are placed
             }
             ActiveSharedFolder.markSeriesSheetOpen(true)
             sheetTargetOpen = true
@@ -273,6 +284,7 @@ fun LibraryTab() {
             (retainedFolder != null || ActiveSharedFolder.seriesId != null || ActiveSharedFolder.openSeriesId != null)
         ) {
             retainedFolder = null
+            heroTargetsReadySeriesId = null
             if (ActiveSharedFolder.groupCategoryId == null) {
                 ActiveSharedFolder.clear()
             }
@@ -568,6 +580,7 @@ fun LibraryTab() {
                             getColumnsForOrientation = { screenModel.getColumnsForOrientation(it) },
                             getItemsForCategory = { state.getDisplayEntriesForCategory(it) },
                             onOpenSeriesFolder = { seriesId ->
+                                heroTargetsReadySeriesId = null
                                 ActiveSharedFolder.selectSeries(seriesId)
                                 screenModel.openSeriesFolder(seriesId)
                             },
@@ -580,75 +593,98 @@ fun LibraryTab() {
                         )
                     }
 
+                    val seriesFolderOverlayController = LocalSeriesFolderOverlayController.current
+                    val rootNavScope = LocalRootNavAnimatedContentScope.current
+                    val navScope = LocalNavAnimatedContentScope.current
                     val folder = retainedFolder
-                    if (folder != null) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer { alpha = folderOpenProgress.value }
-                                .background(Color.Black.copy(alpha = 0.72f))
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    onClick = closeSeriesFolder,
-                                ),
-                        )
-                        SeriesFolderContent(
-                            folder = folder,
-                            selection = state.selection,
-                            contentPadding = contentPadding,
-                            getDisplayMode = { screenModel.getDisplayMode() },
-                            getColumnsForOrientation = { screenModel.getColumnsForOrientation(it) },
-                            onClickManga = { manga ->
-                                val selectionCategory = state.activeCategory ?: state.displayedCategories.firstOrNull()
-                                if (state.selection.isNotEmpty() && selectionCategory != null) {
-                                    screenModel.toggleSelection(selectionCategory, manga)
-                                } else if (canNavigate()) {
-                                    backStack.add(MangaRoute(manga.manga.id))
-                                }
-                            },
-                            onLongClickManga = { manga ->
-                                val selectionCategory = state.activeCategory ?: state.displayedCategories.firstOrNull()
-                                if (selectionCategory != null) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    screenModel.toggleRangeSelection(selectionCategory, manga)
-                                }
-                            },
-                            onContinueReadingClicked = onContinueReadingClick,
-                            onRefresh = {
-                                val started = screenModel.updateSeriesFolderChapters(folder.seriesId)
-                                scope.launch {
-                                    val msgRes = if (started) {
-                                        KMR.strings.updating_series
-                                    } else {
-                                        MR.strings.update_already_running
-                                    }
-                                    snackbarHostState.showSnackbar(context.stringResource(msgRes))
-                                }
-                                started
-                            },
-                            onAddTitles = { screenModel.openAddTitlesToSeriesDialog(folder.seriesId) },
-                            onReorder = { screenModel.openReorderSeriesDialog(folder.seriesId) },
-                            onRename = { screenModel.openRenameSeriesDialog(folder.seriesId) },
-                            onChangeCover = { screenModel.openSeriesCoverDialog(folder.seriesId) },
-                            onUpdateSeries = {
-                                val started = screenModel.updateSeriesFolderChapters(folder.seriesId)
-                                scope.launch {
-                                    val msgRes = if (started) {
-                                        KMR.strings.updating_series
-                                    } else {
-                                        MR.strings.update_already_running
-                                    }
-                                    snackbarHostState.showSnackbar(context.stringResource(msgRes))
-                                }
-                            },
-                            onDownloadUnread = { screenModel.downloadSeriesUnread(folder.seriesId) },
-                            onDisband = { screenModel.openDisbandSeriesConfirm(folder.seriesId) },
-                            onClose = closeSeriesFolder,
-                            folderOpenProgress = { folderOpenProgress.value },
-                            reducedMotion = reducedMotion,
-                            scrollPositionStore = scrollPositionStore,
-                        )
+                    val overlayContent: (@Composable () -> Unit)? = if (folder != null && seriesFolderOverlayController != null) {
+                        {
+                            CompositionLocalProvider(
+                                LocalRootNavAnimatedContentScope provides rootNavScope,
+                                LocalNavAnimatedContentScope provides navScope,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer { alpha = folderOpenProgress.value }
+                                        .background(Color.Black.copy(alpha = 0.72f))
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null,
+                                            onClick = closeSeriesFolder,
+                                        ),
+                                )
+                                SeriesFolderContent(
+                                    folder = folder,
+                                    selection = state.selection,
+                                    contentPadding = contentPadding,
+                                    getDisplayMode = { screenModel.getDisplayMode() },
+                                    getColumnsForOrientation = { screenModel.getColumnsForOrientation(it) },
+                                    onClickManga = { manga ->
+                                        val selectionCategory = state.activeCategory ?: state.displayedCategories.firstOrNull()
+                                        if (state.selection.isNotEmpty() && selectionCategory != null) {
+                                            screenModel.toggleSelection(selectionCategory, manga)
+                                        } else if (canNavigate()) {
+                                            backStack.add(MangaRoute(manga.manga.id))
+                                        }
+                                    },
+                                    onLongClickManga = { manga ->
+                                        val selectionCategory = state.activeCategory ?: state.displayedCategories.firstOrNull()
+                                        if (selectionCategory != null) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            screenModel.toggleRangeSelection(selectionCategory, manga)
+                                        }
+                                    },
+                                    onContinueReadingClicked = onContinueReadingClick,
+                                    onRefresh = {
+                                        val started = screenModel.updateSeriesFolderChapters(folder.seriesId)
+                                        scope.launch {
+                                            val msgRes = if (started) {
+                                                KMR.strings.updating_series
+                                            } else {
+                                                MR.strings.update_already_running
+                                            }
+                                            snackbarHostState.showSnackbar(context.stringResource(msgRes))
+                                        }
+                                        started
+                                    },
+                                    onAddTitles = { screenModel.openAddTitlesToSeriesDialog(folder.seriesId) },
+                                    onReorder = { screenModel.openReorderSeriesDialog(folder.seriesId) },
+                                    onRename = { screenModel.openRenameSeriesDialog(folder.seriesId) },
+                                    onChangeCover = { screenModel.openSeriesCoverDialog(folder.seriesId) },
+                                    onUpdateSeries = {
+                                        val started = screenModel.updateSeriesFolderChapters(folder.seriesId)
+                                        scope.launch {
+                                            val msgRes = if (started) {
+                                                KMR.strings.updating_series
+                                            } else {
+                                                MR.strings.update_already_running
+                                            }
+                                            snackbarHostState.showSnackbar(context.stringResource(msgRes))
+                                        }
+                                    },
+                                    onDownloadUnread = { screenModel.downloadSeriesUnread(folder.seriesId) },
+                                    onDisband = { screenModel.openDisbandSeriesConfirm(folder.seriesId) },
+                                    onClose = closeSeriesFolder,
+                                    onHeroTargetsPlaced = { heroTargetsReadySeriesId = folder.seriesId },
+                                    folderOpenProgress = { folderOpenProgress.value },
+                                    reducedMotion = reducedMotion,
+                                    scrollPositionStore = scrollPositionStore,
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    }
+                    if (seriesFolderOverlayController != null) {
+                        SideEffect {
+                            seriesFolderOverlayController.content = overlayContent
+                        }
+                        DisposableEffect(seriesFolderOverlayController) {
+                            onDispose {
+                                seriesFolderOverlayController.content = null
+                            }
+                        }
                     }
                 }
             }
