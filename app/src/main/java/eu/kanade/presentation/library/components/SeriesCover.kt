@@ -15,6 +15,7 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,8 +24,9 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -32,7 +34,6 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.util.ActiveSharedFolder
-import eu.kanade.presentation.util.seriesFolderSharedElement
 import eu.kanade.tachiyomi.ui.library.SeriesFolderPolicy
 import tachiyomi.presentation.core.util.LocalCensorEnabled
 import java.io.File
@@ -59,18 +60,29 @@ fun SeriesFolderCover(
 ) {
     val resolvedBg = bgColor ?: MaterialTheme.colorScheme.surface.takeIf { isSelected }
     val blurModifier = if (shouldCensor) Modifier.blur(16.dp) else Modifier
+    // Store coordinates in a plain holder so scrolling never writes snapshot state or recomposes.
+    val coordsRef = remember(sharedSeriesId) { arrayOfNulls<LayoutCoordinates>(1) }
+    DisposableEffect(sharedSeriesId) {
+        onDispose {
+            val id = sharedSeriesId
+            val coords = coordsRef[0]
+            if (id != null && coords != null) {
+                ActiveSharedFolder.unregisterTileCoordinates(id, coords)
+            }
+        }
+    }
 
     Box(
-        modifier = modifier.onGloballyPositioned { coords ->
-            if (
-                sharedSeriesId != null &&
-                coords.isAttached &&
-                ActiveSharedFolder.seriesId != sharedSeriesId &&
-                ActiveSharedFolder.openSeriesId != sharedSeriesId
-            ) {
-                ActiveSharedFolder.updateTileBounds(sharedSeriesId, coords.boundsInRoot())
+        modifier = modifier
+            .onGloballyPositioned { coords ->
+                coordsRef[0] = coords
+                if (sharedSeriesId != null && coords.isAttached) {
+                    ActiveSharedFolder.registerTileCoordinates(sharedSeriesId, coords)
+                }
             }
-        },
+            .graphicsLayer {
+                this.alpha = if (sharedSeriesId != null && ActiveSharedFolder.openSeriesId == sharedSeriesId) 0f else 1f
+            },
     ) {
         when (coverChoice) {
             is SeriesFolderPolicy.CoverChoice.CustomFile -> {
@@ -123,7 +135,6 @@ fun SeriesFolderCover(
                         data = coverManga,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .seriesFolderSharedElement(seriesId = sharedSeriesId, mangaId = coverManga.mangaId)
                             .then(blurModifier),
                         shape = shape,
                         alpha = alpha,
@@ -138,7 +149,6 @@ fun SeriesFolderCover(
                         alpha = alpha,
                         shape = shape,
                         bgColor = resolvedBg,
-                        sharedSeriesId = sharedSeriesId,
                     )
                 }
             }
@@ -151,7 +161,6 @@ fun SeriesFolderCover(
                     alpha = alpha,
                     shape = shape,
                     bgColor = resolvedBg,
-                    sharedSeriesId = sharedSeriesId,
                 )
             }
         }
@@ -166,7 +175,6 @@ private fun SeriesCollageCover(
     alpha: Float = 1f,
     shape: Shape = MaterialTheme.shapes.extraSmall,
     bgColor: Color? = null,
-    sharedSeriesId: Long? = null,
 ) {
     val censorEnabled = LocalCensorEnabled.current
     val tiles = previewCovers.take(4)
@@ -197,8 +205,7 @@ private fun SeriesCollageCover(
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(shape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .seriesFolderSharedElement(seriesId = sharedSeriesId, mangaId = tiles[0].first.mangaId),
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                 )
             }
 
@@ -215,8 +222,7 @@ private fun SeriesCollageCover(
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .clip(shape)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                .seriesFolderSharedElement(seriesId = sharedSeriesId, mangaId = cover.mangaId),
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                         )
                     }
                 }
@@ -233,8 +239,8 @@ private fun SeriesCollageCover(
                             .fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(gap),
                     ) {
-                        CollageTileSlot(tiles.getOrNull(0), censorEnabled, sharedSeriesId, Modifier.weight(1f).fillMaxHeight())
-                        CollageTileSlot(tiles.getOrNull(1), censorEnabled, sharedSeriesId, Modifier.weight(1f).fillMaxHeight())
+                        CollageTileSlot(tiles.getOrNull(0), censorEnabled, Modifier.weight(1f).fillMaxHeight())
+                        CollageTileSlot(tiles.getOrNull(1), censorEnabled, Modifier.weight(1f).fillMaxHeight())
                     }
                     Row(
                         modifier = Modifier
@@ -242,8 +248,8 @@ private fun SeriesCollageCover(
                             .fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(gap),
                     ) {
-                        CollageTileSlot(tiles.getOrNull(2), censorEnabled, sharedSeriesId, Modifier.weight(1f).fillMaxHeight())
-                        CollageTileSlot(tiles.getOrNull(3), censorEnabled, sharedSeriesId, Modifier.weight(1f).fillMaxHeight())
+                        CollageTileSlot(tiles.getOrNull(2), censorEnabled, Modifier.weight(1f).fillMaxHeight())
+                        CollageTileSlot(tiles.getOrNull(3), censorEnabled, Modifier.weight(1f).fillMaxHeight())
                     }
                 }
             }
@@ -255,7 +261,6 @@ private fun SeriesCollageCover(
 private fun CollageTileSlot(
     entry: Pair<MangaCoverModel, Boolean>?,
     censorEnabled: Boolean,
-    sharedSeriesId: Long? = null,
     modifier: Modifier = Modifier,
 ) {
     if (entry != null) {
@@ -264,11 +269,7 @@ private fun CollageTileSlot(
             shouldCensor = censorEnabled && entry.second,
             modifier = modifier
                 .clip(MaterialTheme.shapes.extraSmall)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .seriesFolderSharedElement(
-                    seriesId = sharedSeriesId,
-                    mangaId = entry.first.mangaId,
-                ),
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         )
     } else {
         Box(

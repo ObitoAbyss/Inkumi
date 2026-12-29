@@ -179,7 +179,6 @@ import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.motion.LocalReducedMotion
-import tachiyomi.presentation.core.motion.isSystemReducedMotion
 import tachiyomi.presentation.core.util.collectAsState
 import java.io.ByteArrayOutputStream
 import kotlin.time.Duration.Companion.seconds
@@ -480,18 +479,7 @@ class ReaderActivity : BaseActivity() {
             val state by viewModel.state.collectAsState()
             val showPageNumber by readerPreferences.showPageNumber().collectAsState()
             val einkPreset by readerPreferences.webgpuEinkPreset().collectAsState()
-            val lifecycleOwner = LocalLifecycleOwner.current
-            var systemReducedMotion by remember { mutableStateOf(context.isSystemReducedMotion()) }
-            DisposableEffect(lifecycleOwner, context) {
-                val observer = LifecycleEventObserver { _, event ->
-                    if (event == Lifecycle.Event.ON_RESUME) {
-                        systemReducedMotion = context.isSystemReducedMotion()
-                    }
-                }
-                lifecycleOwner.lifecycle.addObserver(observer)
-                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-            }
-            val reducedMotion = systemReducedMotion || einkPreset
+            val reducedMotion = einkPreset
             val settingsScreenModel = remember {
                 ReaderSettingsViewModel(
                     readerState = viewModel.state,

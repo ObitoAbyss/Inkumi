@@ -178,7 +178,6 @@ import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.LocalAutoHideTopBarOnScroll
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.motion.LocalReducedMotion
-import tachiyomi.presentation.core.motion.isSystemReducedMotion
 import tachiyomi.presentation.core.util.collectAsState
 import java.util.LinkedList
 import kotlin.time.Duration.Companion.milliseconds
@@ -347,25 +346,13 @@ class MainActivity : BaseActivity() {
             val resultEventBusNavEntryDecorator = rememberResultEventBusNavEntryDecorator<NavKey>(
                 resultEventBus = resultEventBus,
             )
-            val lifecycleOwner = LocalLifecycleOwner.current
-            var systemReducedMotion by remember { mutableStateOf(context.isSystemReducedMotion()) }
-            DisposableEffect(lifecycleOwner, context) {
-                val observer = LifecycleEventObserver { _, event ->
-                    if (event == Lifecycle.Event.ON_RESUME) {
-                        systemReducedMotion = context.isSystemReducedMotion()
-                    }
-                }
-                lifecycleOwner.lifecycle.addObserver(observer)
-                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-            }
-
             CompositionLocalProvider(
                 LocalResultEventBus provides resultEventBus,
                 LocalBackStack provides backStack,
                 LocalTopLevelBackStack provides topLevelBackStack,
                 LocalAssistContentManager provides assistContentManager,
                 LocalAutoHideTopBarOnScroll provides autoHideHeaderOnScroll,
-                LocalReducedMotion provides systemReducedMotion,
+                LocalReducedMotion provides false,
             ) {
                 LaunchedEffect(backStack) {
                     this@MainActivity.backStack = backStack
@@ -452,7 +439,7 @@ class MainActivity : BaseActivity() {
                         }
                         // KMK <--
                         val fullCoverController = remember { FullCoverOverlayController() }
-                        val usePredictiveBack by rememberUpdatedState(predictiveBackEnabled && !systemReducedMotion)
+                        val usePredictiveBack by rememberUpdatedState(predictiveBackEnabled)
                         val leavingEntryDecorator = rememberLeavingEntryInputNavEntryDecorator<NavKey>()
                         val predictiveBackDecorator = rememberPredictiveBackNavEntryDecorator<NavKey>(
                             currentRoute = remember(backStack) { { backStack.lastOrNull() } },

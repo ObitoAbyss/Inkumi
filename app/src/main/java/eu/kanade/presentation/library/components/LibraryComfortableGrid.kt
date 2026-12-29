@@ -12,7 +12,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import eu.kanade.presentation.util.ActiveSharedManga
 import eu.kanade.presentation.util.groupFolderSharedElement
-import eu.kanade.presentation.util.seriesFolderSharedElement
 import eu.kanade.tachiyomi.ui.library.LibraryDisplayEntry
 import exh.util.isLewd
 import tachiyomi.domain.library.model.LibraryManga
@@ -37,9 +36,6 @@ internal fun LibraryComfortableGrid(
     onLongClickSeriesFolder: (Long) -> Unit = {},
     enableSharedElement: Boolean = false,
     gridState: LazyGridState = rememberLazyGridState(),
-    seriesFolderSharedId: Long? = null,
-    seriesFolderCustomCover: Boolean = false,
-    seriesFolderMatchMangaIds: Set<Long> = emptySet(),
     groupFolderSharedId: Long? = null,
     groupFolderMatchMangaIds: Set<Long> = emptySet(),
     folderCardModifier: ((index: Int, mangaId: Long) -> Modifier)? = null,
@@ -87,16 +83,10 @@ internal fun LibraryComfortableGrid(
                         )
                     }
                     val instanceKey = "library-comf-${manga.id}"
-                    val folderCoverModifier = when {
-                        seriesFolderSharedId != null && manga.id in seriesFolderMatchMangaIds ->
-                            Modifier.seriesFolderSharedElement(
-                                seriesId = seriesFolderSharedId,
-                                mangaId = manga.id,
-                                isDestination = true,
-                            )
-                        groupFolderSharedId != null && manga.id in groupFolderMatchMangaIds ->
-                            Modifier.groupFolderSharedElement(categoryId = groupFolderSharedId, mangaId = manga.id)
-                        else -> Modifier
+                    val folderCoverModifier = if (groupFolderSharedId != null && manga.id in groupFolderMatchMangaIds) {
+                        Modifier.groupFolderSharedElement(categoryId = groupFolderSharedId, mangaId = manga.id)
+                    } else {
+                        Modifier
                     }
                     val animatedItemModifier = itemModifier.then(
                         folderCardModifier?.invoke(index, manga.id) ?: Modifier,

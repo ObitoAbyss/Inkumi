@@ -4,9 +4,8 @@ import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.graphics.res.animatedVectorResource
 import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
 import androidx.compose.animation.graphics.vector.AnimatedImageVector
@@ -75,7 +74,8 @@ import eu.kanade.presentation.more.onboarding.GETTING_STARTED_URL
 import eu.kanade.presentation.util.ActiveSharedFolder
 import eu.kanade.presentation.util.ActiveSharedManga
 import eu.kanade.presentation.util.LocalRootNavAnimatedContentScope
-import eu.kanade.presentation.util.folderSheetSpringFloat
+import eu.kanade.presentation.util.folderCloseSpringFloat
+import eu.kanade.presentation.util.folderOpenSpringFloat
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
 import eu.kanade.tachiyomi.data.connections.discord.DiscordScreen
@@ -208,111 +208,51 @@ fun LibraryTab() {
     }
 
     val activeSeriesFolder = state.activeSeriesFolder
+    val isFolderOpen = activeSeriesFolder != null
     val reducedMotion = tachiyomi.presentation.core.motion.rememberReducedMotion()
     var retainedFolder by remember { mutableStateOf(activeSeriesFolder) }
     if (activeSeriesFolder != null) {
         retainedFolder = activeSeriesFolder
     }
-    var sheetTargetOpen by remember { mutableStateOf(activeSeriesFolder != null) }
-    var sheetVisibleForAnimation by remember { mutableStateOf(activeSeriesFolder != null) }
-    var closingSeriesId by remember { mutableStateOf<Long?>(null) }
-    var heroTargetsReadySeriesId by remember { mutableStateOf<Long?>(null) }
-    var pendingClearAfterUnmount by remember { mutableStateOf(false) }
+    val openProgress = remember { Animatable(if (activeSeriesFolder != null) 1f else 0f) }
     var folderOpenNonce by remember { mutableStateOf(0) }
-    val folderTransition = updateTransition(
-        targetState = sheetTargetOpen,
-        label = "SeriesFolderSheetTransition",
-    )
-    val folderOpenProgress = folderTransition.animateFloat(
-        transitionSpec = {
-            if (reducedMotion) snap() else folderSheetSpringFloat()
-        },
-        label = "folderOpenProgress",
-    ) { open -> if (open) 1f else 0f }
-    val libraryScale = folderTransition.animateFloat(
-        transitionSpec = {
-            if (reducedMotion) snap() else folderSheetSpringFloat()
-        },
-        label = "libraryScale",
-    ) { open -> if (open) 0.965f else 1f }
-    LaunchedEffect(retainedFolder?.seriesId, activeSeriesFolder != null, reducedMotion) {
-        val openFolder = activeSeriesFolder
-        if (openFolder != null && retainedFolder?.seriesId == openFolder.seriesId && closingSeriesId == null) {
-            if (!reducedMotion) {
-                var frames = 0
-                while (heroTargetsReadySeriesId != openFolder.seriesId && frames < 3) {
+    LaunchedEffect(isFolderOpen, activeSeriesFolder?.seriesId, folderOpenNonce, reducedMotion) {
+        if (isFolderOpen) {
+            if (reducedMotion) {
+                openProgress.snapTo(1f)
+            } else if (openProgress.value < 1f) {
+                if (openProgress.value == 0f) {
+                    // Wait 1 layout frame so sheet bounds and item resting slots populate before flight.
                     withFrameNanos {}
-                    frames++
                 }
-                withFrameNanos {} // final Lookahead bounds frame after all 4 hero covers are placed
+                openProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = folderOpenSpringFloat(),
+                )
             }
-            ActiveSharedFolder.markSeriesSheetOpen(true)
-            sheetTargetOpen = true
-            sheetVisibleForAnimation = true
-        }
-    }
-    LaunchedEffect(closingSeriesId) {
-        if (closingSeriesId != null) {
-            // Wait 2 layout frames so un-nested hero cover(s) report matched Lookahead bounds before reversing.
-            withFrameNanos {}
-            withFrameNanos {}
-            ActiveSharedFolder.markSeriesSheetOpen(false)
-            sheetTargetOpen = false
-            closingSeriesId = null
-            screenModel.closeSeriesFolder()
-        }
-    }
-    LaunchedEffect(
-        folderTransition.isRunning,
-        folderTransition.currentState,
-        folderTransition.targetState,
-        activeSeriesFolder == null,
-        closingSeriesId == null,
-    ) {
-        if (
-            !folderTransition.isRunning &&
-            folderTransition.currentState &&
-            folderTransition.targetState &&
-            activeSeriesFolder != null &&
-            closingSeriesId == null &&
-            ActiveSharedFolder.isSeriesSheetOpen
-        ) {
             ActiveSharedFolder.onSeriesOpenSettled()
-        } else if (
-            !folderTransition.isRunning &&
-            !folderTransition.currentState &&
-            !folderTransition.targetState &&
-            activeSeriesFolder == null &&
-            closingSeriesId == null &&
-            (retainedFolder != null || ActiveSharedFolder.seriesId != null || ActiveSharedFolder.openSeriesId != null)
-        ) {
+        } else if (retainedFolder != null) {
+            val closingId = retainedFolder?.seriesId
+            if (closingId != null) {
+                ActiveSharedFolder.beginSeriesClose(closingId)
+            }
+            if (reducedMotion) {
+                openProgress.snapTo(0f)
+            } else {
+                openProgress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = folderCloseSpringFloat(),
+                )
+            }
             retainedFolder = null
-            heroTargetsReadySeriesId = null
-            sheetVisibleForAnimation = false
-            pendingClearAfterUnmount = true
-        }
-    }
-    LaunchedEffect(pendingClearAfterUnmount) {
-        if (pendingClearAfterUnmount) {
-            // Wait 1 full frame so the overlay unmounts before clearing ActiveSharedFolder.
             withFrameNanos {}
-            pendingClearAfterUnmount = false
             if (retainedFolder == null && ActiveSharedFolder.groupCategoryId == null) {
                 ActiveSharedFolder.clear()
             }
         }
     }
     val closeSeriesFolder: () -> Unit = {
-        val id = retainedFolder?.seriesId ?: activeSeriesFolder?.seriesId
-        if (reducedMotion || id == null) {
-            ActiveSharedFolder.markSeriesSheetOpen(false)
-            sheetTargetOpen = false
-            closingSeriesId = null
-            screenModel.closeSeriesFolder()
-        } else {
-            ActiveSharedFolder.beginSeriesClose(id)
-            closingSeriesId = id
-        }
+        screenModel.closeSeriesFolder()
     }
 
     Scaffold(
@@ -553,7 +493,8 @@ fun LibraryTab() {
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                val s = libraryScale.value
+                                val p = openProgress.value.coerceIn(0f, 1f)
+                                val s = 1f - 0.035f * p
                                 scaleX = s
                                 scaleY = s
                             },
@@ -592,9 +533,6 @@ fun LibraryTab() {
                             getColumnsForOrientation = { screenModel.getColumnsForOrientation(it) },
                             getItemsForCategory = { state.getDisplayEntriesForCategory(it) },
                             onOpenSeriesFolder = { seriesId ->
-                                heroTargetsReadySeriesId = null
-                                sheetVisibleForAnimation = false
-                                pendingClearAfterUnmount = false
                                 folderOpenNonce += 1
                                 ActiveSharedFolder.selectSeries(seriesId)
                                 screenModel.openSeriesFolder(seriesId)
@@ -634,17 +572,11 @@ fun LibraryTab() {
                                             LocalRootNavAnimatedContentScope provides latestRootNavScope,
                                             LocalNavAnimatedContentScope provides latestNavScope,
                                         ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxSize()
-                                                    .graphicsLayer {
-                                                        alpha = if (sheetVisibleForAnimation || isReduced) 1f else 0f
-                                                    },
-                                            ) {
+                                            Box(modifier = Modifier.fillMaxSize()) {
                                                 Box(
                                                     modifier = Modifier
                                                         .fillMaxSize()
-                                                        .graphicsLayer { alpha = folderOpenProgress.value }
+                                                        .graphicsLayer { alpha = openProgress.value.coerceIn(0f, 1f) }
                                                         .background(Color.Black.copy(alpha = 0.72f))
                                                         .clickable(
                                                             interactionSource = remember { MutableInteractionSource() },
@@ -704,9 +636,8 @@ fun LibraryTab() {
                                                     onDownloadUnread = { screenModel.downloadSeriesUnread(folder.seriesId) },
                                                     onDisband = { screenModel.openDisbandSeriesConfirm(folder.seriesId) },
                                                     onClose = onClose,
-                                                    onHeroTargetsPlaced = { heroTargetsReadySeriesId = folder.seriesId },
                                                     openNonce = latestOpenNonce,
-                                                    folderOpenProgress = { folderOpenProgress.value },
+                                                    folderOpenProgress = { openProgress.value },
                                                     reducedMotion = isReduced,
                                                     scrollPositionStore = scrollPositionStore,
                                                 )
@@ -839,6 +770,7 @@ fun LibraryTab() {
                     folder = folder,
                     onDismissRequest = onDismissRequest,
                     onOpenSeries = {
+                        folderOpenNonce += 1
                         ActiveSharedFolder.selectSeries(folder.seriesId)
                         screenModel.openSeriesFolder(folder.seriesId)
                     },

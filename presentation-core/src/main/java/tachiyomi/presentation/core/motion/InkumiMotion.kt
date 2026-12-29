@@ -24,7 +24,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 
@@ -45,34 +44,34 @@ object InkumiMotion {
     val EMPHASIZED_ACCELERATE: Easing = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
 
     /** Quick micro-interaction duration (state swaps, icon morphs). */
-    const val MICRO_DURATION = 150
+    const val MICRO_DURATION = 180
 
     /** Short transition duration (search bar, toolbar, dialog dim). */
-    const val SHORT_DURATION = 180
+    const val SHORT_DURATION = 240
 
     /** Bottom nav / rail tab switch duration (fade-through). */
-    const val TAB_DURATION = 220
+    const val TAB_DURATION = 280
 
     /** Bottom bar / reader chrome show/hide duration. */
-    const val NAV_BAR_DURATION = 220
+    const val NAV_BAR_DURATION = 280
 
     /** Reader bars slide duration. */
-    const val READER_BAR_SLIDE = 200
+    const val READER_BAR_SLIDE = 260
 
     /** Reader bars fade duration. */
-    const val READER_BAR_FADE = 150
+    const val READER_BAR_FADE = 200
 
     /** Bottom sheet / modal enter duration. */
-    const val SHEET_ENTER = 260
+    const val SHEET_ENTER = 340
 
     /** Bottom sheet / modal exit duration (snappier than enter). */
-    const val SHEET_EXIT = 180
+    const val SHEET_EXIT = 260
 
     /** Screen push enter duration. */
-    const val SCREEN_ENTER = 300
+    const val SCREEN_ENTER = 380
 
     /** Screen push/pop exit duration. */
-    const val SCREEN_EXIT = 250
+    const val SCREEN_EXIT = 320
 
     /** Subtle spring for small icon pops (e.g., favorite/bookmark state feedback). */
     fun <T> microBounceSpring(): SpringSpec<T> = spring(
@@ -234,7 +233,9 @@ fun Context.systemAnimatorDurationScale(): Float = runCatching {
 /** True when Android's system animations are disabled (`ANIMATOR_DURATION_SCALE == 0f`). */
 fun Context.isSystemReducedMotion(): Boolean = systemAnimatorDurationScale() <= 0f
 
-/** True when either [LocalReducedMotion] or the current context's system scale asks for reduced motion. */
+/**
+ * True when decorative UI motion should be skipped or minimized via the in-app preference
+ * (e.g., reader e-ink mode). Deliberately decoupled from Android's system animator scale.
+ */
 @Composable
-fun rememberReducedMotion(): Boolean =
-    LocalReducedMotion.current || LocalContext.current.isSystemReducedMotion()
+fun rememberReducedMotion(): Boolean = LocalReducedMotion.current

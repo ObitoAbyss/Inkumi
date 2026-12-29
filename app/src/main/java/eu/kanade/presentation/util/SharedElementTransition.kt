@@ -17,7 +17,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import mihon.core.navigation.util.PredictiveBackState
 import tachiyomi.domain.manga.model.MangaCover
@@ -91,17 +92,16 @@ object ActiveSharedManga {
 }
 
 /**
- * Tracks the single Series Folder or Subcategory/Group Folder currently opening or closing so
- * only that folder tile and its matching member cards attach shared-element modifiers.
+ * Tracks the single Series Folder or Subcategory/Group Folder currently opening or closing.
+ * Series folder open/close animations are driven directly by a unified `Animatable(0f..1f)`
+ * in `LibraryTab` / `SeriesFolderContent`; [tileCoordinates] holds attached folder tile
+ * references without writing snapshot state on scroll frames.
  */
 object ActiveSharedFolder {
     var seriesId: Long? by mutableStateOf(null)
         private set
 
     var openSeriesId: Long? by mutableStateOf(null)
-        private set
-
-    var isSeriesSheetOpen: Boolean by mutableStateOf(false)
         private set
 
     var groupCategoryId: Long? by mutableStateOf(null)
@@ -113,27 +113,27 @@ object ActiveSharedFolder {
     var sourceTileBounds: Rect? by mutableStateOf(null)
         private set
 
-    private val tileBoundsCache = HashMap<Long, Rect>()
+    private val tileCoordinates = HashMap<Long, LayoutCoordinates>()
 
-    fun updateTileBounds(seriesId: Long, bounds: Rect) {
-        tileBoundsCache[seriesId] = bounds
-        if (this.seriesId == seriesId || this.openSeriesId == seriesId) {
-            this.sourceTileBounds = bounds
+    fun registerTileCoordinates(seriesId: Long, coords: LayoutCoordinates) {
+        tileCoordinates[seriesId] = coords
+    }
+
+    fun unregisterTileCoordinates(seriesId: Long, coords: LayoutCoordinates) {
+        if (tileCoordinates[seriesId] === coords) {
+            tileCoordinates.remove(seriesId)
         }
     }
+
+    private fun captureTileBounds(seriesId: Long): Rect? =
+        tileCoordinates[seriesId]?.takeIf { it.isAttached }?.boundsInRoot()
 
     fun selectSeries(seriesId: Long) {
         this.seriesId = seriesId
         this.openSeriesId = seriesId
-        this.sourceTileBounds = tileBoundsCache[seriesId]
-        // Start false so both tile and sheet mount before flipping true on the next frame.
-        this.isSeriesSheetOpen = false
+        this.sourceTileBounds = captureTileBounds(seriesId)
         this.groupCategoryId = null
         this.groupMatchMangaIds = emptySet()
-    }
-
-    fun markSeriesSheetOpen(open: Boolean) {
-        this.isSeriesSheetOpen = open
     }
 
     /** Called once the floating sheet settles open so manga taps inside use normal hero flight. */
@@ -141,12 +141,11 @@ object ActiveSharedFolder {
         this.seriesId = null
     }
 
-    /** Re-attaches tile and sheet in their open state for 2 frames before flipping closed. */
+    /** Marks the series folder as actively closing while keeping its captured unscaled bounds. */
     fun beginSeriesClose(seriesId: Long) {
         this.seriesId = seriesId
         this.openSeriesId = seriesId
-        this.sourceTileBounds = tileBoundsCache[seriesId] ?: this.sourceTileBounds
-        this.isSeriesSheetOpen = true
+        this.sourceTileBounds = this.sourceTileBounds ?: captureTileBounds(seriesId)
     }
 
     fun selectGroup(categoryId: Long, previewMangaIds: Set<Long>) {
@@ -154,13 +153,12 @@ object ActiveSharedFolder {
         this.groupMatchMangaIds = previewMangaIds
         this.seriesId = null
         this.openSeriesId = null
-        this.isSeriesSheetOpen = false
+        this.sourceTileBounds = null
     }
 
     fun clear() {
         seriesId = null
         openSeriesId = null
-        isSeriesSheetOpen = false
         sourceTileBounds = null
         groupCategoryId = null
         groupMatchMangaIds = emptySet()
@@ -168,26 +166,24 @@ object ActiveSharedFolder {
 }
 
 /** Shared duration (ms) for hero cover flight and `MainActivity` screen fade so both finish together. */
-const val HERO_TRANSITION_DURATION_MS = 270
+const val HERO_TRANSITION_DURATION_MS = 380
 
 /** Shared durations (ms) for Series/Group folder open/close flight and fade. */
-const val FOLDER_TRANSITION_DURATION_MS = 320
-const val FOLDER_FADE_IN_MS = 280
-const val FOLDER_FADE_OUT_MS = 240
+const val FOLDER_TRANSITION_DURATION_MS = 440
+const val FOLDER_FADE_IN_MS = 340
+const val FOLDER_FADE_OUT_MS = 280
 
-/** Shared spring for Floating Sheet Series Folder morph and background library scale. */
-fun folderSheetSpringFloat() = spring<Float>(
-    dampingRatio = 0.86f,
-    stiffness = 400f,
+/** Spring for Floating Sheet Series Folder open animation (relaxed, slightly bouncy settle). */
+fun folderOpenSpringFloat() = spring<Float>(
+    dampingRatio = 0.84f,
+    stiffness = 240f,
 )
 
-private val FolderSheetSpringRect = spring<Rect>(
-    dampingRatio = 0.86f,
-    stiffness = 400f,
+/** Spring for Floating Sheet Series Folder close animation (crisper, calm tuck-back). */
+fun folderCloseSpringFloat() = spring<Float>(
+    dampingRatio = 0.90f,
+    stiffness = 310f,
 )
-
-@OptIn(ExperimentalSharedTransitionApi::class)
-internal val FolderSheetBoundsTransform = BoundsTransform { _, _ -> FolderSheetSpringRect }
 
 /** Stable shared-element key for a manga cover transitioning to/from `MangaRoute`. */
 fun mangaCoverSharedKey(mangaId: Long): String = "manga-cover-$mangaId"
@@ -283,48 +279,6 @@ fun Modifier.mangaCoverFullSourceSharedElement(
             sharedContentState = rememberSharedContentState(key = mangaCoverFullSharedKey(mangaId)),
             visible = !isFullCoverVisible,
             boundsTransform = MangaCoverBoundsTransform,
-            clipInOverlayDuringTransition = OverlayClip(shape),
-        )
-    }
-}
-
-/**
- * Attaches a Series Folder open/close hero cover transition strictly for the active folder in
- * [ActiveSharedFolder], flying at `zIndexInOverlay = 2f` above the expanding floating sheet.
- */
-@OptIn(ExperimentalSharedTransitionApi::class)
-@Composable
-fun Modifier.seriesFolderSharedElement(
-    seriesId: Long?,
-    mangaId: Long? = null,
-    isCustomCover: Boolean = false,
-    isDestination: Boolean = false,
-): Modifier {
-    if (seriesId == null) return this
-    if (!isCustomCover && (mangaId == null || mangaId <= 0L)) return this
-    val isActive by remember(seriesId) {
-        derivedStateOf { ActiveSharedFolder.seriesId == seriesId }
-    }
-    if (!isActive) return this
-    val sharedTransitionScope = LocalSharedTransitionScope.current ?: return this
-    if (rememberReducedMotion()) return this
-    val shape = MaterialTheme.shapes.extraSmall
-    val key = if (isCustomCover) {
-        "series-folder-$seriesId-custom"
-    } else {
-        "series-folder-$seriesId-manga-$mangaId"
-    }
-    val isVisible = if (isDestination) {
-        ActiveSharedFolder.isSeriesSheetOpen
-    } else {
-        !ActiveSharedFolder.isSeriesSheetOpen
-    }
-    return with(sharedTransitionScope) {
-        this@seriesFolderSharedElement.sharedElementWithCallerManagedVisibility(
-            sharedContentState = rememberSharedContentState(key = key),
-            visible = isVisible,
-            boundsTransform = FolderSheetBoundsTransform,
-            zIndexInOverlay = 2f,
             clipInOverlayDuringTransition = OverlayClip(shape),
         )
     }
