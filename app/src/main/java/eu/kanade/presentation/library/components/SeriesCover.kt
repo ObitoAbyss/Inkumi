@@ -78,7 +78,6 @@ fun SeriesFolderCover(
                     data = request,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .seriesFolderSharedElement(seriesId = sharedSeriesId, isCustomCover = true)
                         .then(blurModifier),
                     shape = shape,
                     alpha = alpha,
@@ -102,7 +101,6 @@ fun SeriesFolderCover(
                     data = request,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .seriesFolderSharedElement(seriesId = sharedSeriesId, isCustomCover = true)
                         .then(blurModifier),
                     shape = shape,
                     alpha = alpha,

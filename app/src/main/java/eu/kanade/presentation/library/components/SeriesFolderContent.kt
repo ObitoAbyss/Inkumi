@@ -11,13 +11,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -60,7 +58,6 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import eu.kanade.core.preference.PreferenceMutableState
-import eu.kanade.presentation.util.seriesFolderSharedElement
 import eu.kanade.presentation.util.seriesFolderSheetSharedBounds
 import eu.kanade.tachiyomi.ui.library.LibraryDisplayEntry
 import eu.kanade.tachiyomi.ui.library.SeriesFolderPolicy
@@ -80,11 +77,12 @@ import tachiyomi.presentation.core.screens.EmptyScreenAction
 import tachiyomi.presentation.core.util.LocalCensorEnabled
 import tachiyomi.presentation.core.util.collectAsState
 import java.io.File
+import kotlin.math.ceil
 import kotlin.time.Duration.Companion.seconds
 
 /**
  * Hosts the Floating Sheet Series Folder above `LibraryToolbar` and `HomeScreen`'s bottom
- * navigation bar while remaining inside `MainActivity`'s `SharedTransitionLayout`.
+ * navigation bar while remaining inside `HomeRoute` (so `MangaRoute` always renders on top).
  */
 class SeriesFolderOverlayController {
     var content: (@Composable () -> Unit)? by mutableStateOf(null)
@@ -127,11 +125,35 @@ fun SeriesFolderContent(
     val displayMode by getDisplayMode()
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val maxSheetHeight = (configuration.screenHeightDp * 0.86f).dp
+    val maxSheetHeight = (configuration.screenHeightDp * 0.84f).dp
     val columns by remember(isLandscape) { getColumnsForOrientation(isLandscape) }
 
     val entries = remember(folder.members) {
         folder.members.map { LibraryDisplayEntry.MangaItem(item = it) }
+    }
+    val effectiveCols = if (columns > 0) {
+        columns
+    } else {
+        ((configuration.screenWidthDp - 36) / 128).coerceAtLeast(2)
+    }
+    val targetSheetHeight = remember(entries.size, effectiveCols, displayMode, configuration.screenWidthDp, maxSheetHeight) {
+        if (entries.isEmpty()) {
+            260.dp
+        } else {
+            val rows = ceil(entries.size / effectiveCols.toFloat()).toInt().coerceIn(1, 3)
+            val contentWidthDp = (configuration.screenWidthDp - 36f - 4f * (effectiveCols - 1)).coerceAtLeast(180f)
+            val cellWidthDp = contentWidthDp / effectiveCols
+            val rowHeightDp = when (displayMode) {
+                LibraryDisplayMode.List -> 60f
+                LibraryDisplayMode.ComfortableGridPanorama -> cellWidthDp * (2f / 3f) + 46f
+                LibraryDisplayMode.ComfortableGrid -> cellWidthDp * 1.5f + 46f
+                LibraryDisplayMode.CompactGrid,
+                LibraryDisplayMode.CoverOnlyGrid,
+                LibraryDisplayMode.StaggeredGrid,
+                -> cellWidthDp * 1.5f + 8f
+            }
+            (108f + rows * rowHeightDp).dp
+        }.coerceIn(220.dp, maxSheetHeight)
     }
 
     var isRefreshing by remember { mutableStateOf(false) }
@@ -191,6 +213,7 @@ fun SeriesFolderContent(
     val maxFanOffsetPx = with(LocalDensity.current) { (-24.dp).toPx() }
     val heroCount = matchMangaIds.size
     var placedHeroIds by remember(folder.seriesId, matchMangaIds) { mutableStateOf(emptySet<Long>()) }
+    var emptyHeroNotified by remember(folder.seriesId, matchMangaIds) { mutableStateOf(false) }
     val folderCardModifier: ((Int, Long) -> Modifier)? = if (reducedMotion) {
         null
     } else {
@@ -204,7 +227,7 @@ fun SeriesFolderContent(
                     }
                 } else {
                     val staggerIndex = (index - heroCount).coerceAtLeast(0).coerceAtMost(8)
-                    val staggerOffset = staggerIndex * 0.05f
+                    val staggerOffset = staggerIndex * 0.015f
                     Modifier.graphicsLayer {
                         val rawProgress = folderOpenProgress()
                         val p = ((rawProgress - staggerOffset) / (1f - staggerOffset).coerceAtLeast(0.01f))
@@ -239,28 +262,41 @@ fun SeriesFolderContent(
                 .padding(horizontal = 10.dp, vertical = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Surface(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .wrapContentHeight()
-                    .heightIn(min = 240.dp, max = maxSheetHeight)
-                    .seriesFolderSheetSharedBounds(
-                        seriesId = folder.seriesId,
-                        isSheet = true,
-                    )
+                    .height(targetSheetHeight)
                     .pointerInput(Unit) {
                         detectTapGestures {}
+                    }
+                    .onPlaced {
+                        if (matchMangaIds.isEmpty() && !emptyHeroNotified) {
+                            emptyHeroNotified = true
+                            onHeroTargetsPlaced()
+                        }
                     },
-                shape = RoundedCornerShape(24.dp),
-                color = sheetColor,
-                border = BorderStroke(1.dp, borderColor),
-                shadowElevation = 16.dp,
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
+                // Layer 1: Background surface morph only so LazyVerticalGrid is never squeezed.
+                Surface(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .seriesFolderSheetSharedBounds(
+                            seriesId = folder.seriesId,
+                            isSheet = true,
+                        ),
+                    shape = RoundedCornerShape(24.dp),
+                    color = sheetColor,
+                    border = BorderStroke(1.dp, borderColor),
+                    shadowElevation = 16.dp,
+                ) {}
+
+                // Layer 2: Full-width foreground content at deterministic dimensions.
+                Column(modifier = Modifier.fillMaxSize()) {
                     // Top drag pill
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .graphicsLayer { alpha = folderOpenProgress().coerceIn(0f, 1f) }
                             .padding(top = 10.dp, bottom = 6.dp),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -277,6 +313,7 @@ fun SeriesFolderContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .graphicsLayer { alpha = folderOpenProgress().coerceIn(0f, 1f) }
                             .padding(start = 16.dp, end = 4.dp, top = 2.dp, bottom = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -288,11 +325,6 @@ fun SeriesFolderContent(
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .size(width = 32.dp, height = 48.dp)
-                                    .seriesFolderSharedElement(
-                                        seriesId = folder.seriesId,
-                                        isCustomCover = true,
-                                        isDestination = true,
-                                    )
                                     .clip(MaterialTheme.shapes.extraSmall)
                                     .then(if (shouldCensor) Modifier.blur(16.dp) else Modifier),
                             )
@@ -392,9 +424,10 @@ fun SeriesFolderContent(
 
                     HorizontalDivider(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+                        modifier = Modifier.graphicsLayer { alpha = folderOpenProgress().coerceIn(0f, 1f) },
                     )
 
-                    Box(modifier = Modifier.weight(1f, fill = false).fillMaxWidth()) {
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         if (entries.isEmpty()) {
                             EmptyScreen(
                                 stringRes = KMR.strings.series_empty,
@@ -440,7 +473,6 @@ fun SeriesFolderContent(
                                             seriesFolderCustomCover = isCustomCover,
                                             seriesFolderMatchMangaIds = matchMangaIds,
                                             folderCardModifier = folderCardModifier,
-                                            fillMaxHeight = false,
                                         )
                                     }
 
@@ -463,7 +495,6 @@ fun SeriesFolderContent(
                                             seriesFolderCustomCover = isCustomCover,
                                             seriesFolderMatchMangaIds = matchMangaIds,
                                             folderCardModifier = folderCardModifier,
-                                            fillMaxHeight = false,
                                         )
                                     }
 
@@ -485,7 +516,6 @@ fun SeriesFolderContent(
                                             seriesFolderCustomCover = isCustomCover,
                                             seriesFolderMatchMangaIds = matchMangaIds,
                                             folderCardModifier = folderCardModifier,
-                                            fillMaxHeight = false,
                                         )
                                     }
 
@@ -508,7 +538,6 @@ fun SeriesFolderContent(
                                             seriesFolderCustomCover = isCustomCover,
                                             seriesFolderMatchMangaIds = matchMangaIds,
                                             folderCardModifier = folderCardModifier,
-                                            fillMaxHeight = false,
                                         )
                                     }
 
@@ -529,7 +558,6 @@ fun SeriesFolderContent(
                                             seriesFolderCustomCover = isCustomCover,
                                             seriesFolderMatchMangaIds = matchMangaIds,
                                             folderCardModifier = folderCardModifier,
-                                            fillMaxHeight = false,
                                         )
                                     }
                                 }

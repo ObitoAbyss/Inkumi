@@ -61,6 +61,8 @@ import eu.kanade.domain.ui.model.NavLabelMode
 import eu.kanade.domain.ui.model.NavTabId
 import eu.kanade.domain.ui.model.NavTabPolicy
 import eu.kanade.domain.ui.model.NavigationRailAlignment
+import eu.kanade.presentation.library.components.LocalSeriesFolderOverlayController
+import eu.kanade.presentation.library.components.SeriesFolderOverlayController
 import eu.kanade.presentation.util.LocalIsActiveTab
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.ui.browse.BrowseSwitchToExtensionEventKey
@@ -276,7 +278,12 @@ fun HomeScreen() {
         }
     }
 
-    Scaffold(
+    val seriesFolderOverlayController = remember { SeriesFolderOverlayController() }
+    CompositionLocalProvider(
+        LocalSeriesFolderOverlayController provides seriesFolderOverlayController,
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Scaffold(
         topBarScrollBehavior = rememberPinnedTopBarScrollBehavior(),
         startBar = {
             if (tabletUi) {
@@ -435,6 +442,9 @@ fun HomeScreen() {
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+        }
+            }
+            seriesFolderOverlayController.content?.invoke()
         }
     }
 
