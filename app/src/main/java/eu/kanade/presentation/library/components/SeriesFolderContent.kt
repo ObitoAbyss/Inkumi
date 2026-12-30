@@ -270,6 +270,7 @@ fun SeriesFolderContent(
     val useFolderMorph = sharedElementEnabled && !reducedMotion
     val useFadeUp = !sharedElementEnabled && !reducedMotion
     val isListMode = displayMode == LibraryDisplayMode.List
+    val hasCustomCover = customCoverRequest != null
 
     // Plain holders avoid snapshot writes on layout/scroll frames; only sheetMeasured triggers once.
     val sheetBoundsRef = remember(folder.seriesId, openNonce) { arrayOfNulls<Rect>(1) }
@@ -306,7 +307,7 @@ fun SeriesFolderContent(
         { if (!useFolderMorph) 1f else ((folderOpenProgress() - 0.55f) / 0.45f).coerceIn(0f, 1f) }
     }
 
-    val folderCardModifier: ((Int, Long) -> Modifier)? = if (!useFolderMorph || isListMode) {
+    val folderCardModifier: ((Int, Long) -> Modifier)? = if (!useFolderMorph || isListMode || hasCustomCover) {
         null
     } else {
         remember(folder.seriesId, openNonce, heroOrder, heroIndexMap, fanAssignments, folderOpenProgress, displayMode) {
@@ -595,7 +596,13 @@ fun SeriesFolderContent(
                                     }
                                 }
                                 .graphicsLayer {
-                                    if (useFolderMorph && isListMode) {
+                                    if (useFolderMorph && hasCustomCover) {
+                                        val p = folderOpenProgress().coerceIn(0f, 1f)
+                                        alpha = ((p - 0.35f) / 0.50f).coerceIn(0f, 1f)
+                                        val s = 0.94f + 0.06f * p
+                                        scaleX = s
+                                        scaleY = s
+                                    } else if (useFolderMorph && isListMode) {
                                         val p = folderOpenProgress().coerceIn(0f, 1f)
                                         alpha = ((p - 0.30f) / 0.65f).coerceIn(0f, 1f)
                                     }
@@ -966,20 +973,40 @@ fun SeriesFolderContent(
                             )
                         }
 
-                        // Custom-cover overlay fills the sheet 1:1 at p=0 and crossfades out as cards burst out behind it.
+                        // Custom-cover overlay matches sourceTileBounds aspect ratio at p=0 and crossfades out smoothly.
                         if (useFolderMorph && customCoverRequest != null) {
-                            AsyncImage(
-                                model = customCoverRequest,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
+                            BoxWithConstraints(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .zIndex(3f)
                                     .graphicsLayer {
-                                        alpha = (1f - folderOpenProgress().coerceIn(0f, 1f) * 1.8f).coerceIn(0f, 1f)
-                                    }
-                                    .then(if (shouldCensor) Modifier.blur(16.dp) else Modifier),
-                            )
+                                        val p = folderOpenProgress().coerceIn(0f, 1f)
+                                        alpha = if (p <= 0.25f) 1f else ((0.68f - p) / 0.43f).coerceIn(0f, 1f)
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                val src = ActiveSharedFolder.sourceTileBounds
+                                val dstW = with(density) { maxWidth.toPx() }
+                                val dstH = with(density) { maxHeight.toPx() }
+                                val fallbackRatio = if (isListMode) MangaCover.Square.ratio else MangaCover.Book.ratio
+                                val targetRatio = if (src != null && src.height > 0f) {
+                                    (src.width / src.height).coerceIn(0.2f, 5f)
+                                } else {
+                                    fallbackRatio
+                                }
+                                val coverH = if (dstW > 0f) dstW / targetRatio else dstH
+                                val coverHDp = with(density) { coverH.toDp() }
+                                val scaleYComp = if (coverH > 0f && dstH > 0f) dstH / coverH else 1f
+                                AsyncImage(
+                                    model = customCoverRequest,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .requiredSize(width = maxWidth, height = coverHDp)
+                                        .graphicsLayer { scaleY = scaleYComp }
+                                        .then(if (shouldCensor) Modifier.blur(16.dp) else Modifier),
+                                )
+                            }
                         } else if (useFolderMorph && isListMode) {
                             BoxWithConstraints(
                                 modifier = Modifier
