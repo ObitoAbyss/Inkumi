@@ -195,6 +195,7 @@ data object SettingsMangadexRoute : NavKey, SearchableRoute {
 
     @Composable
     fun SyncMangaDexDialog(
+        savedIndexes: Set<String>,
         onDismissRequest: () -> Unit,
         onSelectionConfirmed: (Set<String>) -> Unit,
     ) {
@@ -203,9 +204,13 @@ data object SettingsMangadexRoute : NavKey, SearchableRoute {
             resources.getStringArray(R.array.md_follows_options)
                 .drop(1)
         }
-        val selection = remember {
+        val selection = remember(savedIndexes, items.size) {
             List(items.size) { index ->
-                index == 0 || index == 5
+                if (savedIndexes.isEmpty()) {
+                    index == 0 || index == 5
+                } else {
+                    (index + 1).toString() in savedIndexes
+                }
             }.toMutableStateList()
         }
         AlertDialog(
@@ -268,6 +273,7 @@ data object SettingsMangadexRoute : NavKey, SearchableRoute {
         var dialogOpen by remember { mutableStateOf(false) }
         if (dialogOpen) {
             SyncMangaDexDialog(
+                savedIndexes = sourcePreferences.mangadexSyncToLibraryIndexes().get(),
                 onDismissRequest = { dialogOpen = false },
                 onSelectionConfirmed = { selectedIndexes ->
                     dialogOpen = false
