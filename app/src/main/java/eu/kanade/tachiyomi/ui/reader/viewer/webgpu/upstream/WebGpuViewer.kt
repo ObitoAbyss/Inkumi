@@ -2013,8 +2013,18 @@ open class WebGpuViewer(
             var preparedHeight = firstFrame.height
             if (!animated) {
                 enterPipelineStage(page, trace, PageStage.PREPARE)
-                if (readerPreferences.dualPageRotateToFit().get() && preparedWidth > preparedHeight) {
-                    val clockwise = !readerPreferences.dualPageRotateToFitInvert().get()
+                val rotateToFit = if (isContinuous) {
+                    readerPreferences.dualPageRotateToFitWebtoon().get()
+                } else {
+                    readerPreferences.dualPageRotateToFit().get()
+                }
+                if (rotateToFit && preparedWidth > preparedHeight) {
+                    val invertRotate = if (isContinuous) {
+                        readerPreferences.dualPageRotateToFitInvertWebtoon().get()
+                    } else {
+                        readerPreferences.dualPageRotateToFitInvert().get()
+                    }
+                    val clockwise = !invertRotate
                     preparedPixels = ImageUtil.rotateQuarter(
                         preparedPixels,
                         preparedWidth,

@@ -437,15 +437,17 @@ data object SettingsReaderRoute : NavKey, SearchableRoute {
                         .associateWith { stringResource(it.titleRes) }
                         .toImmutableMap(),
                     title = stringResource(KMR.strings.pref_webtoon_scale_type),
+                    subtitle = "%s (Legacy viewer only)",
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = readerPreferences.longStripGapSmartScale(),
                     title = stringResource(KMR.strings.pref_smart_scale_long_strip_gap),
+                    subtitle = "Legacy viewer only",
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = readerPreferences.pullToSwitchChapter(),
                     title = stringResource(KMR.strings.pref_pull_to_switch_chapter),
-                    subtitle = stringResource(KMR.strings.pref_pull_to_switch_chapter_summary),
+                    subtitle = "${stringResource(KMR.strings.pref_pull_to_switch_chapter_summary)} (Legacy viewer only)",
                 ),
                 // KMK <--
                 Preference.PreferenceItem.SliderPreference(
@@ -466,6 +468,7 @@ data object SettingsReaderRoute : NavKey, SearchableRoute {
                         ReaderPreferences.ReaderHideThreshold.LOWEST to stringResource(MR.strings.pref_lowest),
                     ),
                     title = stringResource(MR.strings.pref_hide_threshold),
+                    subtitle = "%s (Legacy viewer only)",
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = readerPreferences.cropBordersWebtoon(),
@@ -474,6 +477,7 @@ data object SettingsReaderRoute : NavKey, SearchableRoute {
                 Preference.PreferenceItem.SwitchPreference(
                     preference = dualPageSplitPref,
                     title = stringResource(MR.strings.pref_dual_page_split),
+                    subtitle = "Legacy viewer only",
                     onValueChanged = {
                         rotateToFitPref.set(false)
                         true
@@ -482,7 +486,7 @@ data object SettingsReaderRoute : NavKey, SearchableRoute {
                 Preference.PreferenceItem.SwitchPreference(
                     preference = readerPreferences.dualPageInvertWebtoon(),
                     title = stringResource(MR.strings.pref_dual_page_invert),
-                    subtitle = stringResource(MR.strings.pref_dual_page_invert_summary),
+                    subtitle = "${stringResource(MR.strings.pref_dual_page_invert_summary)} (Legacy viewer only)",
                     enabled = dualPageSplit,
                 ),
                 Preference.PreferenceItem.SwitchPreference(

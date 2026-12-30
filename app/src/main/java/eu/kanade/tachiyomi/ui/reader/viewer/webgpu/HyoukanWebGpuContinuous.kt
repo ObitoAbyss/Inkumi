@@ -13,6 +13,7 @@ internal fun WebGpuViewer.applyContinuousFeatureSettings() {
         screenWidth,
         readerPreferences.webtoonSidePadding().get(),
     )
+    state.pinchZoomEnabled = readerPreferences.webtoonPinchToZoomEnabled().get()
     state.pageGap = if (host.useGap) webgpuLongStrip.page.continuousGap / 100f else 0f
     state.homeScale = webgpuLongStrip.page.continuousMinWidth / 100f
     state.minScale = resolveContinuousMinScale(longStrip.zoomOutDisabled, state.homeScale)

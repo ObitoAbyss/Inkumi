@@ -114,6 +114,27 @@ internal fun WebGpuViewer.installHyoukanPresentation() {
         }
     }
     scope.launch {
+        readerPreferences.webtoonPinchToZoomEnabled().changes().collect {
+            if (isContinuous) {
+                applyContinuousFeatureSettings()
+            }
+        }
+    }
+    scope.launch {
+        readerPreferences.dualPageRotateToFitWebtoon().changes().collect {
+            if (isContinuous) {
+                onPageSettingsChanged()
+            }
+        }
+    }
+    scope.launch {
+        readerPreferences.dualPageRotateToFitInvertWebtoon().changes().collect {
+            if (isContinuous) {
+                onPageSettingsChanged()
+            }
+        }
+    }
+    scope.launch {
         readerPreferences.pagedDisableZoomIn().changes().collect {
             if (!isContinuous) {
                 reapplyDoubleTapZoomPolicy()
