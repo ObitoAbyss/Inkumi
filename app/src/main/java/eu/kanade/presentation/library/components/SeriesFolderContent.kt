@@ -1,7 +1,6 @@
 package eu.kanade.presentation.library.components
 
 import android.content.res.Configuration
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.Close
@@ -46,10 +45,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
@@ -235,10 +240,12 @@ fun SeriesFolderContent(
     val heroIndexMap = remember(heroOrder) {
         heroOrder.withIndex().associate { (index, id) -> id to index }
     }
-    val cornerRadiusStartPx = with(density) { 11.dp.toPx() }
+    val cornerRadiusStartPx = with(density) { 4.dp.toPx() }
     val cornerRadiusEndPx = with(density) { 24.dp.toPx() }
     val shadowElevationMaxPx = with(density) { 16.dp.toPx() }
     val cellPadPx = with(density) { 4.dp.toPx() }
+    val collageGapPx = with(density) { 1.5.dp.toPx() }
+    val borderWidthPx = with(density) { 1.dp.toPx() }
 
     val sharedElementEnabled = LocalSharedElementEnabled.current
     val useFolderMorph = sharedElementEnabled && !reducedMotion
@@ -316,7 +323,9 @@ fun SeriesFolderContent(
                         if (isHero) {
                             val src = ActiveSharedFolder.sourceTileBounds
                             if (src != null && cardRect != null && cardRect.width > 0f && cardRect.height > 0f && sheetW > 0f && sheetH > 0f) {
-                                val originRect = heroOriginRect(heroIndex, heroOrder.size, sheetW, sheetH)
+                                val gapX = if (src.width > 0f) collageGapPx * (sheetW / src.width) else 0f
+                                val gapY = if (src.height > 0f) collageGapPx * (sheetH / src.height) else 0f
+                                val originRect = heroOriginRect(heroIndex, heroOrder.size, sheetW, sheetH, gapX, gapY)
                                 val isList = displayMode == LibraryDisplayMode.List
                                 val coverW = if (isList) {
                                     cardRect.width
@@ -351,7 +360,10 @@ fun SeriesFolderContent(
                                 .coerceIn(0f, 1f)
                             if (cardRect != null && sheetW > 0f && sheetH > 0f) {
                                 val originCenter = if (assignedHeroIndex != null && heroOrder.isNotEmpty()) {
-                                    heroOriginRect(assignedHeroIndex, heroOrder.size, sheetW, sheetH).center
+                                    val src = ActiveSharedFolder.sourceTileBounds
+                                    val gapX = if (src != null && src.width > 0f) collageGapPx * (sheetW / src.width) else 0f
+                                    val gapY = if (src != null && src.height > 0f) collageGapPx * (sheetH / src.height) else 0f
+                                    heroOriginRect(assignedHeroIndex, heroOrder.size, sheetW, sheetH, gapX, gapY).center
                                 } else {
                                     Offset(sheetW / 2f, sheetH / 2f)
                                 }
@@ -416,7 +428,11 @@ fun SeriesFolderContent(
                                 translationX = 0f
                                 translationY = (1f - rawP) * liftPx
                                 alpha = p
-                                shape = RoundedCornerShape(24.dp)
+                                val safeS = s.coerceAtLeast(0.05f)
+                                shape = GenericShape { shapeSize, _ ->
+                                    val r = (cornerRadiusEndPx / safeS).coerceAtMost(minOf(shapeSize.width, shapeSize.height) / 2f)
+                                    addRoundRect(RoundRect(Rect(Offset.Zero, shapeSize), CornerRadius(r, r)))
+                                }
                                 shadowElevation = shadowElevationMaxPx * p
                                 clip = true
                             } else if (useFolderMorph) {
@@ -437,9 +453,14 @@ fun SeriesFolderContent(
                                     scaleY = s
                                     alpha = p
                                 }
-                                val avgScale = ((scaleX + scaleY) * 0.5f).coerceAtLeast(0.05f)
+                                val safeScaleX = scaleX.coerceAtLeast(0.05f)
+                                val safeScaleY = scaleY.coerceAtLeast(0.05f)
                                 val cornerPx = cornerRadiusStartPx + (cornerRadiusEndPx - cornerRadiusStartPx) * p
-                                shape = RoundedCornerShape(cornerPx / avgScale)
+                                shape = GenericShape { shapeSize, _ ->
+                                    val rx = (cornerPx / safeScaleX).coerceAtMost(shapeSize.width / 2f)
+                                    val ry = (cornerPx / safeScaleY).coerceAtMost(shapeSize.height / 2f)
+                                    addRoundRect(RoundRect(Rect(Offset.Zero, shapeSize), CornerRadius(rx, ry)))
+                                }
                                 shadowElevation = shadowElevationMaxPx * p
                                 clip = true
                             } else {
@@ -448,7 +469,10 @@ fun SeriesFolderContent(
                                 translationX = 0f
                                 translationY = 0f
                                 alpha = 1f
-                                shape = RoundedCornerShape(24.dp)
+                                shape = GenericShape { shapeSize, _ ->
+                                    val r = cornerRadiusEndPx.coerceAtMost(minOf(shapeSize.width, shapeSize.height) / 2f)
+                                    addRoundRect(RoundRect(Rect(Offset.Zero, shapeSize), CornerRadius(r, r)))
+                                }
                                 shadowElevation = shadowElevationMaxPx
                                 clip = true
                             }
@@ -456,12 +480,63 @@ fun SeriesFolderContent(
                         .pointerInput(Unit) {
                             detectTapGestures {}
                         },
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RectangleShape,
                     color = sheetColor,
-                    border = BorderStroke(1.dp, borderColor),
+                    border = null,
                     shadowElevation = 0.dp,
                 ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .drawWithContent {
+                                drawContent()
+                                val rawP = folderOpenProgress()
+                                val p = rawP.coerceIn(0f, 1f)
+                                if (p > 0.05f) {
+                                    val src = ActiveSharedFolder.sourceTileBounds
+                                    val dst = sheetBoundsRef[0]
+                                    val sx: Float
+                                    val sy: Float
+                                    val cornerPx: Float
+                                    if (useFadeUp) {
+                                        val s = (0.94f + 0.06f * rawP).coerceAtLeast(0.05f)
+                                        sx = s
+                                        sy = s
+                                        cornerPx = cornerRadiusEndPx
+                                    } else if (useFolderMorph && src != null && dst != null && dst.width > 0f && dst.height > 0f) {
+                                        val sx0 = (src.width / dst.width).coerceAtLeast(0.05f)
+                                        val sy0 = (src.height / dst.height).coerceAtLeast(0.05f)
+                                        sx = (sx0 + (1f - sx0) * rawP).coerceAtLeast(0.05f)
+                                        sy = (sy0 + (1f - sy0) * rawP).coerceAtLeast(0.05f)
+                                        cornerPx = cornerRadiusStartPx + (cornerRadiusEndPx - cornerRadiusStartPx) * p
+                                    } else if (useFolderMorph) {
+                                        val s = (0.85f + 0.15f * rawP).coerceAtLeast(0.05f)
+                                        sx = s
+                                        sy = s
+                                        cornerPx = cornerRadiusStartPx + (cornerRadiusEndPx - cornerRadiusStartPx) * p
+                                    } else {
+                                        sx = 1f
+                                        sy = 1f
+                                        cornerPx = cornerRadiusEndPx
+                                    }
+                                    val avgScale = ((sx + sy) * 0.5f).coerceAtLeast(0.05f)
+                                    val strokePx = borderWidthPx / avgScale
+                                    val halfStroke = strokePx * 0.5f
+                                    val rx = (cornerPx / sx).coerceAtMost(size.width / 2f)
+                                    val ry = (cornerPx / sy).coerceAtMost(size.height / 2f)
+                                    drawRoundRect(
+                                        color = borderColor.copy(alpha = borderColor.alpha * p),
+                                        topLeft = Offset(halfStroke, halfStroke),
+                                        size = Size(
+                                            (size.width - strokePx).coerceAtLeast(0f),
+                                            (size.height - strokePx).coerceAtLeast(0f),
+                                        ),
+                                        cornerRadius = CornerRadius(rx, ry),
+                                        style = Stroke(width = strokePx),
+                                    )
+                                }
+                            },
+                    ) {
                         // Grid fills the full sheet so hero cards can fly to all 4 quadrants without viewport clipping.
                         Box(
                             modifier = Modifier
@@ -771,24 +846,29 @@ private fun heroOriginRect(
     heroCount: Int,
     sheetWidth: Float,
     sheetHeight: Float,
+    gapX: Float = 0f,
+    gapY: Float = 0f,
 ): Rect = when {
     heroCount <= 1 -> Rect(0f, 0f, sheetWidth, sheetHeight)
     heroCount == 2 -> {
-        val halfW = sheetWidth / 2f
+        val midX = sheetWidth / 2f
+        val halfGapX = gapX * 0.5f
         if (heroIndex == 0) {
-            Rect(0f, 0f, halfW, sheetHeight)
+            Rect(0f, 0f, (midX - halfGapX).coerceAtLeast(0f), sheetHeight)
         } else {
-            Rect(halfW, 0f, sheetWidth, sheetHeight)
+            Rect((midX + halfGapX).coerceAtMost(sheetWidth), 0f, sheetWidth, sheetHeight)
         }
     }
     else -> {
-        val halfW = sheetWidth / 2f
-        val halfH = sheetHeight / 2f
+        val midX = sheetWidth / 2f
+        val midY = sheetHeight / 2f
+        val halfGapX = gapX * 0.5f
+        val halfGapY = gapY * 0.5f
         when (heroIndex) {
-            0 -> Rect(0f, 0f, halfW, halfH)
-            1 -> Rect(halfW, 0f, sheetWidth, halfH)
-            2 -> Rect(0f, halfH, halfW, sheetHeight)
-            else -> Rect(halfW, halfH, sheetWidth, sheetHeight)
+            0 -> Rect(0f, 0f, (midX - halfGapX).coerceAtLeast(0f), (midY - halfGapY).coerceAtLeast(0f))
+            1 -> Rect((midX + halfGapX).coerceAtMost(sheetWidth), 0f, sheetWidth, (midY - halfGapY).coerceAtLeast(0f))
+            2 -> Rect(0f, (midY + halfGapY).coerceAtMost(sheetHeight), (midX - halfGapX).coerceAtLeast(0f), sheetHeight)
+            else -> Rect((midX + halfGapX).coerceAtMost(sheetWidth), (midY + halfGapY).coerceAtMost(sheetHeight), sheetWidth, sheetHeight)
         }
     }
 }
