@@ -577,7 +577,7 @@ class DiscordRPCService : Service() {
         // KMK -->
         private fun buildReadingState(context: Context, readerData: ReaderData, showChapter: Boolean): String? {
             val pagePart = when {
-                !connectionsPreferences.discordShowPageProgress().get() -> null
+                !showChapter || !connectionsPreferences.discordShowPageProgress().get() -> null
                 readerData.currentPage == null || readerData.totalPages == null -> null
                 else -> context.stringResource(
                     KMR.strings.discord_page_progress,
