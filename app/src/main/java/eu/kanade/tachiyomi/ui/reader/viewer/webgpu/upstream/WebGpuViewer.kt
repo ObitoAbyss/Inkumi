@@ -975,8 +975,13 @@ open class WebGpuViewer(
         // KMK --> Reviewed Hyoukan compatibility hook; see FEATURE_LEDGER.md.
         val naturalLeft = if (page.spreadPosition == SpreadPosition.LEFT) imagePage else partnerImagePage
         val naturalRight = if (page.spreadPosition == SpreadPosition.RIGHT) imagePage else partnerImagePage
-        val left = if (readerPreferences.dualPageInvertPaged().get()) naturalRight else naturalLeft
-        val right = if (readerPreferences.dualPageInvertPaged().get()) naturalLeft else naturalRight
+        val shouldInvert = if (readerPreferences.dualPageSplitPaged().get()) {
+            readerPreferences.dualPageInvertPaged().get()
+        } else {
+            webgpuPaged.page.invertDoublePages
+        }
+        val left = if (shouldInvert) naturalRight else naturalLeft
+        val right = if (shouldInvert) naturalLeft else naturalRight
         // KMK <--
 
         // Reuse existing spread if the sides match - preserves transform state
@@ -2300,6 +2305,7 @@ open class WebGpuViewer(
             image.height,
             screenW,
             screenH.toInt(),
+            landscapeZoomType = webgpuPaged.page.landscapeZoomType,
         ) ?: return false
         // KMK <--
 

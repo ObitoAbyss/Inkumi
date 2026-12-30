@@ -123,6 +123,8 @@ internal class WebGpuSettingsBridge(
         webGpuSources() + listOf(
             preferences.dualPageSplitPaged(),
             preferences.dualPageInvertPaged(),
+            preferences.invertDoublePages(),
+            preferences.landscapeZoomType(),
             preferences.dualPageRotateToFit(),
             preferences.dualPageRotateToFitInvert(),
             preferences.dualPageMatchHeights(),
@@ -148,6 +150,8 @@ internal class WebGpuSettingsBridge(
                 cutoutMode = cutoutMode().get(),
                 cutoutModeDual = cutoutModeDual().get(),
                 cropInsteadOfZoom = cropInsteadOfZoom.get(),
+                landscapeZoomType = landscapeZoomType().get(),
+                invertDoublePages = invertDoublePages().get(),
             ),
             common = commonSettings(isContinuous = false),
         )

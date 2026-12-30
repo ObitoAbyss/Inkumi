@@ -2,6 +2,7 @@
 package eu.kanade.tachiyomi.ui.reader.viewer.webgpu
 
 import ca.mpreg.webgpuviewer.viewer.ImagePage
+import eu.kanade.tachiyomi.ui.reader.setting.ReaderPreferences
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView.ZoomStartPosition
 
 internal fun resolveZoomStartPosition(prefValue: Int, isReversed: Boolean): ZoomStartPosition = when (prefValue) {
@@ -48,6 +49,7 @@ internal fun resolveWideZoomScale(
     imageHeight: Int,
     screenWidth: Int,
     screenHeight: Int,
+    landscapeZoomType: ReaderPreferences.LandscapeZoomScaleType = ReaderPreferences.LandscapeZoomScaleType.DOUBLE,
 ): Float? {
     if (screenWidth <= 0 || screenHeight <= 0) return null
     if (trimWidth <= 0 || trimHeight <= 0 || imageWidth <= 0 || imageHeight <= 0) return null
@@ -58,7 +60,11 @@ internal fun resolveWideZoomScale(
     )
     if (aspectRatio < WIDE_PAGE_MIN_ASPECT) return null
     if (aspectRatio <= 2f * screenWidth.toFloat() / screenHeight) return null
-    return (screenWidth.toFloat() / (trimWidth / 2f)).takeIf { it.isFinite() && it > 0f }
+    val scale = when (landscapeZoomType) {
+        ReaderPreferences.LandscapeZoomScaleType.DOUBLE -> screenWidth.toFloat() / (trimWidth / 2f)
+        ReaderPreferences.LandscapeZoomScaleType.FIT -> screenHeight.toFloat() / trimHeight
+    }
+    return scale.takeIf { it.isFinite() && it > 0f }
 }
 
 internal fun resolveCutoutHomeY(

@@ -20,5 +20,8 @@ data class WebGpuPagedSettings(
         val cutoutMode: ReaderPreferences.CutoutMode,
         val cutoutModeDual: ReaderPreferences.CutoutMode,
         val cropInsteadOfZoom: Boolean,
+        val landscapeZoomType: ReaderPreferences.LandscapeZoomScaleType =
+            ReaderPreferences.LandscapeZoomScaleType.FIT,
+        val invertDoublePages: Boolean = false,
     )
 }

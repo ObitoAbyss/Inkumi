@@ -971,7 +971,7 @@ data object SettingsReaderRoute : NavKey, SearchableRoute {
                         .toMap()
                         .toImmutableMap(),
                     title = stringResource(SYMR.strings.center_margin),
-                    subtitle = stringResource(SYMR.strings.pref_center_margin_summary),
+                    subtitle = "${stringResource(SYMR.strings.pref_center_margin_summary)} (Legacy viewer only)",
                 ),
                 Preference.PreferenceItem.ListPreference(
                     preference = readerPreferences.archiveReaderMode(),
