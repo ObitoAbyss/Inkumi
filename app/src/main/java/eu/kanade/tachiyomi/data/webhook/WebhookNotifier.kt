@@ -141,8 +141,14 @@ class WebhookNotifier(
     }.getOrNull()
     // KMK <--
 
-    suspend fun sendTest() {
-        sendToAll(
+    sealed interface TestResult {
+        data object NoUrlConfigured : TestResult
+        data object Success : TestResult
+        data class Failure(val reason: String) : TestResult
+    }
+
+    suspend fun sendTest(): TestResult {
+        return sendToAll(
             WebhookEvent.CHAPTER_READ,
             mapOf(
                 "message" to "This is a test notification",
@@ -161,23 +167,37 @@ class WebhookNotifier(
         // KMK -->
         coverUrl: String?,
         // KMK <--
-    ) {
+    ): TestResult {
         val discordUrl = webhookPreferences.discordWebhookUrl().get()
         val genericUrl = webhookPreferences.genericWebhookUrl().get()
 
+        if (discordUrl.isBlank() && genericUrl.isBlank()) {
+            return TestResult.NoUrlConfigured
+        }
+
+        val failures = mutableListOf<String>()
         if (discordUrl.isNotBlank()) {
             // KMK -->
-            post(discordUrl, json.encodeToString(buildDiscordPayload(event, data, coverUrl)))
+            post(discordUrl, json.encodeToString(buildDiscordPayload(event, data, coverUrl)))?.let {
+                failures += "Discord: ${it.message ?: it::class.simpleName}"
+            }
             // KMK <--
         }
         if (genericUrl.isNotBlank()) {
             // KMK -->
-            post(genericUrl, json.encodeToString(buildGenericPayload(event, data, coverUrl)))
+            post(genericUrl, json.encodeToString(buildGenericPayload(event, data, coverUrl)))?.let {
+                failures += "Generic: ${it.message ?: it::class.simpleName}"
+            }
             // KMK <--
+        }
+        return if (failures.isEmpty()) {
+            TestResult.Success
+        } else {
+            TestResult.Failure(failures.joinToString("; "))
         }
     }
 
-    private suspend fun post(url: String, payload: String) {
+    private suspend fun post(url: String, payload: String): Throwable? =
         runCatching {
             networkHelper.client.newCall(
                 Request.Builder()
@@ -187,8 +207,7 @@ class WebhookNotifier(
             ).awaitSuccess()
         }.onFailure {
             logcat(LogPriority.WARN) { "Failed to deliver webhook payload: ${it.message}" }
-        }
-    }
+        }.exceptionOrNull()
 
     private fun buildDiscordPayload(
         event: WebhookEvent,

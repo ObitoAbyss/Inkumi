@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.navigation3.runtime.NavKey
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.framework.toItems
+import eu.kanade.tachiyomi.data.webhook.WebhookNotifier
 import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableMap
@@ -71,8 +72,17 @@ data object SettingsWebhookRoute : NavKey, SearchableRoute {
                         title = stringResource(KMR.strings.pref_webhook_test),
                         onClick = {
                             scope.launchUI {
-                                webhookNotifier.sendTest()
-                                context.toast(KMR.strings.webhook_test_sent)
+                                when (val result = webhookNotifier.sendTest()) {
+                                    WebhookNotifier.TestResult.NoUrlConfigured -> {
+                                        context.toast("No webhook URL configured")
+                                    }
+                                    WebhookNotifier.TestResult.Success -> {
+                                        context.toast(KMR.strings.webhook_test_sent)
+                                    }
+                                    is WebhookNotifier.TestResult.Failure -> {
+                                        context.toast("Webhook test failed: ${result.reason}")
+                                    }
+                                }
                             }
                         },
                     ),
