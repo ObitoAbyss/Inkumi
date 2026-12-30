@@ -52,6 +52,8 @@ data object SettingsBrowseRoute : NavKey, SearchableRoute {
 
         // SY -->
         val uiPreferences = remember { globalAppGraph.uiPreferences }
+        val relatedMangasEnabled by sourcePreferences.relatedMangas().collectAsState()
+        val expandRelatedMangas by uiPreferences.expandRelatedMangas().collectAsState()
         // SY <--
         return listOf(
             // SY -->
@@ -73,6 +75,7 @@ data object SettingsBrowseRoute : NavKey, SearchableRoute {
                     Preference.PreferenceItem.SwitchPreference(
                         preference = uiPreferences.relatedMangasInOverflow(),
                         dependsOn = PreferenceDependency(uiPreferences.expandRelatedMangas(), invert = true),
+                        enabled = relatedMangasEnabled && !expandRelatedMangas,
                         title = stringResource(KMR.strings.put_related_mangas_in_overflow),
                         subtitle = stringResource(KMR.strings.put_related_mangas_in_overflow_summary),
                     ),
@@ -128,6 +131,17 @@ data object SettingsBrowseRoute : NavKey, SearchableRoute {
                         title = stringResource(SYMR.strings.pref_local_source_hidden_folders),
                         subtitle = stringResource(SYMR.strings.pref_local_source_hidden_folders_summery),
                     ),
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = sourcePreferences.hideInLibraryItems(),
+                        title = stringResource(MR.strings.pref_hide_in_library_items),
+                    ),
+                    Preference.PreferenceItem.TextPreference(
+                        title = stringResource(MR.strings.extensionStores),
+                        subtitle = pluralStringResource(MR.plurals.num_repos, reposCount.toInt(), reposCount),
+                        onClick = {
+                            backStack.add(ExtensionStoresRoute())
+                        },
+                    ),
                 ),
             ),
             Preference.PreferenceGroup(
@@ -157,22 +171,6 @@ data object SettingsBrowseRoute : NavKey, SearchableRoute {
                 ),
             ),
             // SY <--
-            Preference.PreferenceGroup(
-                title = stringResource(MR.strings.label_sources),
-                preferenceItems = persistentListOf(
-                    Preference.PreferenceItem.SwitchPreference(
-                        preference = sourcePreferences.hideInLibraryItems(),
-                        title = stringResource(MR.strings.pref_hide_in_library_items),
-                    ),
-                    Preference.PreferenceItem.TextPreference(
-                        title = stringResource(MR.strings.extensionStores),
-                        subtitle = pluralStringResource(MR.plurals.num_repos, reposCount.toInt(), reposCount),
-                        onClick = {
-                            backStack.add(ExtensionStoresRoute())
-                        },
-                    ),
-                ),
-            ),
             Preference.PreferenceGroup(
                 title = stringResource(MR.strings.pref_category_extensions),
                 preferenceItems = persistentListOf(
