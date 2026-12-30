@@ -238,10 +238,11 @@ fun SeriesFolderContent(
     val cornerRadiusStartPx = with(density) { 11.dp.toPx() }
     val cornerRadiusEndPx = with(density) { 24.dp.toPx() }
     val shadowElevationMaxPx = with(density) { 16.dp.toPx() }
+    val cellPadPx = with(density) { 4.dp.toPx() }
 
     val sharedElementEnabled = LocalSharedElementEnabled.current
     val useFolderMorph = sharedElementEnabled && !reducedMotion
-    val useSlideUpSheet = !sharedElementEnabled && !reducedMotion
+    val useFadeUp = !sharedElementEnabled && !reducedMotion
 
     // Plain holders avoid snapshot writes on layout/scroll frames; only sheetMeasured triggers once.
     val sheetBoundsRef = remember(folder.seriesId, openNonce) { arrayOfNulls<Rect>(1) }
@@ -317,13 +318,18 @@ fun SeriesFolderContent(
                             if (src != null && cardRect != null && cardRect.width > 0f && cardRect.height > 0f && sheetW > 0f && sheetH > 0f) {
                                 val originRect = heroOriginRect(heroIndex, heroOrder.size, sheetW, sheetH)
                                 val isList = displayMode == LibraryDisplayMode.List
+                                val coverW = if (isList) {
+                                    cardRect.width
+                                } else {
+                                    (cardRect.width - cellPadPx * 2f).coerceAtLeast(1f)
+                                }
                                 val coverH = if (isList) {
                                     cardRect.height
                                 } else {
-                                    (cardRect.width / MangaCover.Book.ratio).coerceIn(1f, cardRect.height)
+                                    (coverW / MangaCover.Book.ratio).coerceIn(1f, cardRect.height)
                                 }
                                 transformOrigin = if (isList) TransformOrigin.Center else TransformOrigin(0.5f, 0f)
-                                val sx0 = (originRect.width / cardRect.width).coerceAtLeast(0.05f)
+                                val sx0 = (originRect.width / coverW).coerceAtLeast(0.05f)
                                 val sy0 = (originRect.height / coverH).coerceAtLeast(0.05f)
                                 scaleX = (sx0 + (1f - sx0) * rawP).coerceAtLeast(0.05f)
                                 scaleY = (sy0 + (1f - sy0) * rawP).coerceAtLeast(0.05f)
@@ -331,7 +337,7 @@ fun SeriesFolderContent(
                                 translationY = if (isList) {
                                     (1f - rawP) * (originRect.center.y - cardRect.center.y)
                                 } else {
-                                    (1f - rawP) * (originRect.top - cardRect.top)
+                                    (1f - rawP) * (originRect.top - (cardRect.top + cellPadPx))
                                 }
                                 alpha = 1f
                             } else {
@@ -374,16 +380,11 @@ fun SeriesFolderContent(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(
-                    start = if (useSlideUpSheet) 8.dp else 10.dp,
-                    end = if (useSlideUpSheet) 8.dp else 10.dp,
-                    top = 12.dp,
-                    bottom = if (useSlideUpSheet) 8.dp else 12.dp,
-                )
+                .padding(horizontal = 10.dp, vertical = 12.dp)
                 .graphicsLayer {
                     alpha = if (!useFolderMorph || sheetMeasured) 1f else 0f
                 },
-            contentAlignment = if (useSlideUpSheet) Alignment.BottomCenter else Alignment.Center,
+            contentAlignment = Alignment.Center,
         ) {
             // Static outer Box records the untransformed target sheet bounds in root coordinates.
             Box(
@@ -406,12 +407,15 @@ fun SeriesFolderContent(
                         .graphicsLayer {
                             val rawP = folderOpenProgress()
                             val p = rawP.coerceIn(0f, 1f)
-                            if (useSlideUpSheet) {
-                                scaleX = 1f
-                                scaleY = 1f
+                            if (useFadeUp) {
+                                val liftPx = 28.dp.toPx()
+                                val s = (0.94f + 0.06f * rawP).coerceAtLeast(0.05f)
+                                transformOrigin = TransformOrigin.Center
+                                scaleX = s
+                                scaleY = s
                                 translationX = 0f
-                                translationY = (1f - rawP) * (size.height + 64.dp.toPx())
-                                alpha = (p * 1.8f).coerceIn(0f, 1f)
+                                translationY = (1f - rawP) * liftPx
+                                alpha = p
                                 shape = RoundedCornerShape(24.dp)
                                 shadowElevation = shadowElevationMaxPx * p
                                 clip = true

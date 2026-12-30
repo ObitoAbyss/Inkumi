@@ -252,9 +252,9 @@ fun LibraryTab() {
                 )
             }
             ActiveSharedFolder.markOverlayReady(false)
+            withFrameNanos {}
             retainedFolder = null
             lastOpenedSeriesId = null
-            withFrameNanos {}
             if (retainedFolder == null && ActiveSharedFolder.groupCategoryId == null) {
                 ActiveSharedFolder.clear()
             }

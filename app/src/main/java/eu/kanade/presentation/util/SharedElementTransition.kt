@@ -201,11 +201,13 @@ object ActiveSharedFolder {
         this.seriesId = null
     }
 
-    /** Marks the series folder as actively closing while refreshing tile bounds if still attached. */
+    /** Marks the series folder as actively closing without overwriting bounds captured at 1.0f scale. */
     fun beginSeriesClose(seriesId: Long) {
         this.seriesId = seriesId
         this.openSeriesId = seriesId
-        this.sourceTileBounds = captureTileBounds(seriesId) ?: this.sourceTileBounds
+        if (this.sourceTileBounds == null) {
+            this.sourceTileBounds = captureTileBounds(seriesId)
+        }
     }
 
     fun selectGroup(categoryId: Long, previewMangaIds: Set<Long>) {
@@ -239,12 +241,14 @@ const val FOLDER_FADE_OUT_MS = 280
 fun folderOpenSpringFloat() = spring<Float>(
     dampingRatio = 0.84f,
     stiffness = 240f,
+    visibilityThreshold = 0.001f,
 )
 
 /** Spring for Floating Sheet Series Folder close animation (crisper, calm tuck-back). */
 fun folderCloseSpringFloat() = spring<Float>(
     dampingRatio = 0.90f,
     stiffness = 310f,
+    visibilityThreshold = 0.001f,
 )
 
 /** Stable shared-element key for a manga cover transitioning to/from `MangaRoute` at [depth]. */
