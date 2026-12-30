@@ -510,6 +510,10 @@ internal fun getDeveloperToolsGroup(): Preference.PreferenceGroup {
                     stringResource(MR.strings.app_name),
                     "Komga",
                 ),
+                onValueChanged = {
+                    context.toast(MR.strings.requires_app_restart)
+                    true
+                },
             ),
             // KMK <--
             Preference.PreferenceItem.ListPreference(

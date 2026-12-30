@@ -347,13 +347,15 @@ internal fun NovelTypographyPage(
 
     // KMK --> How deep that indent goes, Moon+ Reader's `indent_length`: the depth the indent rule
     // emits. Only meaningful while the indent is on, and the slider says so by sitting under it.
-    PrefSliderItem(
-        label = stringResource(KMR.strings.pref_novel_indent_length),
-        value = percent(typography.paragraphIndentLengthEm / NovelTypography.MAX_INDENT_LENGTH_EM),
-        valueRange = 0..percent(1f),
-        valueString = { decimal(it / 100f * NovelTypography.MAX_INDENT_LENGTH_EM) + "em" },
-        onChange = { novelPrefs.paragraphIndentLength.set(it / 100f * NovelTypography.MAX_INDENT_LENGTH_EM) },
-    )
+    if (typography.paragraphIndent == true) {
+        PrefSliderItem(
+            label = stringResource(KMR.strings.pref_novel_indent_length),
+            value = percent(typography.paragraphIndentLengthEm / NovelTypography.MAX_INDENT_LENGTH_EM),
+            valueRange = 0..percent(1f),
+            valueString = { decimal(it / 100f * NovelTypography.MAX_INDENT_LENGTH_EM) + "em" },
+            onChange = { novelPrefs.paragraphIndentLength.set(it / 100f * NovelTypography.MAX_INDENT_LENGTH_EM) },
+        )
+    }
     // KMK <--
 
     // Bold body text. On, the sheet emits a real `font-weight: 700 !important` — which is why the
@@ -528,14 +530,17 @@ internal fun NovelTypographyPage(
     // Collected, not `.get()`: a read during composition samples the store once and never
     // recomposes, so the slider could not move and the row only showed the dragged value after the
     // sheet was closed and reopened.
-    val autoScrollSpeedDp by novelPrefs.autoScrollSpeedDp.collectAsState()
-    PrefSliderItem(
-        label = stringResource(KMR.strings.pref_novel_auto_scroll_speed),
-        value = autoScrollSpeedDp,
-        valueRange = 10..240,
-        valueString = { stringResource(KMR.strings.novel_auto_scroll_speed_value, it) },
-        onChange = { novelPrefs.autoScrollSpeedDp.set(it) },
-    )
+    val autoScrollEnabled by novelPrefs.autoScrollEnabled.collectAsState()
+    if (autoScrollEnabled) {
+        val autoScrollSpeedDp by novelPrefs.autoScrollSpeedDp.collectAsState()
+        PrefSliderItem(
+            label = stringResource(KMR.strings.pref_novel_auto_scroll_speed),
+            value = autoScrollSpeedDp,
+            valueRange = 10..240,
+            valueString = { stringResource(KMR.strings.novel_auto_scroll_speed_value, it) },
+            onChange = { novelPrefs.autoScrollSpeedDp.set(it) },
+        )
+    }
 
     // KMK --> Read-aloud. The toggle only *offers* the feature (the speak action is explicit, in
     // the sheet's behaviour section); the rate applies from the next utterance.
@@ -543,14 +548,17 @@ internal fun NovelTypographyPage(
         label = stringResource(KMR.strings.pref_novel_tts),
         pref = novelPrefs.ttsEnabled,
     )
-    val ttsRate by novelPrefs.ttsRate.collectAsState()
-    PrefFloatSliderItem(
-        label = stringResource(KMR.strings.pref_novel_tts_rate),
-        value = ttsRate,
-        valueRange = 0.5f..3.0f,
-        valueString = { stringResource(KMR.strings.novel_tts_rate_value, decimal(it)) },
-        onChange = { novelPrefs.ttsRate.set(it) },
-    )
+    val ttsEnabled by novelPrefs.ttsEnabled.collectAsState()
+    if (ttsEnabled) {
+        val ttsRate by novelPrefs.ttsRate.collectAsState()
+        PrefFloatSliderItem(
+            label = stringResource(KMR.strings.pref_novel_tts_rate),
+            value = ttsRate,
+            valueRange = 0.5f..3.0f,
+            valueString = { stringResource(KMR.strings.novel_tts_rate_value, decimal(it)) },
+            onChange = { novelPrefs.ttsRate.set(it) },
+        )
+    }
     // KMK <--
 
     // ---------------------------------------------------------------- page turn
@@ -567,14 +575,16 @@ internal fun NovelTypographyPage(
             )
         }
     }
-    val pageTurnSpeedMs by novelPrefs.pageTurnSpeedMs.collectAsState()
-    PrefSliderItem(
-        label = stringResource(KMR.strings.pref_novel_page_turn_speed),
-        value = pageTurnSpeedMs,
-        valueRange = 80..600,
-        valueString = { stringResource(KMR.strings.novel_page_turn_speed_value, it) },
-        onChange = { novelPrefs.pageTurnSpeedMs.set(it) },
-    )
+    if (pageTurn != PageTurnAnimation.NONE.ordinal) {
+        val pageTurnSpeedMs by novelPrefs.pageTurnSpeedMs.collectAsState()
+        PrefSliderItem(
+            label = stringResource(KMR.strings.pref_novel_page_turn_speed),
+            value = pageTurnSpeedMs,
+            valueRange = 80..600,
+            valueString = { stringResource(KMR.strings.novel_page_turn_speed_value, it) },
+            onChange = { novelPrefs.pageTurnSpeedMs.set(it) },
+        )
+    }
 
     // ---------------------------------------------------------------- status line
 

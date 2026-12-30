@@ -4,7 +4,6 @@ import android.app.Activity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -44,10 +43,6 @@ fun AppCustomThemeColorPickerScreen() {
 
     val currentColor by remember {
         mutableIntStateOf(customColor)
-    }
-
-    LaunchedEffect(customColorPref) {
-        customColorPref.set(currentColor)
     }
 
     Scaffold(
