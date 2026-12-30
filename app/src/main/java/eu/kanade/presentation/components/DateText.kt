@@ -1,6 +1,7 @@
 package eu.kanade.presentation.components
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import eu.kanade.domain.ui.UiPreferences
@@ -8,6 +9,7 @@ import eu.kanade.tachiyomi.util.lang.toRelativeString
 import mihon.app.di.globalAppGraph
 import tachiyomi.i18n.MR
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.collectAsState
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -32,8 +34,9 @@ fun relativeDateText(
     val context = LocalContext.current
 
     val preferences = remember { globalAppGraph.uiPreferences }
-    val relativeTime = remember { preferences.relativeTime().get() }
-    val dateFormat = remember { UiPreferences.dateFormat(preferences.dateFormat().get()) }
+    val relativeTime by preferences.relativeTime().collectAsState()
+    val dateFormatPref by preferences.dateFormat().collectAsState()
+    val dateFormat = remember(dateFormatPref) { UiPreferences.dateFormat(dateFormatPref) }
 
     return localDate?.toRelativeString(
         context = context,

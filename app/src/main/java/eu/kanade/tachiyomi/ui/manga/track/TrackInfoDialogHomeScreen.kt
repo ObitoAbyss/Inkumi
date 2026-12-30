@@ -81,6 +81,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.collectAsState
 
 // TrackInfoDialogRoute (an OverlaySheetScene destination in AppNavGraph), and everything the
 // sheet itself navigates between lives in these local routes.
@@ -98,7 +99,8 @@ fun TrackInfoDialogHomeScreen(
         create(mangaId = mangaId, sourceId = sourceId)
     }
 
-    val dateFormat = remember { UiPreferences.dateFormat(globalAppGraph.uiPreferences.dateFormat().get()) }
+    val dateFormatPref by globalAppGraph.uiPreferences.dateFormat().collectAsState()
+    val dateFormat = remember(dateFormatPref) { UiPreferences.dateFormat(dateFormatPref) }
     val state by screenModel.state.collectAsState()
 
     // SY -->
