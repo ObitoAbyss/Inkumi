@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
@@ -268,6 +269,7 @@ fun SeriesFolderContent(
     val sharedElementEnabled = LocalSharedElementEnabled.current
     val useFolderMorph = sharedElementEnabled && !reducedMotion
     val useFadeUp = !sharedElementEnabled && !reducedMotion
+    val isListMode = displayMode == LibraryDisplayMode.List
 
     // Plain holders avoid snapshot writes on layout/scroll frames; only sheetMeasured triggers once.
     val sheetBoundsRef = remember(folder.seriesId, openNonce) { arrayOfNulls<Rect>(1) }
@@ -304,7 +306,7 @@ fun SeriesFolderContent(
         { if (!useFolderMorph) 1f else ((folderOpenProgress() - 0.55f) / 0.45f).coerceIn(0f, 1f) }
     }
 
-    val folderCardModifier: ((Int, Long) -> Modifier)? = if (!useFolderMorph) {
+    val folderCardModifier: ((Int, Long) -> Modifier)? = if (!useFolderMorph || isListMode) {
         null
     } else {
         remember(folder.seriesId, openNonce, heroOrder, heroIndexMap, fanAssignments, folderOpenProgress, displayMode) {
@@ -591,6 +593,12 @@ fun SeriesFolderContent(
                                     if (coords.isAttached) {
                                         gridContentCoordsRef[0] = coords
                                     }
+                                }
+                                .graphicsLayer {
+                                    if (useFolderMorph && isListMode) {
+                                        val p = folderOpenProgress().coerceIn(0f, 1f)
+                                        alpha = ((p - 0.30f) / 0.65f).coerceIn(0f, 1f)
+                                    }
                                 },
                         ) {
                             if (entries.isEmpty()) {
@@ -635,7 +643,7 @@ fun SeriesFolderContent(
                                                 onGlobalSearchClicked = {},
                                                 enableSharedElement = true,
                                                 listState = listState,
-                                                folderCardModifier = folderCardModifier,
+                                                folderCardModifier = null,
                                             )
                                         }
 
@@ -972,6 +980,41 @@ fun SeriesFolderContent(
                                     }
                                     .then(if (shouldCensor) Modifier.blur(16.dp) else Modifier),
                             )
+                        } else if (useFolderMorph && isListMode) {
+                            BoxWithConstraints(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .zIndex(3f)
+                                    .graphicsLayer {
+                                        val p = folderOpenProgress().coerceIn(0f, 1f)
+                                        alpha = if (p <= 0.25f) 1f else ((0.70f - p) / 0.45f).coerceIn(0f, 1f)
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                val src = ActiveSharedFolder.sourceTileBounds
+                                val dstW = with(density) { maxWidth.toPx() }
+                                val dstH = with(density) { maxHeight.toPx() }
+                                val targetRatio = if (src != null && src.height > 0f) {
+                                    (src.width / src.height).coerceIn(0.2f, 5f)
+                                } else {
+                                    MangaCover.Square.ratio
+                                }
+                                val coverH = if (dstW > 0f) dstW / targetRatio else dstH
+                                val coverHDp = with(density) { coverH.toDp() }
+                                val scaleYComp = if (coverH > 0f && dstH > 0f) dstH / coverH else 1f
+                                SeriesFolderCover(
+                                    coverChoice = folder.coverChoice,
+                                    coverManga = folder.coverManga,
+                                    previewCovers = folder.previewCovers,
+                                    coverVariant = MangaCover.Square,
+                                    shouldCensor = shouldCensor,
+                                    shape = RectangleShape,
+                                    sharedSeriesId = null,
+                                    modifier = Modifier
+                                        .requiredSize(width = maxWidth, height = coverHDp)
+                                        .graphicsLayer { scaleY = scaleYComp },
+                                )
+                            }
                         }
                     }
                 }
