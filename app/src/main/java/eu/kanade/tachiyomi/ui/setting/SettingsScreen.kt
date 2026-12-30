@@ -36,6 +36,7 @@ import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,6 +83,7 @@ import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.rememberDefaultTopBarScrollBehavior
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.util.collectAsState
 
 // KMK --> Replaces the Voyager-era nested Navigator wrapper: with Navigation 3 the settings
 // screens live on the main back stack, and the TwoPaneSettingsScene renders this screen as
@@ -374,13 +376,20 @@ private val items = listOf(
         subtitleRes = KMR.strings.achievements_unlocked_count,
         formatSubtitle = {
             val prefs = mihon.app.di.globalAppGraph.achievementPreferences
-            val unlocked = try {
-                prefs.getUnlockedIds().size
-            } catch (_: Exception) {
-                0
+            val unlockedIds by prefs.unlockedAchievements().collectAsState()
+            val unlocked = remember(unlockedIds) {
+                if (unlockedIds.isBlank()) {
+                    0
+                } else {
+                    unlockedIds.split(",")
+                        .map { it.trim() }
+                        .filter { it.isNotBlank() }
+                        .toSet()
+                        .count { tachiyomi.domain.achievement.model.Achievements.forId(it)?.countsTowardsProgress == true }
+                }
             }
-            val total = tachiyomi.domain.achievement.model.Achievements.all.size
-            androidx.compose.runtime.remember(unlocked) { "$unlocked / $total unlocked" }
+            val total = tachiyomi.domain.achievement.model.Achievements.countable.size
+            stringResource(KMR.strings.achievements_unlocked_count, unlocked, total)
         },
         icon = Icons.Outlined.Star,
         route = SettingsAchievementsRoute,
