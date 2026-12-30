@@ -34,6 +34,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.util.ActiveSharedFolder
+import eu.kanade.presentation.util.LocalSharedElementEnabled
 import eu.kanade.tachiyomi.ui.library.SeriesFolderPolicy
 import tachiyomi.presentation.core.util.LocalCensorEnabled
 import java.io.File
@@ -59,6 +60,7 @@ fun SeriesFolderCover(
     sharedSeriesId: Long? = null,
 ) {
     val resolvedBg = bgColor ?: MaterialTheme.colorScheme.surface.takeIf { isSelected }
+    val sharedElementEnabled = LocalSharedElementEnabled.current
     val blurModifier = if (shouldCensor) Modifier.blur(16.dp) else Modifier
     // Store coordinates in a plain holder so scrolling never writes snapshot state or recomposes.
     val coordsRef = remember(sharedSeriesId) { arrayOfNulls<LayoutCoordinates>(1) }
@@ -82,6 +84,7 @@ fun SeriesFolderCover(
             }
             .graphicsLayer {
                 this.alpha = if (
+                    sharedElementEnabled &&
                     sharedSeriesId != null &&
                     ActiveSharedFolder.openSeriesId == sharedSeriesId &&
                     ActiveSharedFolder.isOverlayReady

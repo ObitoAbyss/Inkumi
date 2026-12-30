@@ -130,6 +130,11 @@ object ActiveSharedManga {
         stack.removeAll { it.depth >= backStackSize }
     }
 
+    /** Prunes only entries strictly above [backStackSize] so a currently-popping screen can finish exiting. */
+    fun pruneAbove(backStackSize: Int) {
+        stack.removeAll { it.depth > backStackSize }
+    }
+
     fun clear() {
         stack.clear()
     }

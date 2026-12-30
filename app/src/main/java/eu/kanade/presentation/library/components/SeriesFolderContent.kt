@@ -70,6 +70,7 @@ import coil3.request.ImageRequest
 import eu.kanade.core.preference.PreferenceMutableState
 import eu.kanade.presentation.manga.components.MangaCover
 import eu.kanade.presentation.util.ActiveSharedFolder
+import eu.kanade.presentation.util.LocalSharedElementEnabled
 import eu.kanade.tachiyomi.ui.library.LibraryDisplayEntry
 import eu.kanade.tachiyomi.ui.library.SeriesFolderPolicy
 import kotlinx.collections.immutable.persistentListOf
@@ -238,14 +239,18 @@ fun SeriesFolderContent(
     val cornerRadiusEndPx = with(density) { 24.dp.toPx() }
     val shadowElevationMaxPx = with(density) { 16.dp.toPx() }
 
+    val sharedElementEnabled = LocalSharedElementEnabled.current
+    val useFolderMorph = sharedElementEnabled && !reducedMotion
+    val useSlideUpSheet = !sharedElementEnabled && !reducedMotion
+
     // Plain holders avoid snapshot writes on layout/scroll frames; only sheetMeasured triggers once.
     val sheetBoundsRef = remember(folder.seriesId, openNonce) { arrayOfNulls<Rect>(1) }
     val gridContentCoordsRef = remember(folder.seriesId, openNonce) { arrayOfNulls<LayoutCoordinates>(1) }
     val cardRects = remember(folder.seriesId, openNonce) { HashMap<Long, Rect>() }
     var sheetMeasured by remember(folder.seriesId, openNonce) { mutableStateOf(false) }
 
-    LaunchedEffect(sheetMeasured, reducedMotion, folder.seriesId, openNonce) {
-        if (sheetMeasured || reducedMotion) {
+    LaunchedEffect(sheetMeasured, useFolderMorph, folder.seriesId, openNonce) {
+        if (!useFolderMorph || sheetMeasured) {
             ActiveSharedFolder.markOverlayReady(true)
         }
     }
@@ -266,14 +271,14 @@ fun SeriesFolderContent(
             }
         }
     }
-    val headerAlpha: () -> Float = remember(folderOpenProgress) {
-        { ((folderOpenProgress() - 0.35f) / 0.55f).coerceIn(0f, 1f) }
+    val headerAlpha: () -> Float = remember(folderOpenProgress, useFolderMorph) {
+        { if (!useFolderMorph) 1f else ((folderOpenProgress() - 0.35f) / 0.55f).coerceIn(0f, 1f) }
     }
-    val chromeAlpha: () -> Float = remember(folderOpenProgress) {
-        { ((folderOpenProgress() - 0.55f) / 0.45f).coerceIn(0f, 1f) }
+    val chromeAlpha: () -> Float = remember(folderOpenProgress, useFolderMorph) {
+        { if (!useFolderMorph) 1f else ((folderOpenProgress() - 0.55f) / 0.45f).coerceIn(0f, 1f) }
     }
 
-    val folderCardModifier: ((Int, Long) -> Modifier)? = if (reducedMotion) {
+    val folderCardModifier: ((Int, Long) -> Modifier)? = if (!useFolderMorph) {
         null
     } else {
         remember(folder.seriesId, openNonce, heroOrder, heroIndexMap, fanAssignments, folderOpenProgress, displayMode) {
@@ -369,11 +374,16 @@ fun SeriesFolderContent(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 10.dp, vertical = 12.dp)
+                .padding(
+                    start = if (useSlideUpSheet) 8.dp else 10.dp,
+                    end = if (useSlideUpSheet) 8.dp else 10.dp,
+                    top = 12.dp,
+                    bottom = if (useSlideUpSheet) 8.dp else 12.dp,
+                )
                 .graphicsLayer {
-                    alpha = if (sheetMeasured || reducedMotion) 1f else 0f
+                    alpha = if (!useFolderMorph || sheetMeasured) 1f else 0f
                 },
-            contentAlignment = Alignment.Center,
+            contentAlignment = if (useSlideUpSheet) Alignment.BottomCenter else Alignment.Center,
         ) {
             // Static outer Box records the untransformed target sheet bounds in root coordinates.
             Box(
@@ -396,28 +406,48 @@ fun SeriesFolderContent(
                         .graphicsLayer {
                             val rawP = folderOpenProgress()
                             val p = rawP.coerceIn(0f, 1f)
-                            val src = ActiveSharedFolder.sourceTileBounds
-                            val dst = sheetBoundsRef[0]
-                            transformOrigin = TransformOrigin.Center
-                            if (src != null && dst != null && dst.width > 0f && dst.height > 0f) {
-                                val sx0 = (src.width / dst.width).coerceAtLeast(0.05f)
-                                val sy0 = (src.height / dst.height).coerceAtLeast(0.05f)
-                                scaleX = (sx0 + (1f - sx0) * rawP).coerceAtLeast(0.05f)
-                                scaleY = (sy0 + (1f - sy0) * rawP).coerceAtLeast(0.05f)
-                                translationX = (1f - rawP) * (src.center.x - dst.center.x)
-                                translationY = (1f - rawP) * (src.center.y - dst.center.y)
-                                alpha = 1f
+                            if (useSlideUpSheet) {
+                                scaleX = 1f
+                                scaleY = 1f
+                                translationX = 0f
+                                translationY = (1f - rawP) * (size.height + 64.dp.toPx())
+                                alpha = (p * 1.8f).coerceIn(0f, 1f)
+                                shape = RoundedCornerShape(24.dp)
+                                shadowElevation = shadowElevationMaxPx * p
+                                clip = true
+                            } else if (useFolderMorph) {
+                                val src = ActiveSharedFolder.sourceTileBounds
+                                val dst = sheetBoundsRef[0]
+                                transformOrigin = TransformOrigin.Center
+                                if (src != null && dst != null && dst.width > 0f && dst.height > 0f) {
+                                    val sx0 = (src.width / dst.width).coerceAtLeast(0.05f)
+                                    val sy0 = (src.height / dst.height).coerceAtLeast(0.05f)
+                                    scaleX = (sx0 + (1f - sx0) * rawP).coerceAtLeast(0.05f)
+                                    scaleY = (sy0 + (1f - sy0) * rawP).coerceAtLeast(0.05f)
+                                    translationX = (1f - rawP) * (src.center.x - dst.center.x)
+                                    translationY = (1f - rawP) * (src.center.y - dst.center.y)
+                                    alpha = 1f
+                                } else {
+                                    val s = (0.85f + 0.15f * rawP).coerceAtLeast(0.05f)
+                                    scaleX = s
+                                    scaleY = s
+                                    alpha = p
+                                }
+                                val avgScale = ((scaleX + scaleY) * 0.5f).coerceAtLeast(0.05f)
+                                val cornerPx = cornerRadiusStartPx + (cornerRadiusEndPx - cornerRadiusStartPx) * p
+                                shape = RoundedCornerShape(cornerPx / avgScale)
+                                shadowElevation = shadowElevationMaxPx * p
+                                clip = true
                             } else {
-                                val s = (0.85f + 0.15f * rawP).coerceAtLeast(0.05f)
-                                scaleX = s
-                                scaleY = s
-                                alpha = p
+                                scaleX = 1f
+                                scaleY = 1f
+                                translationX = 0f
+                                translationY = 0f
+                                alpha = 1f
+                                shape = RoundedCornerShape(24.dp)
+                                shadowElevation = shadowElevationMaxPx
+                                clip = true
                             }
-                            val avgScale = ((scaleX + scaleY) * 0.5f).coerceAtLeast(0.05f)
-                            val cornerPx = cornerRadiusStartPx + (cornerRadiusEndPx - cornerRadiusStartPx) * p
-                            shape = RoundedCornerShape(cornerPx / avgScale)
-                            shadowElevation = shadowElevationMaxPx * p
-                            clip = true
                         }
                         .pointerInput(Unit) {
                             detectTapGestures {}
@@ -500,7 +530,7 @@ fun SeriesFolderContent(
                                                 enableSharedElement = true,
                                                 gridState = gridState,
                                                 folderCardModifier = folderCardModifier,
-                                                chromeAlpha = chromeAlpha.takeUnless { reducedMotion },
+                                                chromeAlpha = chromeAlpha.takeIf { useFolderMorph },
                                             )
                                         }
 
@@ -519,7 +549,7 @@ fun SeriesFolderContent(
                                                 enableSharedElement = true,
                                                 gridState = gridState,
                                                 folderCardModifier = folderCardModifier,
-                                                chromeAlpha = chromeAlpha.takeUnless { reducedMotion },
+                                                chromeAlpha = chromeAlpha.takeIf { useFolderMorph },
                                             )
                                         }
 
@@ -539,7 +569,7 @@ fun SeriesFolderContent(
                                                 enableSharedElement = true,
                                                 gridState = gridState,
                                                 folderCardModifier = folderCardModifier,
-                                                chromeAlpha = chromeAlpha.takeUnless { reducedMotion },
+                                                chromeAlpha = chromeAlpha.takeIf { useFolderMorph },
                                             )
                                         }
 
@@ -557,7 +587,7 @@ fun SeriesFolderContent(
                                                 enableSharedElement = true,
                                                 gridState = gridState,
                                                 folderCardModifier = folderCardModifier,
-                                                chromeAlpha = chromeAlpha.takeUnless { reducedMotion },
+                                                chromeAlpha = chromeAlpha.takeIf { useFolderMorph },
                                             )
                                         }
                                     }
@@ -711,7 +741,7 @@ fun SeriesFolderContent(
                         }
 
                         // Custom-cover overlay fills the sheet 1:1 at p=0 and crossfades out as cards burst out behind it.
-                        if (customCoverRequest != null) {
+                        if (useFolderMorph && customCoverRequest != null) {
                             AsyncImage(
                                 model = customCoverRequest,
                                 contentDescription = null,

@@ -144,9 +144,9 @@ fun MangaScreen(
     val ownedSharedEntry = remember(currentDepth, mangaId) {
         ActiveSharedManga.entryFor(currentDepth, mangaId)
     }
-    DisposableEffect(ownedSharedEntry) {
+    DisposableEffect(ownedSharedEntry, currentDepth) {
         onDispose {
-            if (ownedSharedEntry != null) {
+            if (ownedSharedEntry != null && currentDepth >= backStack.size) {
                 ActiveSharedManga.popEntry(ownedSharedEntry)
             }
         }

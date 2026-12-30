@@ -475,6 +475,9 @@ class MainActivity : BaseActivity() {
                                 LocalSharedElementEnabled provides sharedElementEnabled,
                             ) {
                                 Box(modifier = Modifier.fillMaxSize()) {
+                                    LaunchedEffect(backStack.size) {
+                                        ActiveSharedManga.pruneAbove(backStack.size)
+                                    }
                                     NavDisplay(
                                         backStack = backStack,
                                         // KMK --> nav3 dispatches onBack from a callback whose enabled state can
