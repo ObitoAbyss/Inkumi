@@ -92,6 +92,7 @@ fun MultiAccountTrackerScreen(trackerId: Long) {
     val accounts by tracker.accountSummariesFlow.collectAsState(initial = tracker.getAccountSummaries())
     var pendingRemove by remember { mutableStateOf<TrackerAccountSummary?>(null) }
     var showCredentialsDialog by remember { mutableStateOf(false) }
+    var submittingCredentials by remember { mutableStateOf(false) }
 
     val launchAuth: () -> Unit = {
         when (tracker.getLoginMode()) {
@@ -114,8 +115,11 @@ fun MultiAccountTrackerScreen(trackerId: Long) {
         CredentialsLoginDialog(
             trackerName = tracker.name,
             usernameLabel = stringResource(tracker.getUsernameLabel()),
+            submitting = submittingCredentials,
             onDismiss = { showCredentialsDialog = false },
             onSubmit = { username, password ->
+                if (submittingCredentials) return@CredentialsLoginDialog
+                submittingCredentials = true
                 scope.launch {
                     try {
                         withIOContext {
@@ -128,6 +132,10 @@ fun MultiAccountTrackerScreen(trackerId: Long) {
                     } catch (e: Throwable) {
                         withUIContext {
                             context.toast(e.message ?: "Login failed")
+                        }
+                    } finally {
+                        withUIContext {
+                            submittingCredentials = false
                         }
                     }
                 }
@@ -377,12 +385,12 @@ private fun TrackerAccountCard(
 private fun CredentialsLoginDialog(
     trackerName: String,
     usernameLabel: String,
+    submitting: Boolean,
     onDismiss: () -> Unit,
     onSubmit: (String, String) -> Unit,
 ) {
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var submitting by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = { if (!submitting) onDismiss() },
@@ -417,10 +425,7 @@ private fun CredentialsLoginDialog(
         confirmButton = {
             Button(
                 enabled = !submitting && username.isNotBlank() && password.isNotBlank(),
-                onClick = {
-                    submitting = true
-                    onSubmit(username, password)
-                },
+                onClick = { onSubmit(username, password) },
             ) {
                 if (submitting) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
