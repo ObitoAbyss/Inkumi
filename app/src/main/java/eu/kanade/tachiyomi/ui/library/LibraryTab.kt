@@ -574,6 +574,7 @@ fun LibraryTab() {
                                     val folder = latestRetainedFolder
                                     if (folder != null) {
                                         val currentState = latestState
+                                        val isFolderClosing = currentState.activeSeriesFolder == null
                                         val onClose = latestCloseSeriesFolder
                                         val isReduced = latestReducedMotion
                                         CompositionLocalProvider(
@@ -587,6 +588,7 @@ fun LibraryTab() {
                                                         .graphicsLayer { alpha = openProgress.value.coerceIn(0f, 1f) }
                                                         .background(Color.Black.copy(alpha = 0.72f))
                                                         .clickable(
+                                                            enabled = !isFolderClosing,
                                                             interactionSource = remember { MutableInteractionSource() },
                                                             indication = null,
                                                             onClick = onClose,
@@ -599,6 +601,7 @@ fun LibraryTab() {
                                                     getDisplayMode = { screenModel.getDisplayMode() },
                                                     getColumnsForOrientation = { screenModel.getColumnsForOrientation(it) },
                                                     onClickManga = { manga ->
+                                                        if (isFolderClosing || openProgress.value < 0.85f) return@SeriesFolderContent
                                                         val selectionCategory = currentState.activeCategory ?: currentState.displayedCategories.firstOrNull()
                                                         if (currentState.selection.isNotEmpty() && selectionCategory != null) {
                                                             screenModel.toggleSelection(selectionCategory, manga)
@@ -607,13 +610,20 @@ fun LibraryTab() {
                                                         }
                                                     },
                                                     onLongClickManga = { manga ->
+                                                        if (isFolderClosing || openProgress.value < 0.85f) return@SeriesFolderContent
                                                         val selectionCategory = currentState.activeCategory ?: currentState.displayedCategories.firstOrNull()
                                                         if (selectionCategory != null) {
                                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                             screenModel.toggleRangeSelection(selectionCategory, manga)
                                                         }
                                                     },
-                                                    onContinueReadingClicked = latestOnContinueReading,
+                                                    onContinueReadingClicked = latestOnContinueReading?.let { continueReading ->
+                                                        { manga ->
+                                                            if (!isFolderClosing && openProgress.value >= 0.85f) {
+                                                                continueReading(manga)
+                                                            }
+                                                        }
+                                                    },
                                                     onRefresh = {
                                                         val started = screenModel.updateSeriesFolderChapters(folder.seriesId)
                                                         scope.launch {
@@ -647,6 +657,7 @@ fun LibraryTab() {
                                                     openNonce = latestOpenNonce,
                                                     folderOpenProgress = { openProgress.value },
                                                     reducedMotion = isReduced,
+                                                    isClosing = isFolderClosing,
                                                     scrollPositionStore = scrollPositionStore,
                                                 )
                                             }

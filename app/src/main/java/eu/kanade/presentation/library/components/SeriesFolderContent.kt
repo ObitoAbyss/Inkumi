@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
@@ -145,6 +146,7 @@ fun SeriesFolderContent(
     openNonce: Int = 0,
     folderOpenProgress: () -> Float = { 1f },
     reducedMotion: Boolean = false,
+    isClosing: Boolean = false,
     scrollPositionStore: LibraryScrollPositionStore = rememberLibraryScrollPositionStore(),
 ) {
     val censorEnabled by globalAppGraph.uiPreferences.censorLewdManga().collectAsState()
@@ -1042,6 +1044,21 @@ fun SeriesFolderContent(
                                         .graphicsLayer { scaleY = scaleYComp },
                                 )
                             }
+                        }
+
+                        if (isClosing) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .zIndex(10f)
+                                    .pointerInput(Unit) {
+                                        awaitPointerEventScope {
+                                            while (true) {
+                                                awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                                            }
+                                        }
+                                    },
+                            )
                         }
                     }
                 }
