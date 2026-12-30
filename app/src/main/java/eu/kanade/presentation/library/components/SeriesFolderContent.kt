@@ -1,20 +1,26 @@
 package eu.kanade.presentation.library.components
 
 import android.content.res.Configuration
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
@@ -58,6 +64,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
@@ -69,6 +77,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
@@ -186,7 +195,16 @@ fun SeriesFolderContent(
     } else {
         80.dp
     }
-    val innerPadding = remember(headerHeightDp) { PaddingValues(top = headerHeightDp, bottom = 8.dp) }
+    val expandProgress = remember(folder.seriesId, openNonce) { Animatable(0f) }
+    val pullDownOffsetPx = remember(folder.seriesId, openNonce) { Animatable(0f) }
+    val expandFraction = expandProgress.value.coerceIn(0f, 1f)
+    val statusTopDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val innerHeaderTopPad = lerp(0.dp, statusTopDp, expandFraction)
+    val innerBottomPad = 8.dp + lerp(0.dp, navBottomDp, expandFraction)
+    val innerPadding = remember(headerHeightDp, innerBottomPad) {
+        PaddingValues(top = headerHeightDp, bottom = innerBottomPad)
+    }
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val sheetColor = if (isDark) Color(0xFF121216) else MaterialTheme.colorScheme.surfaceContainerLow
     val borderColor = if (isDark) {
@@ -387,22 +405,40 @@ fun SeriesFolderContent(
     )
 
     CompositionLocalProvider(LocalCensorEnabled provides censorEnabled) {
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 10.dp, vertical = 12.dp)
                 .graphicsLayer {
                     alpha = if (!useFolderMorph || sheetMeasured) 1f else 0f
                 },
             contentAlignment = Alignment.Center,
         ) {
-            // Static outer Box records the untransformed target sheet bounds in root coordinates.
+            val fullHeightDp = maxHeight
+            val fullHeightPx = with(density) { fullHeightDp.toPx() }
+            val targetSheetHeightPx = with(density) { targetSheetHeight.toPx() }
+            val expandDistancePx = (fullHeightPx - targetSheetHeightPx).coerceAtLeast(180f)
+            val expandThresholdPx = with(density) { 72.dp.toPx() }
+            val closeThresholdPx = with(density) { 96.dp.toPx() }
+            val flingCloseVelocityPx = 1400f
+            val flingSnapVelocityPx = 600f
+            val outerHorizontalPad = lerp(10.dp, 0.dp, expandFraction)
+            val outerTopPad = lerp(statusTopDp + 12.dp, 0.dp, expandFraction)
+            val outerBottomPad = lerp(navBottomDp + 12.dp, 0.dp, expandFraction)
+            val currentSheetHeight = lerp(targetSheetHeight, fullHeightDp, expandFraction)
+            val currentCornerRadiusEndPx = cornerRadiusEndPx * (1f - expandFraction)
+            val dragSpring = remember { spring<Float>(dampingRatio = 0.86f, stiffness = 360f, visibilityThreshold = 0.001f) }
+
+            // Static outer Box records the live target sheet bounds (Floating or FullScreen) in root coordinates.
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(targetSheetHeight)
+                    .padding(
+                        start = outerHorizontalPad,
+                        end = outerHorizontalPad,
+                        top = outerTopPad,
+                        bottom = outerBottomPad,
+                    )
+                    .height(currentSheetHeight)
                     .onGloballyPositioned { coords ->
                         if (coords.isAttached) {
                             sheetBoundsRef[0] = coords.boundsInRoot()
@@ -419,21 +455,23 @@ fun SeriesFolderContent(
                         .graphicsLayer {
                             val rawP = folderOpenProgress()
                             val p = rawP.coerceIn(0f, 1f)
+                            val pullPx = pullDownOffsetPx.value
+                            val pullScale = 1f - (pullPx / (closeThresholdPx * 6f)).coerceIn(0f, 0.08f)
                             if (useFadeUp) {
                                 val liftPx = 28.dp.toPx()
-                                val s = (0.94f + 0.06f * rawP).coerceAtLeast(0.05f)
+                                val s = ((0.94f + 0.06f * rawP) * pullScale).coerceAtLeast(0.05f)
                                 transformOrigin = TransformOrigin.Center
                                 scaleX = s
                                 scaleY = s
                                 translationX = 0f
-                                translationY = (1f - rawP) * liftPx
+                                translationY = (1f - rawP) * liftPx + rawP * pullPx
                                 alpha = p
                                 val safeS = s.coerceAtLeast(0.05f)
                                 shape = GenericShape { shapeSize, _ ->
-                                    val r = (cornerRadiusEndPx / safeS).coerceAtMost(minOf(shapeSize.width, shapeSize.height) / 2f)
+                                    val r = (currentCornerRadiusEndPx / safeS).coerceAtMost(minOf(shapeSize.width, shapeSize.height) / 2f)
                                     addRoundRect(RoundRect(Rect(Offset.Zero, shapeSize), CornerRadius(r, r)))
                                 }
-                                shadowElevation = shadowElevationMaxPx * p
+                                shadowElevation = shadowElevationMaxPx * p * (1f - expandFraction)
                                 clip = true
                             } else if (useFolderMorph) {
                                 val src = ActiveSharedFolder.sourceTileBounds
@@ -442,38 +480,42 @@ fun SeriesFolderContent(
                                 if (src != null && dst != null && dst.width > 0f && dst.height > 0f) {
                                     val sx0 = (src.width / dst.width).coerceAtLeast(0.05f)
                                     val sy0 = (src.height / dst.height).coerceAtLeast(0.05f)
-                                    scaleX = (sx0 + (1f - sx0) * rawP).coerceAtLeast(0.05f)
-                                    scaleY = (sy0 + (1f - sy0) * rawP).coerceAtLeast(0.05f)
+                                    val blendedPullScale = 1f + (pullScale - 1f) * p
+                                    scaleX = ((sx0 + (1f - sx0) * rawP) * blendedPullScale).coerceAtLeast(0.05f)
+                                    scaleY = ((sy0 + (1f - sy0) * rawP) * blendedPullScale).coerceAtLeast(0.05f)
                                     translationX = (1f - rawP) * (src.center.x - dst.center.x)
-                                    translationY = (1f - rawP) * (src.center.y - dst.center.y)
+                                    translationY = (1f - rawP) * (src.center.y - dst.center.y) + rawP * pullPx
                                     alpha = 1f
                                 } else {
-                                    val s = (0.85f + 0.15f * rawP).coerceAtLeast(0.05f)
+                                    val s = ((0.85f + 0.15f * rawP) * pullScale).coerceAtLeast(0.05f)
                                     scaleX = s
                                     scaleY = s
+                                    translationX = 0f
+                                    translationY = rawP * pullPx
                                     alpha = p
                                 }
                                 val safeScaleX = scaleX.coerceAtLeast(0.05f)
                                 val safeScaleY = scaleY.coerceAtLeast(0.05f)
-                                val cornerPx = cornerRadiusStartPx + (cornerRadiusEndPx - cornerRadiusStartPx) * p
+                                val cornerPx = cornerRadiusStartPx + (currentCornerRadiusEndPx - cornerRadiusStartPx) * p
                                 shape = GenericShape { shapeSize, _ ->
                                     val rx = (cornerPx / safeScaleX).coerceAtMost(shapeSize.width / 2f)
                                     val ry = (cornerPx / safeScaleY).coerceAtMost(shapeSize.height / 2f)
                                     addRoundRect(RoundRect(Rect(Offset.Zero, shapeSize), CornerRadius(rx, ry)))
                                 }
-                                shadowElevation = shadowElevationMaxPx * p
+                                shadowElevation = shadowElevationMaxPx * p * (1f - expandFraction)
                                 clip = true
                             } else {
-                                scaleX = 1f
-                                scaleY = 1f
+                                scaleX = pullScale
+                                scaleY = pullScale
                                 translationX = 0f
-                                translationY = 0f
+                                translationY = pullPx
                                 alpha = 1f
+                                val safeS = pullScale.coerceAtLeast(0.05f)
                                 shape = GenericShape { shapeSize, _ ->
-                                    val r = cornerRadiusEndPx.coerceAtMost(minOf(shapeSize.width, shapeSize.height) / 2f)
+                                    val r = (currentCornerRadiusEndPx / safeS).coerceAtMost(minOf(shapeSize.width, shapeSize.height) / 2f)
                                     addRoundRect(RoundRect(Rect(Offset.Zero, shapeSize), CornerRadius(r, r)))
                                 }
-                                shadowElevation = shadowElevationMaxPx
+                                shadowElevation = shadowElevationMaxPx * (1f - expandFraction)
                                 clip = true
                             }
                         }
@@ -492,32 +534,36 @@ fun SeriesFolderContent(
                                 drawContent()
                                 val rawP = folderOpenProgress()
                                 val p = rawP.coerceIn(0f, 1f)
-                                if (p > 0.05f) {
+                                val borderAlphaFactor = p * (1f - expandFraction)
+                                if (borderAlphaFactor > 0.05f) {
                                     val src = ActiveSharedFolder.sourceTileBounds
                                     val dst = sheetBoundsRef[0]
+                                    val pullPx = pullDownOffsetPx.value
+                                    val pullScale = 1f - (pullPx / (closeThresholdPx * 6f)).coerceIn(0f, 0.08f)
                                     val sx: Float
                                     val sy: Float
                                     val cornerPx: Float
                                     if (useFadeUp) {
-                                        val s = (0.94f + 0.06f * rawP).coerceAtLeast(0.05f)
+                                        val s = ((0.94f + 0.06f * rawP) * pullScale).coerceAtLeast(0.05f)
                                         sx = s
                                         sy = s
-                                        cornerPx = cornerRadiusEndPx
+                                        cornerPx = currentCornerRadiusEndPx
                                     } else if (useFolderMorph && src != null && dst != null && dst.width > 0f && dst.height > 0f) {
                                         val sx0 = (src.width / dst.width).coerceAtLeast(0.05f)
                                         val sy0 = (src.height / dst.height).coerceAtLeast(0.05f)
-                                        sx = (sx0 + (1f - sx0) * rawP).coerceAtLeast(0.05f)
-                                        sy = (sy0 + (1f - sy0) * rawP).coerceAtLeast(0.05f)
-                                        cornerPx = cornerRadiusStartPx + (cornerRadiusEndPx - cornerRadiusStartPx) * p
+                                        val blendedPullScale = 1f + (pullScale - 1f) * p
+                                        sx = ((sx0 + (1f - sx0) * rawP) * blendedPullScale).coerceAtLeast(0.05f)
+                                        sy = ((sy0 + (1f - sy0) * rawP) * blendedPullScale).coerceAtLeast(0.05f)
+                                        cornerPx = cornerRadiusStartPx + (currentCornerRadiusEndPx - cornerRadiusStartPx) * p
                                     } else if (useFolderMorph) {
-                                        val s = (0.85f + 0.15f * rawP).coerceAtLeast(0.05f)
+                                        val s = ((0.85f + 0.15f * rawP) * pullScale).coerceAtLeast(0.05f)
                                         sx = s
                                         sy = s
-                                        cornerPx = cornerRadiusStartPx + (cornerRadiusEndPx - cornerRadiusStartPx) * p
+                                        cornerPx = cornerRadiusStartPx + (currentCornerRadiusEndPx - cornerRadiusStartPx) * p
                                     } else {
-                                        sx = 1f
-                                        sy = 1f
-                                        cornerPx = cornerRadiusEndPx
+                                        sx = pullScale
+                                        sy = pullScale
+                                        cornerPx = currentCornerRadiusEndPx
                                     }
                                     val avgScale = ((sx + sy) * 0.5f).coerceAtLeast(0.05f)
                                     val strokePx = borderWidthPx / avgScale
@@ -525,7 +571,7 @@ fun SeriesFolderContent(
                                     val rx = (cornerPx / sx).coerceAtMost(size.width / 2f)
                                     val ry = (cornerPx / sy).coerceAtMost(size.height / 2f)
                                     drawRoundRect(
-                                        color = borderColor.copy(alpha = borderColor.alpha * p),
+                                        color = borderColor.copy(alpha = borderColor.alpha * borderAlphaFactor),
                                         topLeft = Offset(halfStroke, halfStroke),
                                         size = Size(
                                             (size.width - strokePx).coerceAtLeast(0f),
@@ -686,7 +732,100 @@ fun SeriesFolderContent(
                                     }
                                 }
                                 .graphicsLayer { alpha = headerAlpha() }
-                                .background(sheetColor),
+                                .background(sheetColor)
+                                .padding(top = innerHeaderTopPad)
+                                .pointerInput(folder.seriesId, openNonce, expandDistancePx, reducedMotion) {
+                                    val velocityTracker = VelocityTracker()
+                                    var startedExpanded = false
+                                    detectVerticalDragGestures(
+                                        onDragStart = {
+                                            velocityTracker.resetTracking()
+                                            startedExpanded = expandProgress.value > 0.5f
+                                        },
+                                        onVerticalDrag = { change, dragAmount ->
+                                            change.consume()
+                                            velocityTracker.addPointerInputChange(change)
+                                            val ef = expandProgress.value
+                                            val pull = pullDownOffsetPx.value
+                                            if (dragAmount < 0f && pull > 0f) {
+                                                val nextPull = (pull + dragAmount).coerceAtLeast(0f)
+                                                val leftover = pull + dragAmount
+                                                scope.launch {
+                                                    pullDownOffsetPx.snapTo(nextPull)
+                                                    if (leftover < 0f) {
+                                                        val deltaEf = -leftover / expandDistancePx
+                                                        expandProgress.snapTo((ef + deltaEf).coerceIn(0f, 1f))
+                                                    }
+                                                }
+                                            } else if (ef > 0f || (dragAmount < 0f && pull <= 0f)) {
+                                                val deltaEf = -dragAmount / expandDistancePx
+                                                val nextEf = ef + deltaEf
+                                                scope.launch {
+                                                    if (nextEf < 0f) {
+                                                        expandProgress.snapTo(0f)
+                                                        pullDownOffsetPx.snapTo((-nextEf * expandDistancePx).coerceAtLeast(0f))
+                                                    } else {
+                                                        expandProgress.snapTo(nextEf.coerceIn(0f, 1f))
+                                                    }
+                                                }
+                                            } else {
+                                                scope.launch {
+                                                    pullDownOffsetPx.snapTo((pull + dragAmount).coerceAtLeast(0f))
+                                                }
+                                            }
+                                        },
+                                        onDragEnd = {
+                                            val vy = velocityTracker.calculateVelocity().y
+                                            val ef = expandProgress.value
+                                            val pull = pullDownOffsetPx.value
+                                            val expandThresholdFraction = (expandThresholdPx / expandDistancePx).coerceIn(0.05f, 0.5f)
+                                            val fastDownClose = startedExpanded && vy > flingCloseVelocityPx
+                                            val pullClose = !startedExpanded && (
+                                                pull > closeThresholdPx ||
+                                                    (pull > with(density) { 24.dp.toPx() } && vy > 800f)
+                                                )
+                                            when {
+                                                fastDownClose || pullClose -> onClose()
+                                                startedExpanded -> {
+                                                    val target = if (ef < 1f - expandThresholdFraction || vy > flingSnapVelocityPx) 0f else 1f
+                                                    scope.launch {
+                                                        if (reducedMotion) {
+                                                            expandProgress.snapTo(target)
+                                                            pullDownOffsetPx.snapTo(0f)
+                                                        } else {
+                                                            launch { expandProgress.animateTo(target, dragSpring) }
+                                                            launch { pullDownOffsetPx.animateTo(0f, dragSpring) }
+                                                        }
+                                                    }
+                                                }
+                                                else -> {
+                                                    val target = if (ef > expandThresholdFraction || (ef > 0.05f && vy < -flingSnapVelocityPx)) 1f else 0f
+                                                    scope.launch {
+                                                        if (reducedMotion) {
+                                                            expandProgress.snapTo(target)
+                                                            pullDownOffsetPx.snapTo(0f)
+                                                        } else {
+                                                            launch { expandProgress.animateTo(target, dragSpring) }
+                                                            launch { pullDownOffsetPx.animateTo(0f, dragSpring) }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        onDragCancel = {
+                                            val target = if (startedExpanded) 1f else 0f
+                                            scope.launch {
+                                                if (reducedMotion) {
+                                                    expandProgress.snapTo(target)
+                                                    pullDownOffsetPx.snapTo(0f)
+                                                } else {
+                                                    launch { expandProgress.animateTo(target, dragSpring) }
+                                                    launch { pullDownOffsetPx.animateTo(0f, dragSpring) }
+                                                }
+                                            }
+                                        },
+                                    )
+                                },
                         ) {
                             Box(
                                 modifier = Modifier
