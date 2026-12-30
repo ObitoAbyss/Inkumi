@@ -1,6 +1,6 @@
 package eu.kanade.presentation.reader.settings
 
-import androidx.compose.animation.core.Animatable
+import android.view.WindowManager
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
@@ -9,7 +9,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -24,8 +25,6 @@ import kotlinx.collections.immutable.toImmutableList
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
-import tachiyomi.presentation.core.motion.InkumiMotion
-import tachiyomi.presentation.core.motion.rememberReducedMotion
 
 /**
  * One tab of the reader's settings.
@@ -85,44 +84,23 @@ fun ReaderSettingsDialog(
     val pagerState = rememberPagerState { tabs.size }
     val tabTitles: ImmutableList<String> = remember(tabs) { tabs.map { it.second }.toImmutableList() }
 
+    DisposableEffect(Unit) {
+        onHideMenus()
+        onDispose {}
+    }
+
     BoxWithConstraints {
         TabbedDialog(
             modifier = Modifier.heightIn(max = maxHeight * 0.75f),
-            onDismissRequest = {
-                onDismissRequest()
-                onShowMenus()
-            },
+            onDismissRequest = onDismissRequest,
             tabTitles = tabTitles,
             pagerState = pagerState,
         ) { page ->
             val window = (LocalView.current.parent as? DialogWindowProvider)?.window
             val tab = tabs.getOrNull(page)?.first
-            val reducedMotion = rememberReducedMotion()
-            val dimAmount = remember { Animatable(0.5f) }
-
-            LaunchedEffect(tab, reducedMotion) {
-                val targetDim = if (tab == SettingsTab.ColorFilter) 0f else 0.5f
-                if (tab == SettingsTab.ColorFilter) {
-                    onHideMenus()
-                } else {
-                    onShowMenus()
-                }
-                if (window != null) {
-                    if (reducedMotion) {
-                        dimAmount.snapTo(targetDim)
-                        window.setDimAmount(targetDim)
-                    } else {
-                        dimAmount.animateTo(
-                            targetValue = targetDim,
-                            animationSpec = InkumiMotion.floatSpec(
-                                durationMillis = InkumiMotion.SHORT_DURATION,
-                                easing = InkumiMotion.EMPHASIZED,
-                            ),
-                        ) {
-                            window.setDimAmount(value)
-                        }
-                    }
-                }
+            SideEffect {
+                window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                window?.setDimAmount(0f)
             }
 
             Column(
