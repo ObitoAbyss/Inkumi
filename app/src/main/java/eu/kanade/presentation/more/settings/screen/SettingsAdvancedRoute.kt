@@ -53,7 +53,6 @@ import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.library.service.LibraryPreferences
-import tachiyomi.domain.release.service.AppUpdatePolicy
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
@@ -78,7 +77,6 @@ data object SettingsAdvancedRoute : NavKey, SearchableRoute {
         val libraryPreferences = remember { globalAppGraph.libraryPreferences }
         // SY -->
         val downloadPreferences = remember { globalAppGraph.downloadPreferences }
-        val exhPreferences = remember { globalAppGraph.exhPreferences }
         // SY <--
 
         return listOf(
@@ -148,22 +146,6 @@ data object SettingsAdvancedRoute : NavKey, SearchableRoute {
                     context.startActivity(intent)
                 },
             ),
-            // KMK -->
-            Preference.PreferenceItem.MultiSelectListPreference(
-                preference = exhPreferences.appShouldAutoUpdate(),
-                entries = persistentMapOf(
-                    AppUpdatePolicy.DEVICE_ONLY_ON_WIFI to stringResource(MR.strings.connected_to_wifi),
-                    AppUpdatePolicy.DEVICE_NETWORK_NOT_METERED to stringResource(MR.strings.network_not_metered),
-                    AppUpdatePolicy.DEVICE_CHARGING to stringResource(MR.strings.charging),
-                    AppUpdatePolicy.DISABLE_AUTO_DOWNLOAD to stringResource(KMR.strings.auto_update_app_disable_auto_download),
-                ),
-                title = stringResource(KMR.strings.auto_update_app),
-                subtitle = stringResource(MR.strings.restrictions),
-                onValueChanged = {
-                    true
-                },
-            ),
-            // KMK <--
             getBackgroundActivityGroup(),
             getDataGroup(),
             getNetworkGroup(networkPreferences = networkPreferences),
