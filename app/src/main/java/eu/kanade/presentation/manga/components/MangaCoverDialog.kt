@@ -48,7 +48,6 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,18 +56,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.updatePadding
-import ca.mpreg.webgpuviewer.renderer.Image
-import ca.mpreg.webgpuviewer.renderer.Image.Companion.invoke
-import ca.mpreg.webgpuviewer.renderer.WebGpuRenderer
-import ca.mpreg.webgpuviewer.viewer.ImagePage
-import ca.mpreg.webgpuviewer.viewer.ImageViewer
-import ca.mpreg.webgpuviewer.viewer.ImageViewerState
 import coil3.asDrawable
 import coil3.compose.AsyncImage
 import coil3.imageLoader
@@ -87,14 +81,8 @@ import eu.kanade.presentation.util.HERO_TRANSITION_DURATION_MS
 import eu.kanade.presentation.util.LocalSharedTransitionScope
 import eu.kanade.presentation.util.MangaCoverBoundsTransform
 import eu.kanade.presentation.util.mangaCoverFullSharedKey
-import eu.kanade.tachiyomi.data.coil.NewImageDecoder
-import eu.kanade.tachiyomi.data.coil.newDecoder
 import eu.kanade.tachiyomi.ui.reader.viewer.ReaderPageImageView
 import kotlinx.collections.immutable.persistentListOf
-import kotlinx.coroutines.launch
-import logcat.LogPriority
-import mihon.app.di.appGraph
-import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
@@ -104,8 +92,6 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.motion.InkumiMotion
 import tachiyomi.presentation.core.motion.rememberReducedMotion
 import tachiyomi.presentation.core.util.clickableNoIndication
-import tachiyomi.presentation.core.util.collectAsState
-import java.util.concurrent.atomic.AtomicReference
 import tachiyomi.domain.manga.model.MangaCover as DomainMangaCover
 
 class FullCoverOverlayState(
@@ -306,12 +292,6 @@ private fun FullCoverOverlayContent(
     val iconColor = contentColorFor(MaterialTheme.colorScheme.secondaryContainer)
     val dropdownBgColor = MaterialTheme.colorScheme.surfaceVariant
     val view = LocalView.current
-    val wantsNewRenderer by view.context.appGraph.basePreferences.highQualityRenderer().collectAsState()
-    var webGpuAvailable by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        webGpuAvailable = runCatching { WebGpuRenderer.isAvailable }.getOrDefault(false)
-    }
-    val useNewRenderer = wantsNewRenderer && webGpuAvailable
 
     val isSettledVisible = isOverlayVisible &&
         overlayTransition.currentState == EnterExitState.Visible &&
@@ -507,70 +487,26 @@ private fun FullCoverOverlayContent(
                             .fillMaxSize()
                             .graphicsLayer { alpha = viewerAlpha },
                     ) {
-                        if (useNewRenderer) {
-                            val coverKey = manga.id to manga.coverLastModified
-                            val viewerState = remember(manga.id) { ImageViewerState() }
-                            val scope = rememberCoroutineScope()
-                            val installedPage = remember(manga.id) { AtomicReference<ImagePage.ImageSingle?>(null) }
-                            DisposableEffect(viewerState) {
-                                viewerState.fetchPage = { index -> if (index == 0) installedPage.get() else null }
-                                onDispose {
-                                    viewerState.fetchPage = { null }
-                                    installedPage.getAndSet(null)?.cleanup()
+                        val coverKey = manga.id to manga.coverLastModified
+                        val density = LocalDensity.current
+                        val layoutDirection = LocalLayoutDirection.current
+                        val leftPaddingPx = with(density) { contentPadding.calculateLeftPadding(layoutDirection).roundToPx() }
+                        val statusBarPaddingPx = with(density) { contentPadding.calculateTopPadding().roundToPx() }
+                        val rightPaddingPx = with(density) { contentPadding.calculateRightPadding(layoutDirection).roundToPx() }
+                        val bottomPaddingPx = with(density) { contentPadding.calculateBottomPadding().roundToPx() }
+                        AndroidView(
+                            factory = {
+                                ReaderPageImageView(it).apply {
+                                    onViewClicked = onRequestDismiss
+                                    clipToPadding = false
+                                    clipChildren = false
+                                    onImageLoaded = { fullResReady = true }
+                                    onImageLoadError = { fullResReady = false }
                                 }
-                            }
-                            LaunchedEffect(coverKey) {
-                                ImageRequest.Builder(view.context)
-                                    .data(manga)
-                                    .size(Size.ORIGINAL)
-                                    .memoryCachePolicy(CachePolicy.DISABLED)
-                                    .newDecoder(true)
-                                    .target { result ->
-                                        scope.launch {
-                                            val decoded = result as? NewImageDecoder.DecodeResultImage
-                                            if (decoded == null) {
-                                                logcat(LogPriority.ERROR) {
-                                                    "Cover overlay expected NewImageDecoder pixels, got " +
-                                                        "${result::class.java.simpleName} - leaving the viewer empty"
-                                                }
-                                                return@launch
-                                            }
-                                            val page = ImagePage.ImageSingle(
-                                                Image(
-                                                    decoded.res.image,
-                                                    decoded.res.width,
-                                                    decoded.res.height,
-                                                    createMipMaps = true,
-                                                    backgroundColor = 0,
-                                                ),
-                                            )
-                                            installedPage.getAndSet(page)?.cleanup()
-                                            viewerState.invalidate()
-                                            fullResReady = true
-                                        }
-                                    }
-                                    .build()
-                                    .let(view.context.imageLoader::enqueue)
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(contentPadding),
-                            ) {
-                                ImageViewer(state = viewerState)
-                            }
-                        } else {
-                            val statusBarPaddingPx = with(LocalDensity.current) { contentPadding.calculateTopPadding().roundToPx() }
-                            val bottomPaddingPx = with(LocalDensity.current) { contentPadding.calculateBottomPadding().roundToPx() }
-                            AndroidView(
-                                factory = {
-                                    ReaderPageImageView(it).apply {
-                                        onViewClicked = onRequestDismiss
-                                        clipToPadding = false
-                                        clipChildren = false
-                                    }
-                                },
-                                update = { imageView ->
+                            },
+                            update = { imageView ->
+                                if (imageView.tag != coverKey) {
+                                    imageView.tag = coverKey
                                     val request = ImageRequest.Builder(imageView.context)
                                         .data(manga)
                                         .size(Size.ORIGINAL)
@@ -583,15 +519,19 @@ private fun FullCoverOverlayContent(
                                                 ?.toDrawable(imageView.context.resources)
                                                 ?: drawable
                                             imageView.setImage(copy, ReaderPageImageView.Config(zoomDuration = 500))
-                                            fullResReady = true
                                         }
                                         .build()
                                     imageView.context.imageLoader.enqueue(request)
-                                    imageView.updatePadding(top = statusBarPaddingPx, bottom = bottomPaddingPx)
-                                },
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
+                                }
+                                imageView.updatePadding(
+                                    left = leftPaddingPx,
+                                    top = statusBarPaddingPx,
+                                    right = rightPaddingPx,
+                                    bottom = bottomPaddingPx,
+                                )
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     }
                 }
             }
