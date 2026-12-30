@@ -73,19 +73,21 @@ class DownloadJob(private val context: Context, workerParams: WorkerParameters) 
         setForegroundSafely()
 
         coroutineScope {
-            combineTransform(
+            val networkJob = combineTransform(
                 applicationContext.networkStateFlow(),
                 downloadPreferences.downloadOnlyOverWifi().changes(),
                 transform = { a, b -> emit(checkNetworkState(a, b)) },
             )
                 .onEach { networkCheck = it }
                 .launchIn(this)
-        }
 
-        // Keep the worker running when needed (suspending poll, no CPU spin)
-        while (active && currentCoroutineContext().isActive) {
-            delay(1000)
-            active = !isStopped && downloadManager.isRunning && networkCheck
+            // Keep the worker running when needed (suspending poll, no CPU spin)
+            while (active && currentCoroutineContext().isActive) {
+                delay(1000)
+                active = !isStopped && downloadManager.isRunning && networkCheck
+            }
+
+            networkJob.cancel()
         }
 
         return Result.success()
