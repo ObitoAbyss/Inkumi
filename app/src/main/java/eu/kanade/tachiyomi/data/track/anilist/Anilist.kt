@@ -475,6 +475,19 @@ class Anilist(id: Long) : BaseTracker(id, "AniList"), DeletableTracker, MultiAcc
         return apiFor(accountId).search(query)
     }
 
+    // INKUMI -->
+    override val supportsAuthorSearch: Boolean = true
+
+    override suspend fun searchByAuthor(query: String, includeNovels: Boolean): List<TrackSearch> =
+        searchByAuthor(query, defaultAccountId(), includeNovels)
+
+    override suspend fun searchByAuthor(
+        query: String,
+        accountId: String,
+        includeNovels: Boolean,
+    ): List<TrackSearch> = apiFor(accountId).searchByAuthor(query, includeNovels)
+    // INKUMI <--
+
     override suspend fun refresh(track: Track): Track {
         val account = accountFor(track.account_id) ?: throw Exception("Not authenticated with AniList")
         track.account_id = account.id

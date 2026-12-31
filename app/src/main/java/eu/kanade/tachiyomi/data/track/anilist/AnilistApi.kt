@@ -6,12 +6,15 @@ import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALAddMangaResult
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALCurrentUserResult
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALError
+import eu.kanade.tachiyomi.data.track.anilist.dto.ALFuzzyDate
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALIdSearchResult
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALMangaMetadata
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALMangaRelations
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALOAuth
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALSearchResult
+import eu.kanade.tachiyomi.data.track.anilist.dto.ALStaffSearchResult
 import eu.kanade.tachiyomi.data.track.anilist.dto.ALUserListMangaQueryResult
+import eu.kanade.tachiyomi.data.track.core.TrackerId
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.network.POST
@@ -34,6 +37,7 @@ import tachiyomi.core.common.util.lang.withIOContext
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.util.Locale
 import tachiyomi.domain.track.model.Track as DomainTrack
 
 class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
@@ -260,6 +264,144 @@ class AnilistApi(val client: OkHttpClient, interceptor: AnilistInterceptor) {
             }
         }
     }
+
+    // INKUMI -->
+    suspend fun searchByAuthor(
+        author: String,
+        includeNovels: Boolean = false,
+    ): List<TrackSearch> {
+        val trimmed = author.trim()
+        if (trimmed.length < 2) return emptyList()
+        val normalizedQuery = normalizeAuthorSearchQuery(trimmed)
+
+        return withIOContext {
+            val query = $$"""
+            |query SearchStaff($search: String!) {
+                |Page(page: 1, perPage: 5) {
+                    |staff(search: $search, sort: [SEARCH_MATCH]) {
+                        |id
+                        |name {
+                            |full
+                            |userPreferred
+                            |native
+                        |}
+                        |staffMedia(type: MANGA, sort: [POPULARITY_DESC], page: 1, perPage: 25) {
+                            |edges {
+                                |staffRole
+                                |node {
+                                    |id
+                                    |title {
+                                        |userPreferred
+                                    |}
+                                    |coverImage {
+                                        |large
+                                    |}
+                                    |format
+                                    |status
+                                    |chapters
+                                    |description
+                                    |startDate {
+                                        |year
+                                        |month
+                                        |day
+                                    |}
+                                    |averageScore
+                                    |isAdult
+                                |}
+                            |}
+                        |}
+                    |}
+                |}
+            |}
+            |
+            """.trimMargin()
+            val payload = buildJsonObject {
+                put("query", query)
+                putJsonObject("variables") {
+                    put("search", normalizedQuery)
+                }
+            }
+            val staffList = with(json) {
+                authClient.newCall(
+                    POST(
+                        API_URL,
+                        body = payload.toString().toRequestBody(jsonMime),
+                    ),
+                )
+                    .awaitALSuccess()
+                    .parseAs<ALStaffSearchResult>()
+                    .data?.page?.staff.orEmpty()
+            }
+
+            val merged = LinkedHashMap<Long, TrackSearch>()
+            for (staffEntry in staffList) {
+                val staffName = staffEntry.name()?.trim().orEmpty()
+                val edges = staffEntry.staffMedia?.edges.orEmpty()
+                for (edge in edges) {
+                    val role = edge.staffRole.orEmpty()
+                    val isStory = role.contains("Story", ignoreCase = true)
+                    val isArt = role.contains("Art", ignoreCase = true)
+                    val isOriginalCreator = role.contains("Original Creator", ignoreCase = true)
+                    if (!isStory && !isArt && !isOriginalCreator) continue
+
+                    val node = edge.node ?: continue
+                    if (!includeNovels && node.format.equals("NOVEL", ignoreCase = true)) continue
+
+                    val title = node.title?.userPreferred?.trim().orEmpty()
+                    if (title.isBlank()) continue
+
+                    val existing = merged.getOrPut(node.id) {
+                        TrackSearch.create(TrackerId.ANILIST).apply {
+                            remote_id = node.id
+                            this.title = title
+                            cover_url = node.coverImage?.large.orEmpty()
+                            summary = node.description?.htmlDecode().orEmpty()
+                            score = (node.averageScore ?: -1).toDouble()
+                            total_chapters = node.chapters ?: 0L
+                            tracking_url = mangaUrl(node.id)
+                            publishing_status = node.status.orEmpty()
+                            publishing_type = node.format?.replace("_", "-").orEmpty()
+                            start_date = formatFuzzyDate(node.startDate)
+                        }
+                    }
+
+                    if (staffName.isNotBlank()) {
+                        if ((isStory || isOriginalCreator) && existing.authors.none { it.equals(staffName, ignoreCase = true) }) {
+                            existing.authors += staffName
+                        }
+                        if (isArt && existing.artists.none { it.equals(staffName, ignoreCase = true) }) {
+                            existing.artists += staffName
+                        }
+                    }
+                }
+            }
+            merged.values.toList()
+        }
+    }
+
+    private fun normalizeAuthorSearchQuery(author: String): String {
+        val parts = author.split(',')
+        if (parts.size == 2) {
+            val last = parts[0].trim()
+            val first = parts[1].trim()
+            if (last.isNotEmpty() && first.isNotEmpty()) {
+                return "$first $last"
+            }
+        }
+        return author
+    }
+
+    private fun formatFuzzyDate(date: ALFuzzyDate?): String {
+        val year = date?.year ?: return ""
+        val month = date.month
+        val day = date.day
+        return when {
+            month != null && day != null -> String.format(Locale.US, "%04d-%02d-%02d", year, month, day)
+            month != null -> String.format(Locale.US, "%04d-%02d", year, month)
+            else -> String.format(Locale.US, "%04d", year)
+        }
+    }
+    // INKUMI <--
 
     suspend fun findLibManga(track: Track, userid: Int): Track? {
         return withIOContext {
