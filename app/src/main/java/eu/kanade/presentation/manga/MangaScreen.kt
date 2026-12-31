@@ -512,6 +512,7 @@ private fun MangaScreenSmallImpl(
     // SY <--
     // KMK -->
     val uiPreferences = globalAppGraph.uiPreferences
+    val collapseDescriptionByDefault by uiPreferences.collapseDescriptionByDefault().collectAsState()
     val relatedMangasEnabled by globalAppGraph.sourcePreferences.relatedMangas().collectAsState()
     val expandRelatedMangas by uiPreferences.expandRelatedMangas().collectAsState()
     val showRelatedMangasInOverflow by uiPreferences.relatedMangasInOverflow().collectAsState()
@@ -798,7 +799,7 @@ private fun MangaScreenSmallImpl(
                         contentType = MangaScreenItem.DESCRIPTION_WITH_TAG,
                     ) {
                         ExpandableMangaDescription(
-                            defaultExpandState = state.isFromSource && !state.manga.favorite,
+                            defaultExpandState = if (collapseDescriptionByDefault) false else state.isFromSource && !state.manga.favorite,
                             description = state.manga.description,
                             tagsProvider = { state.manga.genre },
                             notes = state.manga.notes,
@@ -1086,6 +1087,7 @@ private fun MangaScreenLargeImpl(
     // SY <--
     // KMK -->
     val uiPreferences = globalAppGraph.uiPreferences
+    val collapseDescriptionByDefault by uiPreferences.collapseDescriptionByDefault().collectAsState()
     val relatedMangasEnabled by globalAppGraph.sourcePreferences.relatedMangas().collectAsState()
     val expandRelatedMangas by uiPreferences.expandRelatedMangas().collectAsState()
     val showRelatedMangasInOverflow by uiPreferences.relatedMangasInOverflow().collectAsState()
@@ -1345,7 +1347,7 @@ private fun MangaScreenLargeImpl(
                         }
                         // SY <--
                         ExpandableMangaDescription(
-                            defaultExpandState = true,
+                            defaultExpandState = !collapseDescriptionByDefault,
                             description = state.manga.description,
                             tagsProvider = { state.manga.genre },
                             notes = state.manga.notes,

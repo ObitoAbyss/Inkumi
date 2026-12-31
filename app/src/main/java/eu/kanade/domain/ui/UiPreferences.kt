@@ -68,6 +68,10 @@ class UiPreferences(
 
     fun imagesInDescription() = preferenceStore.getBoolean("pref_render_images_description", true)
 
+    // KMK -->
+    fun collapseDescriptionByDefault() = preferenceStore.getBoolean("collapse_description_by_default", false)
+    // KMK <--
+
     fun statsScreenCoverStyle() = preferenceStore.getEnum("stats_screen_cover_style", StatsCoverStyle.SQUARE)
 
     // SY -->

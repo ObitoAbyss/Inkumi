@@ -342,6 +342,11 @@ data object SettingsAppearanceRoute : NavKey, SearchableRoute {
                 ),
                 // KMK -->
                 Preference.PreferenceItem.SwitchPreference(
+                    preference = uiPreferences.collapseDescriptionByDefault(),
+                    title = stringResource(KMR.strings.pref_collapse_description_by_default),
+                    subtitle = stringResource(KMR.strings.pref_collapse_description_by_default_summary),
+                ),
+                Preference.PreferenceItem.SwitchPreference(
                     preference = uiPreferences.censorLewdManga(),
                     title = stringResource(KMR.strings.pref_censor_lewd_manga),
                     subtitle = stringResource(KMR.strings.pref_censor_lewd_manga_summary),

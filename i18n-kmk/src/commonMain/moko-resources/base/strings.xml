@@ -1085,4 +1085,6 @@
   <string name="pref_legacy_page_previews">Legacy source page previews</string>
   <string name="pref_legacy_page_previews_summary">Show the inline preview grid on supported sources (such as NHentai) alongside chapter previews</string>
   <string name="google_drive_not_configured">Google Drive sync is not configured in this build (missing OAuth client_secrets.json)</string>
+  <string name="pref_collapse_description_by_default">Collapse descriptions by default</string>
+  <string name="pref_collapse_description_by_default_summary">Keep series descriptions collapsed until tapped, including on tablets and unsaved entries</string>
 </resources>

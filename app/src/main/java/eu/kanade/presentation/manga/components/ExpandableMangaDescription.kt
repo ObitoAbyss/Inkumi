@@ -93,7 +93,7 @@ fun ExpandableMangaDescription(
     val shouldCensor = censorEnabled && isLewd
     // KMK <--
     Column(modifier = modifier) {
-        val (expanded, onExpanded) = rememberSaveable {
+        val (expanded, onExpanded) = rememberSaveable(defaultExpandState) {
             mutableStateOf(defaultExpandState)
         }
         val rawDesc = description.takeIf { !it.isNullOrBlank() }
