@@ -4,6 +4,10 @@ import android.net.Uri
 import androidx.core.net.toUri
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.database.models.Track
+import eu.kanade.tachiyomi.data.track.comick.dto.CKComicSlugResponse
+import eu.kanade.tachiyomi.data.track.comick.dto.CKPersonDetailResponse
+import eu.kanade.tachiyomi.data.track.comick.dto.CKPersonSearchItem
+import eu.kanade.tachiyomi.data.track.comick.dto.CKPersonWork
 import eu.kanade.tachiyomi.data.track.comick.dto.ComickLibraryEntry
 import eu.kanade.tachiyomi.data.track.comick.dto.ComickOAuth
 import eu.kanade.tachiyomi.data.track.comick.dto.ComickSearchResult
@@ -20,6 +24,7 @@ import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.network.jsonMime
 import eu.kanade.tachiyomi.network.parseAs
 import eu.kanade.tachiyomi.util.PkceUtil
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -196,6 +201,99 @@ class ComicKApi(
             }
         }
     }
+
+    // INKUMI -->
+    suspend fun searchByAuthor(
+        query: String,
+        @Suppress("UNUSED_PARAMETER") includeNovels: Boolean = false,
+    ): List<TrackSearch> {
+        val trimmed = query.trim()
+        if (trimmed.length < 2) return emptyList()
+
+        return withIOContext {
+            val searchUrl = "$API_BASE_URL/people/search".toUri().buildUpon()
+                .appendQueryParameter("q", trimmed)
+                .appendQueryParameter("limit", "10")
+                .build()
+                .toString()
+
+            val people = parseJsonGuardHtml<List<CKPersonSearchItem>>(searchUrl)
+            // ComicK's *-mal-* duplicate slugs are empty and rank #1; prefer non-mal slugs first.
+            val candidates = people.sortedWith(
+                compareBy<CKPersonSearchItem> {
+                    if (it.slug.contains("-mal-", ignoreCase = true)) 1 else 0
+                }.thenByDescending { it.sml },
+            )
+
+            var lastError: Throwable? = null
+            for (person in candidates.take(5)) {
+                if (person.slug.isBlank()) continue
+                val detail = try {
+                    parseJsonGuardHtml<CKPersonDetailResponse>(
+                        "$API_BASE_URL/people/${Uri.encode(person.slug)}/",
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    lastError = e
+                    continue
+                }
+
+                val combined = detail.artistAuthors + detail.artists + detail.authors
+                if (combined.isEmpty()) continue
+
+                val deduped = LinkedHashMap<String, CKPersonWork>()
+                for (work in combined) {
+                    if (work.slug.isBlank()) continue
+                    deduped.putIfAbsent(work.slug, work)
+                }
+                if (deduped.isNotEmpty()) {
+                    return@withIOContext deduped.values
+                        .sortedByDescending { it.userFollowCount }
+                        .map { work ->
+                            TrackSearch.create(trackerId).apply {
+                                remote_id = 0L
+                                title = work.title
+                                tracking_url = "https://comick.dev/comic/${work.slug}"
+                                cover_url = work.mdCovers.firstOrNull()?.b2key
+                                    ?.takeIf { it.isNotBlank() }
+                                    ?.let { "https://meo.comick.pictures/$it" }
+                                    .orEmpty()
+                                score = work.bayesianRating?.toDoubleOrNull() ?: -1.0
+                                summary = ""
+                            }
+                        }
+                }
+            }
+
+            if (lastError != null) {
+                throw lastError
+            }
+            emptyList()
+        }
+    }
+
+    suspend fun resolveComicHid(slug: String): String? {
+        if (slug.isBlank()) return null
+        return withIOContext {
+            parseJsonGuardHtml<CKComicSlugResponse>("$API_BASE_URL/comic/${Uri.encode(slug)}/")
+                .comic?.hid
+                ?.takeIf { it.length == 8 }
+        }
+    }
+
+    private suspend inline fun <reified T> parseJsonGuardHtml(url: String): T {
+        val response = client.newCall(GET(url)).awaitSuccess()
+        return response.use { res ->
+            val contentType = res.header("Content-Type").orEmpty()
+            val bodyText = res.body.string()
+            if (contentType.contains("text/html", ignoreCase = true) || bodyText.trimStart().startsWith("<")) {
+                throw Exception("ComicK returned HTML instead of JSON")
+            }
+            json.decodeFromString<T>(bodyText)
+        }
+    }
+    // INKUMI <--
 
     /** HID-only title lookup for binding/details. */
     suspend fun getMangaDetails(hid: String): TrackSearch? {

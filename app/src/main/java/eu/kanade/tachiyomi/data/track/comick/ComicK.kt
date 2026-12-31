@@ -206,6 +206,17 @@ class ComicK(id: Long) : BaseTracker(id, "ComicK"), DeletableTracker, MultiAccou
         val accountId = resolveAccount(track.account_id)?.id ?: defaultAccountId()
         track.account_id = accountId
         val api = apiFor(accountId)
+        // INKUMI --> Author search returns slugs without 8-char HIDs; resolve lazily on bind.
+        if (track.remote_id == 0L && track.tracking_url.isNotBlank()) {
+            val slug = track.tracking_url.trimEnd('/')
+                .substringAfterLast('/')
+                .substringBefore('?')
+                .substringBefore('#')
+            val resolvedHid = slug.takeIf { it.isNotBlank() }?.let { api.resolveComicHid(it) }
+                ?: throw Exception("Could not resolve ComicK ID for '$slug'")
+            track.remote_id = resolvedHid.asHidToLong()
+        }
+        // INKUMI <--
         val remoteTrack = api.findLibManga(track) ?: run {
             track.status = if (hasReadChapters) READING else PLAN_TO_READ
             track.score = 0.0
@@ -236,6 +247,19 @@ class ComicK(id: Long) : BaseTracker(id, "ComicK"), DeletableTracker, MultiAccou
 
         return api.search(query)
     }
+
+    // INKUMI -->
+    override val supportsAuthorSearch: Boolean = true
+
+    override suspend fun searchByAuthor(query: String, includeNovels: Boolean): List<TrackSearch> =
+        searchByAuthor(query, defaultAccountId(), includeNovels)
+
+    override suspend fun searchByAuthor(
+        query: String,
+        accountId: String,
+        includeNovels: Boolean,
+    ): List<TrackSearch> = apiFor(accountId).searchByAuthor(query, includeNovels)
+    // INKUMI <--
 
     override suspend fun refresh(track: Track): Track {
         val accountId = resolveAccount(track.account_id)?.id ?: defaultAccountId()
