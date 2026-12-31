@@ -313,7 +313,7 @@ fun TrackerSearch(
                         ) { _, it ->
                             SearchResultItem(
                                 trackSearch = it,
-                                selected = it == selected,
+                                selected = it.matchesSelection(selected),
                                 onClick = { onSelectedChange(it) },
                             )
                         }
@@ -327,6 +327,17 @@ fun TrackerSearch(
                 )
             }
         }
+    }
+}
+
+private fun TrackSearch.matchesSelection(other: TrackSearch?): Boolean {
+    if (other == null) return false
+    if (this === other) return true
+    if (tracker_id != other.tracker_id) return false
+    return if (remote_id != 0L && other.remote_id != 0L) {
+        remote_id == other.remote_id
+    } else {
+        tracking_url.isNotBlank() && tracking_url == other.tracking_url
     }
 }
 
