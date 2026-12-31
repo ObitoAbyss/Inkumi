@@ -23,7 +23,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.paddingFromBaseline
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -38,10 +40,14 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -77,6 +83,7 @@ import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.util.system.openInBrowser
 import kotlinx.coroutines.launch
 import tachiyomi.i18n.MR
+import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.ScrollbarLazyColumn
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.padding
@@ -86,6 +93,10 @@ import tachiyomi.presentation.core.screens.LoadingScreen
 import tachiyomi.presentation.core.util.plus
 import tachiyomi.presentation.core.util.runOnEnterKeyPressed
 import tachiyomi.presentation.core.util.secondaryItemAlpha
+
+// INKUMI -->
+enum class TrackerSearchMode { TITLE, AUTHOR }
+// INKUMI <--
 
 @Composable
 fun TrackerSearch(
@@ -98,6 +109,12 @@ fun TrackerSearch(
     onDismissRequest: () -> Unit,
     supportsPrivateTracking: Boolean,
     accountSubtitle: String? = null,
+    supportsAuthorSearch: Boolean = false,
+    searchMode: TrackerSearchMode = TrackerSearchMode.TITLE,
+    onSearchModeChange: (TrackerSearchMode) -> Unit = {},
+    authorCandidates: List<String> = emptyList(),
+    activeAuthorCandidate: String? = null,
+    onAuthorCandidateClick: (String) -> Unit = {},
 ) {
     val focusManager = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
@@ -135,7 +152,13 @@ fun TrackerSearch(
                             decorator = {
                                 if (state.text.isEmpty()) {
                                     Text(
-                                        text = stringResource(MR.strings.action_search_hint),
+                                        text = stringResource(
+                                            if (searchMode == TrackerSearchMode.AUTHOR) {
+                                                KMR.strings.track_search_author_hint
+                                            } else {
+                                                MR.strings.action_search_hint
+                                            },
+                                        ),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         style = MaterialTheme.typography.bodyLarge,
                                     )
@@ -172,6 +195,52 @@ fun TrackerSearch(
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 6.dp),
                     )
+                }
+                if (supportsAuthorSearch) {
+                    SingleChoiceSegmentedButtonRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                    ) {
+                        SegmentedButton(
+                            selected = searchMode == TrackerSearchMode.TITLE,
+                            onClick = { onSearchModeChange(TrackerSearchMode.TITLE) },
+                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                            label = { Text(text = stringResource(KMR.strings.track_search_mode_title)) },
+                        )
+                        SegmentedButton(
+                            selected = searchMode == TrackerSearchMode.AUTHOR,
+                            onClick = { onSearchModeChange(TrackerSearchMode.AUTHOR) },
+                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                            label = { Text(text = stringResource(KMR.strings.track_search_mode_author)) },
+                        )
+                    }
+                    if (searchMode == TrackerSearchMode.AUTHOR && authorCandidates.isNotEmpty()) {
+                        LazyRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 6.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            itemsIndexed(
+                                items = authorCandidates,
+                                key = { index, candidate -> "author-candidate-$index-$candidate" },
+                            ) { _, candidate ->
+                                FilterChip(
+                                    selected = candidate == activeAuthorCandidate,
+                                    onClick = { onAuthorCandidateClick(candidate) },
+                                    label = {
+                                        Text(
+                                            text = candidate,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
                 HorizontalDivider()
             }
@@ -217,19 +286,31 @@ fun TrackerSearch(
             val availableTracks = queryResult.getOrNull()
             if (availableTracks != null) {
                 if (availableTracks.isEmpty()) {
+                    val emptyRes = if (searchMode == TrackerSearchMode.AUTHOR && state.text.isBlank()) {
+                        KMR.strings.track_search_author_empty_hint
+                    } else {
+                        MR.strings.no_results_found
+                    }
                     EmptyScreen(
                         modifier = Modifier.padding(innerPadding),
-                        stringRes = MR.strings.no_results_found,
+                        stringRes = emptyRes,
                     )
                 } else {
                     ScrollbarLazyColumn(
                         contentPadding = innerPadding + PaddingValues(vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        items(
+                        itemsIndexed(
                             items = availableTracks,
-                            key = { "tracker-search-${it.hashCode()}" },
-                        ) {
+                            key = { index, it ->
+                                val stable = when {
+                                    it.remote_id != 0L -> it.remote_id.toString()
+                                    it.tracking_url.isNotBlank() -> it.tracking_url
+                                    else -> index.toString()
+                                }
+                                "tracker-search-${it.tracker_id}-$stable-$index"
+                            },
+                        ) { _, it ->
                             SearchResultItem(
                                 trackSearch = it,
                                 selected = it == selected,

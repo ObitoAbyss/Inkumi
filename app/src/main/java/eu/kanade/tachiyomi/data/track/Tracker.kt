@@ -75,6 +75,16 @@ interface Tracker {
 
     suspend fun search(query: String): List<TrackSearch>
 
+    // INKUMI -->
+    val supportsAuthorSearch: Boolean
+        get() = false
+
+    suspend fun searchByAuthor(
+        query: String,
+        includeNovels: Boolean = false,
+    ): List<TrackSearch> = emptyList()
+    // INKUMI <--
+
     suspend fun refresh(track: Track): Track
 
     suspend fun login(username: String, password: String)

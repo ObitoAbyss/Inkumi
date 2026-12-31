@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.ButtonDefaults
@@ -41,11 +42,17 @@ import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactory
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactoryKey
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import eu.kanade.presentation.track.TrackerSearch
+import eu.kanade.presentation.track.TrackerSearchMode
 import eu.kanade.tachiyomi.data.track.DeletableTracker
+import eu.kanade.tachiyomi.data.track.EnhancedTracker
+import eu.kanade.tachiyomi.data.track.MultiAccountTracker
 import eu.kanade.tachiyomi.data.track.Tracker
+import eu.kanade.tachiyomi.data.track.TrackerAuthorQueryParser
 import eu.kanade.tachiyomi.data.track.TrackerManager
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -59,6 +66,7 @@ import tachiyomi.core.common.util.lang.launchNonCancellable
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.manga.interactor.GetManga
 import tachiyomi.domain.track.interactor.DeleteTrack
 import tachiyomi.domain.track.model.Track
 import tachiyomi.i18n.MR
@@ -101,6 +109,18 @@ fun TrackerSearchScreen(
         onDismissRequest = backStack::removeLastOrNull,
         supportsPrivateTracking = screenModel.supportsPrivateTracking,
         accountSubtitle = screenModel.accountSubtitle,
+        supportsAuthorSearch = screenModel.supportsAuthorSearch,
+        searchMode = state.searchMode,
+        onSearchModeChange = { mode ->
+            val nextQuery = screenModel.onSearchModeChange(mode, textFieldState.text.toString())
+            textFieldState.setTextAndPlaceCursorAtEnd(nextQuery)
+        },
+        authorCandidates = state.authorCandidates,
+        activeAuthorCandidate = state.activeAuthorCandidate,
+        onAuthorCandidateClick = { candidate ->
+            val nextQuery = screenModel.onAuthorCandidateClick(candidate)
+            textFieldState.setTextAndPlaceCursorAtEnd(nextQuery)
+        },
     )
 }
 
@@ -113,6 +133,7 @@ class TrackerSearchViewModel(
     @Assisted private val accountId: String = "",
     trackerManager: TrackerManager,
     private val context: Context,
+    private val getManga: GetManga,
 ) : StateViewModel<TrackerSearchViewModel.State>(State()) {
 
     private val tracker: Tracker = trackerManager.get(serviceId)!!
@@ -126,6 +147,8 @@ class TrackerSearchViewModel(
 
     val supportsPrivateTracking = tracker.supportsPrivateTracking
 
+    val supportsAuthorSearch: Boolean = tracker.supportsAuthorSearch && tracker !is EnhancedTracker
+
     val accountSubtitle: String? = if (tracker is eu.kanade.tachiyomi.data.track.MultiAccountTracker && accountId.isNotBlank()) {
         val accountName = tracker.getAccountSummaries().firstOrNull { it.id == accountId }?.displayName ?: accountId
         "${tracker.name} ($accountName)"
@@ -133,30 +156,136 @@ class TrackerSearchViewModel(
         null
     }
 
+    private var titleQuery: String = initialQuery
+    private var authorQuery: String = ""
+    private var searchJob: Job? = null
+    private var searchGeneration: Long = 0L
+
     init {
+        viewModelScope.launch {
+            val manga = getManga.await(mangaId)
+            val candidates = TrackerAuthorQueryParser.extractCandidates(manga?.author, manga?.artist)
+            if (authorQuery.isBlank()) {
+                authorQuery = candidates.firstOrNull().orEmpty()
+            }
+            mutableState.update { oldState ->
+                oldState.copy(
+                    authorCandidates = candidates,
+                    activeAuthorCandidate = oldState.activeAuthorCandidate ?: candidates.firstOrNull(),
+                )
+            }
+        }
         // Run search on first launch
         if (initialQuery.isNotBlank()) {
-            trackingSearch(initialQuery)
+            trackingSearch(initialQuery, TrackerSearchMode.TITLE)
+        } else {
+            mutableState.update { it.copy(queryResult = Result.success(emptyList())) }
         }
     }
 
-    fun trackingSearch(query: String) {
-        viewModelScope.launch {
+    fun onSearchModeChange(mode: TrackerSearchMode, currentInputText: String): String {
+        val currentMode = state.value.searchMode
+        if (currentMode == mode) return currentInputText
+
+        when (currentMode) {
+            TrackerSearchMode.TITLE -> titleQuery = currentInputText
+            TrackerSearchMode.AUTHOR -> authorQuery = currentInputText
+        }
+
+        val nextQuery = when (mode) {
+            TrackerSearchMode.TITLE -> titleQuery
+            TrackerSearchMode.AUTHOR -> authorQuery
+        }
+        mutableState.update { oldState ->
+            oldState.copy(
+                searchMode = mode,
+                activeAuthorCandidate = if (mode == TrackerSearchMode.AUTHOR) {
+                    oldState.authorCandidates.firstOrNull { it.equals(nextQuery.trim(), ignoreCase = true) }
+                } else {
+                    oldState.activeAuthorCandidate
+                },
+            )
+        }
+        if (nextQuery.isNotBlank()) {
+            trackingSearch(nextQuery, mode)
+        } else {
+            searchJob?.cancel()
+            searchGeneration++
+            mutableState.update { it.copy(queryResult = Result.success(emptyList()), selected = null) }
+        }
+        return nextQuery
+    }
+
+    fun onAuthorCandidateClick(candidate: String): String {
+        authorQuery = candidate
+        mutableState.update { it.copy(activeAuthorCandidate = candidate) }
+        trackingSearch(candidate, TrackerSearchMode.AUTHOR)
+        return candidate
+    }
+
+    fun trackingSearch(query: String, mode: TrackerSearchMode = state.value.searchMode) {
+        searchJob?.cancel()
+        val generation = ++searchGeneration
+
+        when (mode) {
+            TrackerSearchMode.TITLE -> titleQuery = query
+            TrackerSearchMode.AUTHOR -> authorQuery = query
+        }
+
+        if (query.isBlank()) {
+            mutableState.update {
+                it.copy(
+                    queryResult = Result.success(emptyList()),
+                    selected = null,
+                    activeAuthorCandidate = if (mode == TrackerSearchMode.AUTHOR) null else it.activeAuthorCandidate,
+                )
+            }
+            return
+        }
+
+        if (mode == TrackerSearchMode.AUTHOR) {
+            val matchingCandidate = state.value.authorCandidates.firstOrNull { it.equals(query.trim(), ignoreCase = true) }
+            mutableState.update { it.copy(activeAuthorCandidate = matchingCandidate) }
+        }
+
+        searchJob = viewModelScope.launch {
             // To show loading state
             mutableState.update { it.copy(queryResult = null, selected = null) }
 
             val result = withIOContext {
                 try {
-                    val results = if (tracker is eu.kanade.tachiyomi.data.track.MultiAccountTracker && accountId.isNotBlank()) {
-                        tracker.search(query.sanitize(), accountId)
-                    } else {
-                        tracker.search(query.sanitize())
+                    val sanitized = query.sanitize()
+                    val results = when (mode) {
+                        TrackerSearchMode.TITLE -> {
+                            if (tracker is MultiAccountTracker && accountId.isNotBlank()) {
+                                tracker.search(sanitized, accountId)
+                            } else {
+                                tracker.search(sanitized)
+                            }
+                        }
+                        TrackerSearchMode.AUTHOR -> {
+                            if (tracker is MultiAccountTracker && accountId.isNotBlank()) {
+                                tracker.searchByAuthor(sanitized, accountId, includeNovels = false)
+                            } else {
+                                tracker.searchByAuthor(sanitized, includeNovels = false)
+                            }
+                        }
                     }
-                    Result.success(results)
+                    val deduped = results.distinctBy { item ->
+                        when {
+                            item.remote_id != 0L -> "id:${item.remote_id}"
+                            item.tracking_url.isNotBlank() -> "url:${item.tracking_url}"
+                            else -> "title:${item.title}:${item.cover_url}"
+                        }
+                    }
+                    Result.success(deduped)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Throwable) {
                     Result.failure(e)
                 }
             }
+            if (generation != searchGeneration) return@launch
             mutableState.update { oldState ->
                 oldState.copy(
                     queryResult = result,
@@ -199,6 +328,9 @@ class TrackerSearchViewModel(
     data class State(
         val queryResult: Result<List<TrackSearch>>? = null,
         val selected: TrackSearch? = null,
+        val searchMode: TrackerSearchMode = TrackerSearchMode.TITLE,
+        val authorCandidates: List<String> = emptyList(),
+        val activeAuthorCandidate: String? = null,
     )
 }
 

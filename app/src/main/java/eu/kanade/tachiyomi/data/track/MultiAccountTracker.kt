@@ -20,5 +20,10 @@ interface MultiAccountTracker : Tracker {
     suspend fun adoptLegacyTracksIfNeeded() {}
     fun expiredAccountIds(): Set<String> = emptySet()
     suspend fun search(query: String, accountId: String): List<TrackSearch>
+    suspend fun searchByAuthor(
+        query: String,
+        accountId: String,
+        includeNovels: Boolean = false,
+    ): List<TrackSearch> = searchByAuthor(query, includeNovels)
 }
 // INKUMI <--
