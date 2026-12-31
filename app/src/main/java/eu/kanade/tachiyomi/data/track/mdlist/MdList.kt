@@ -1,33 +1,48 @@
 package eu.kanade.tachiyomi.data.track.mdlist
 
+import androidx.core.net.toUri
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.domain.track.model.toDbTrack
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.BaseTracker
+import eu.kanade.tachiyomi.data.track.mdlist.dto.MdAuthorCollectionDto
+import eu.kanade.tachiyomi.data.track.mdlist.dto.MdAuthorMangaDataDto
+import eu.kanade.tachiyomi.data.track.mdlist.dto.MdAuthorMangaListDto
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
+import eu.kanade.tachiyomi.network.GET
+import eu.kanade.tachiyomi.network.awaitSuccess
+import eu.kanade.tachiyomi.network.parseAs
 import eu.kanade.tachiyomi.source.model.SManga
 import exh.md.network.MangaDexAuthInterceptor
 import exh.md.network.MangaDexSessionNotifier
 import exh.md.utils.FollowStatus
 import exh.md.utils.MdUtil
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.Json
+import mihon.app.di.globalAppGraph
 import tachiyomi.core.common.util.lang.withIOContext
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.sy.SYMR
+import java.util.Locale
 import tachiyomi.domain.track.model.Track as DomainTrack
 
 class MdList(id: Long) : BaseTracker(id, "MDList") {
 
     companion object {
+        private const val MANGADEX_API_URL = "https://api.mangadex.org"
+        private val AUTHOR_TOKEN_SPLIT_REGEX = Regex("[^\\p{L}\\p{N}]+")
         private val SCORE_LIST = IntRange(0, 10)
             .map(Int::toString)
             .toImmutableList()
     }
+
+    private val json: Json by lazy { globalAppGraph.json }
 
     private val mdex by lazy { MdUtil.getEnabledMangaDex() }
 
@@ -156,6 +171,127 @@ class MdList(id: Long) : BaseTracker(id, "MDList") {
                 .distinct()
         }
     }
+
+    // INKUMI -->
+    override val supportsAuthorSearch: Boolean = true
+
+    override suspend fun searchByAuthor(
+        query: String,
+        @Suppress("UNUSED_PARAMETER") includeNovels: Boolean,
+    ): List<TrackSearch> {
+        val trimmed = query.trim()
+        if (trimmed.length < 2) return emptyList()
+
+        return withIOContext {
+            val authorUrl = "$MANGADEX_API_URL/author".toUri().buildUpon()
+                .appendQueryParameter("name", trimmed)
+                .appendQueryParameter("limit", "5")
+                .build()
+                .toString()
+            // NetworkHelper.client includes MangaDexUserAgentInterceptor so MangaDex gets a non-browser UA.
+            val authorCandidates = with(json) {
+                client.newCall(GET(authorUrl))
+                    .awaitSuccess()
+                    .parseAs<MdAuthorCollectionDto>()
+                    .data
+            }
+
+            val targetNormalized = trimmed.lowercase(Locale.ROOT)
+            val targetTokens = normalizeAuthorTokens(trimmed)
+            val merged = LinkedHashMap<String, MdAuthorMangaDataDto>()
+            var lastError: Throwable? = null
+
+            for (author in authorCandidates.take(3)) {
+                val (items, error) = fetchAuthorAndArtistManga(author.id)
+                if (error != null) lastError = error
+                for (manga in items) {
+                    merged.putIfAbsent(manga.id, manga)
+                }
+
+                val candidateName = author.attributes?.name?.trim().orEmpty()
+                val isExact = candidateName.isNotEmpty() && (
+                    candidateName.lowercase(Locale.ROOT) == targetNormalized ||
+                        (targetTokens.isNotEmpty() && normalizeAuthorTokens(candidateName) == targetTokens)
+                    )
+                if (merged.isNotEmpty() && isExact) {
+                    break
+                }
+            }
+
+            if (merged.isEmpty() && lastError != null) {
+                throw lastError
+            }
+            merged.values.map { it.toAuthorTrackSearch() }
+        }
+    }
+
+    private suspend fun fetchAuthorAndArtistManga(
+        authorUuid: String,
+    ): Pair<List<MdAuthorMangaDataDto>, Throwable?> {
+        val collected = mutableListOf<MdAuthorMangaDataDto>()
+        var lastError: Throwable? = null
+        for (filterKey in listOf("authors[]", "artists[]")) {
+            val url = "$MANGADEX_API_URL/manga".toUri().buildUpon()
+                .appendQueryParameter(filterKey, authorUuid)
+                .appendQueryParameter("includes[]", "author")
+                .appendQueryParameter("includes[]", "artist")
+                .appendQueryParameter("includes[]", "cover_art")
+                .appendQueryParameter("limit", "25")
+                .appendQueryParameter("contentRating[]", "safe")
+                .appendQueryParameter("contentRating[]", "suggestive")
+                .appendQueryParameter("contentRating[]", "erotica")
+                .build()
+                .toString()
+            try {
+                val page = with(json) {
+                    client.newCall(GET(url))
+                        .awaitSuccess()
+                        .parseAs<MdAuthorMangaListDto>()
+                        .data
+                }
+                collected.addAll(page)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                lastError = e
+            }
+        }
+        return collected to lastError
+    }
+
+    private fun MdAuthorMangaDataDto.toAuthorTrackSearch(): TrackSearch {
+        val attrs = attributes
+        val coverFile = relationships.firstOrNull { it.type == "cover_art" }?.attributes?.fileName
+        return TrackSearch.create(this@MdList.id).apply {
+            remote_id = 0L
+            tracking_url = "${MdUtil.baseUrl}/manga/${this@toAuthorTrackSearch.id}"
+            title = attrs?.title?.get("en")
+                ?: attrs?.title?.get("ja-ro")
+                ?: attrs?.title?.values?.firstOrNull().orEmpty()
+            cover_url = coverFile?.takeIf { it.isNotBlank() }?.let {
+                MdUtil.cdnCoverUrl(this@toAuthorTrackSearch.id, it)
+            }.orEmpty()
+            authors = relationships
+                .filter { it.type == "author" }
+                .mapNotNull { it.attributes?.name?.takeIf(String::isNotBlank) }
+                .distinct()
+            artists = relationships
+                .filter { it.type == "artist" }
+                .mapNotNull { it.attributes?.name?.takeIf(String::isNotBlank) }
+                .distinct()
+            summary = attrs?.description?.get("en")
+                ?: attrs?.description?.values?.firstOrNull().orEmpty()
+            publishing_status = attrs?.status.orEmpty()
+            start_date = attrs?.year?.toString().orEmpty()
+        }
+    }
+
+    private fun normalizeAuthorTokens(name: String): List<String> =
+        name.lowercase(Locale.ROOT)
+            .split(AUTHOR_TOKEN_SPLIT_REGEX)
+            .filter { it.isNotEmpty() }
+            .sorted()
+    // INKUMI <--
 
     private fun toTrackSearch(mangaInfo: SManga): TrackSearch = TrackSearch.create(id).apply {
         tracking_url = MdUtil.baseUrl + mangaInfo.url
