@@ -75,6 +75,13 @@ fun CategoryScreen() {
         onSelectTrackStatus = { category, status ->
             screenModel.setCategoryTrackStatus(category.id, status)
         },
+        onSelectCategoryType = { category, type ->
+            screenModel.setCategoryType(category.id, type)
+        },
+        onToggleDefaultCategory = { category ->
+            screenModel.toggleDefaultCategory(category.id)
+        },
+        defaultCategoryId = successState.defaultCategoryId,
         onSelectUpdateInterval = { category, days ->
             screenModel.setCategoryUpdateInterval(category.id, days)
         },
@@ -92,7 +99,8 @@ fun CategoryScreen() {
             CategoryCreateDialog(
                 onDismissRequest = screenModel::dismissDialog,
                 onCreate = screenModel::createCategory,
-                categories = successState.categories.fastMap { it.name }.toImmutableList(),
+                categories = successState.categories.filter { it.parentId == 0L }.fastMap { it.name }.toImmutableList(),
+                maxLength = MAX_CATEGORY_NAME_LENGTH,
             )
         }
         // KMK -->
@@ -109,6 +117,7 @@ fun CategoryScreen() {
                 categories = successState.categories.filter { it.parentId == dialog.parent.id }.fastMap { it.name }.toImmutableList(),
                 title = "Create subcategory in ${dialog.parent.name}",
                 extraMessage = "Subcategory will be inside \"${dialog.parent.name}\" and follows all library filter rules. \"All\" shows content from all subcategories.",
+                maxLength = MAX_CATEGORY_NAME_LENGTH,
             )
         }
         // KMK <--
@@ -116,8 +125,12 @@ fun CategoryScreen() {
             CategoryRenameDialog(
                 onDismissRequest = screenModel::dismissDialog,
                 onRename = { screenModel.renameCategory(dialog.category, it) },
-                categories = successState.categories.fastMap { it.name }.toImmutableList(),
+                categories = successState.categories
+                    .filter { it.parentId == dialog.category.parentId && it.id != dialog.category.id }
+                    .fastMap { it.name }
+                    .toImmutableList(),
                 category = dialog.category.name,
+                maxLength = MAX_CATEGORY_NAME_LENGTH,
             )
         }
         is CategoryDialog.Delete -> {
@@ -166,3 +179,5 @@ fun CategoryScreen() {
         }
     }
 }
+
+private const val MAX_CATEGORY_NAME_LENGTH = 50

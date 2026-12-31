@@ -1,11 +1,24 @@
 package eu.kanade.presentation.category.components
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.ChromeReaderMode
 import androidx.compose.material.icons.outlined.CreateNewFolder
@@ -18,6 +31,7 @@ import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Badge
@@ -25,12 +39,11 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,34 +52,42 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.text.BidiFormatter
-import eu.kanade.presentation.category.CategoryTypeBadge
+import eu.kanade.presentation.category.categoryTypeLabel
+import eu.kanade.tachiyomi.data.track.TrackStatus
+import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
+import me.saket.swipe.SwipeAction
+import me.saket.swipe.SwipeableActionsBox
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 import tachiyomi.domain.category.model.Category
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.padding
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 
 /**
- * Category management row.
- *
- * A fully-expanded row carries up to five icon buttons plus a checkbox, an expander and a drag
- * handle. That is ~340dp of fixed chrome, so on a 360dp phone - or in landscape on almost any
- * phone - the name was squeezed to zero width and the row read as a wall of icons. Below
- * [INLINE_ACTIONS_BREAKPOINT] the secondary actions collapse into an overflow menu, which keeps
- * the name legible and the delete affordance a deliberate, separate tap rather than the fourth
- * identical icon in a row.
+ * Material 3 Expressive category management card using native theme tokens only.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ReorderableCollectionItemScope.CategoryListItem(
     category: Category,
     onRename: () -> Unit,
     onDelete: () -> Unit,
-    // KMK -->
     onHide: () -> Unit,
     onToggleExcludeFromAll: (() -> Unit)? = null,
     onCreateSubcategory: (() -> Unit)? = null,
@@ -80,173 +101,351 @@ fun ReorderableCollectionItemScope.CategoryListItem(
     onToggleSelection: (() -> Unit)? = null,
     onClickTrackStatus: (() -> Unit)? = null,
     onClickUpdateInterval: (() -> Unit)? = null,
-    // KMK --> Per-category reading mode; `null` hides the action entirely.
     onClickReaderMode: (() -> Unit)? = null,
-    // KMK <--
+    readerModeFlag: Int? = null,
+    isDefault: Boolean = false,
+    onToggleDefault: (() -> Unit)? = null,
+    isDragging: Boolean = false,
+    swipeEnabled: Boolean = false,
+    onSwipeHide: (() -> Unit)? = null,
+    onClickDetails: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    ElevatedCard(modifier = modifier) {
-        BoxWithConstraints {
-            val useOverflow = maxWidth < INLINE_ACTIONS_BREAKPOINT
+    val haptic = LocalHapticFeedback.current
+    val isSelected = selected == true
+    val cardScale by animateFloatAsState(
+        targetValue = if (isDragging) 1.02f else 1f,
+        label = "CategoryCardDragScale",
+    )
+    val cardShape = remember(isTopLevel) {
+        RoundedCornerShape(if (isTopLevel) 16.dp else 14.dp)
+    }
+    val containerColor = when {
+        isSelected -> MaterialTheme.colorScheme.secondaryContainer
+        isDragging -> MaterialTheme.colorScheme.surfaceContainerHigh
+        isTopLevel -> MaterialTheme.colorScheme.surfaceContainerLow
+        else -> MaterialTheme.colorScheme.surfaceContainerLowest
+    }
+    val contentColor = if (isSelected) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    val border = when {
+        isSelected -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+        isDragging -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        !isTopLevel -> BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        else -> null
+    }
+    val branchColor = MaterialTheme.colorScheme.outlineVariant
 
-            Row(
+    val swipeHideAction = if (swipeEnabled && onSwipeHide != null) {
+        val unhide = category.hidden
+        SwipeAction(
+            icon = {
+                Icon(
+                    imageVector = if (unhide) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
+                    contentDescription = stringResource(if (unhide) KMR.strings.action_unhide else KMR.strings.action_hide),
+                    tint = if (unhide) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    },
+                    modifier = Modifier.padding(horizontal = MaterialTheme.padding.large),
+                )
+            },
+            background = if (unhide) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.secondaryContainer
+            },
+            onSwipe = onSwipeHide,
+        )
+    } else {
+        null
+    }
+
+    val trackStatusRes = remember(category.trackStatus) {
+        category.trackStatus?.let { code -> TrackStatus.entries.firstOrNull { it.int == code }?.res }
+    }
+    val readerModeRes = remember(readerModeFlag) {
+        readerModeFlag?.let { flag ->
+            ReadingMode.fromPreference(flag).takeUnless { it == ReadingMode.DEFAULT }?.stringRes
+        }
+    }
+    val typeLabel = if (!isTopLevel) categoryTypeLabel(category.type) else null
+    val hasBadges = isDefault ||
+        category.hidden ||
+        (!isTopLevel && category.excludeFromAll) ||
+        typeLabel != null ||
+        trackStatusRes != null ||
+        category.updateInterval != null ||
+        readerModeRes != null
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .graphicsLayer {
+                scaleX = cardScale
+                scaleY = cardScale
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (!isTopLevel) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = { (onToggleSelection ?: onRename)() })
-                    .padding(vertical = MaterialTheme.padding.small)
-                    .padding(
-                        start = MaterialTheme.padding.small,
-                        end = MaterialTheme.padding.medium,
-                    ),
-                verticalAlignment = Alignment.CenterVertically,
+                    .width(20.dp)
+                    .fillMaxHeight()
+                    .drawBehind {
+                        val lineX = size.width * 0.45f
+                        val midY = size.height * 0.5f
+                        val stroke = 1.5.dp.toPx()
+                        drawLine(
+                            color = branchColor,
+                            start = Offset(lineX, 0f),
+                            end = Offset(lineX, size.height),
+                            strokeWidth = stroke,
+                            cap = StrokeCap.Round,
+                        )
+                        drawLine(
+                            color = branchColor,
+                            start = Offset(lineX, midY),
+                            end = Offset(size.width, midY),
+                            strokeWidth = stroke,
+                            cap = StrokeCap.Round,
+                        )
+                    },
+            )
+        }
+
+        SwipeableActionsBox(
+            modifier = Modifier
+                .weight(1f)
+                .clip(cardShape),
+            startActions = listOfNotNull(swipeHideAction),
+            swipeThreshold = 96.dp,
+            backgroundUntilSwipeThreshold = MaterialTheme.colorScheme.surfaceContainerLowest,
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = cardShape,
+                color = containerColor,
+                contentColor = contentColor,
+                border = border,
+                shadowElevation = if (isDragging) 8.dp else 0.dp,
             ) {
-                if (showDragHandle) {
-                    Icon(
-                        imageVector = Icons.Outlined.DragHandle,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .padding(MaterialTheme.padding.medium)
-                            .draggableHandle(),
-                    )
-                }
-                if (selected != null && onToggleSelection != null) {
-                    Checkbox(
-                        checked = selected,
-                        onCheckedChange = { onToggleSelection() },
-                    )
-                }
-                if (expanded != null && onToggleExpand != null) {
-                    IconButton(onClick = onToggleExpand) {
-                        Icon(
-                            imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                            contentDescription = null,
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .combinedClickable(
+                            onClick = {
+                                if (onToggleSelection != null) {
+                                    onToggleSelection()
+                                } else {
+                                    (onClickDetails ?: onRename)()
+                                }
+                            },
+                            onLongClick = onLongClick?.let { callback ->
+                                {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    callback()
+                                }
+                            },
+                        )
+                        .padding(
+                            start = if (showDragHandle || selected != null) 4.dp else 14.dp,
+                            end = 4.dp,
+                            top = if (hasBadges) 10.dp else 8.dp,
+                            bottom = if (hasBadges) 10.dp else 8.dp,
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (showDragHandle) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .draggableHandle(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.DragHandle,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    if (selected != null && onToggleSelection != null) {
+                        Checkbox(
+                            checked = isSelected,
+                            onCheckedChange = { onToggleSelection() },
                         )
                     }
-                }
-                if (isTopLevel && subcategoryCount > 0) {
-                    BadgedBox(
-                        badge = { Badge { Text(subcategoryCount.toString()) } },
-                        modifier = Modifier.padding(end = MaterialTheme.padding.small),
-                    ) {
+
+                    if (isTopLevel && subcategoryCount > 0) {
+                        BadgedBox(
+                            badge = {
+                                Badge(
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                ) {
+                                    Text(subcategoryCount.toString())
+                                }
+                            },
+                            modifier = Modifier.padding(end = MaterialTheme.padding.small),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Folder,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    } else if (isTopLevel && !showDragHandle && selected == null) {
                         Icon(
                             imageVector = Icons.Outlined.Folder,
                             contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(end = MaterialTheme.padding.small),
                         )
                     }
-                }
-                Text(
-                    // KMK --> isolate the name so the count never reorders under bidi
-                    text = if (mangaCount > 0) {
-                        "${BidiFormatter.getInstance().unicodeWrap(category.name)} ($mangaCount)"
-                    } else {
-                        category.name
-                    },
-                    // KMK -->
-                    color = LocalContentColor.current.let { if (category.hidden) it.copy(alpha = 0.6f) else it },
-                    textDecoration = TextDecoration.LineThrough.takeIf { category.hidden },
-                    // KMK <--
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                // KMK --> Role tag on subcategories (issue #57): the same "Jane Doe" can be the
-                // author of one series and the artist of another, so two identically named rows
-                // under one root need their roles readable at a glance.
-                if (category.parentId != 0L) {
-                    CategoryTypeBadge(type = category.type)
-                }
-                // KMK <--
 
-                if (useOverflow) {
-                    CategoryActionsOverflow(
-                        onRename = onRename,
-                        onHide = onHide,
-                        onToggleExcludeFromAll = onToggleExcludeFromAll,
-                        onDelete = onDelete,
-                        onCreateSubcategory = onCreateSubcategory?.takeIf { isTopLevel },
-                        onClickTrackStatus = onClickTrackStatus,
-                        onClickUpdateInterval = onClickUpdateInterval,
-                        onClickReaderMode = onClickReaderMode,
-                    )
-                } else {
-                    IconButton(onClick = onRename) {
-                        Icon(
-                            imageVector = Icons.Outlined.Edit,
-                            contentDescription = stringResource(MR.strings.action_rename_category),
-                        )
-                    }
-                    // KMK -->
-                    if (isTopLevel && onCreateSubcategory != null) {
-                        IconButton(onClick = onCreateSubcategory) {
-                            Icon(
-                                imageVector = Icons.Outlined.CreateNewFolder,
-                                contentDescription = stringResource(KMR.strings.action_create_subcategory),
-                            )
-                        }
-                    }
-                    IconButton(
-                        onClick = onHide,
-                        content = {
-                            Icon(
-                                imageVector = if (category.hidden) {
-                                    Icons.Outlined.Visibility
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(vertical = 2.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = BidiFormatter.getInstance().unicodeWrap(category.name),
+                                style = if (isTopLevel) {
+                                    MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium)
                                 } else {
-                                    Icons.Outlined.VisibilityOff
+                                    MaterialTheme.typography.bodyLarge
                                 },
-                                contentDescription = stringResource(KMR.strings.action_hide),
-                            )
-                        },
-                    )
-                    // KMK --> Per-subcategory exclusion from the combined "All" view.
-                    if (onToggleExcludeFromAll != null) {
-                        IconButton(onClick = onToggleExcludeFromAll) {
-                            Icon(
-                                imageVector = Icons.Outlined.Checklist,
-                                contentDescription = stringResource(KMR.strings.category_exclude_from_all),
-                                tint = if (category.excludeFromAll) {
-                                    MaterialTheme.colorScheme.primary
+                                color = if (category.hidden) {
+                                    contentColor.copy(alpha = 0.6f)
                                 } else {
-                                    LocalContentColor.current
+                                    contentColor
                                 },
+                                textDecoration = TextDecoration.LineThrough.takeIf { category.hidden },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
                             )
+                            if (mangaCount > 0) {
+                                Surface(
+                                    shape = RoundedCornerShape(percent = 50),
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                    },
+                                ) {
+                                    Text(
+                                        text = mangaCount.toString(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
+                        }
+
+                        if (hasBadges) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                if (isDefault) {
+                                    CategoryMetaChip(
+                                        label = stringResource(MR.strings.label_default),
+                                        icon = Icons.Filled.Star,
+                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    )
+                                }
+                                if (category.hidden) {
+                                    CategoryMetaChip(
+                                        label = stringResource(KMR.strings.category_manager_hidden_badge),
+                                        icon = Icons.Outlined.VisibilityOff,
+                                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                    )
+                                }
+                                if (!isTopLevel && category.excludeFromAll) {
+                                    CategoryMetaChip(
+                                        label = stringResource(KMR.strings.category_manager_excluded_badge),
+                                        icon = Icons.Outlined.Checklist,
+                                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    )
+                                }
+                                if (typeLabel != null) {
+                                    CategoryMetaChip(
+                                        label = typeLabel,
+                                        icon = null,
+                                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    )
+                                }
+                                if (trackStatusRes != null) {
+                                    CategoryMetaChip(
+                                        label = stringResource(trackStatusRes),
+                                        icon = Icons.Outlined.Flag,
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                category.updateInterval?.let { days ->
+                                    CategoryMetaChip(
+                                        label = pluralStringResource(KMR.plurals.category_update_interval_days, days, days),
+                                        icon = Icons.Outlined.Schedule,
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (readerModeRes != null) {
+                                    CategoryMetaChip(
+                                        label = stringResource(readerModeRes),
+                                        icon = Icons.Outlined.ChromeReaderMode,
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
                         }
                     }
-                    // KMK <--
-                    if (onClickTrackStatus != null) {
-                        IconButton(onClick = onClickTrackStatus) {
+
+                    if (expanded != null && onToggleExpand != null) {
+                        IconButton(onClick = onToggleExpand) {
                             Icon(
-                                imageVector = Icons.Outlined.Flag,
-                                contentDescription = stringResource(KMR.strings.category_track_status),
-                                // Same dimming the hidden state uses above, rather than a second
-                                // glyph: an unbound category still needs this as its entry point, and
-                                // one icon that reads as "not set" beats a near-identical pair.
-                                tint = LocalContentColor.current.let {
-                                    if (category.trackStatus != null) it else it.copy(alpha = 0.6f)
-                                },
+                                imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                                contentDescription = stringResource(
+                                    if (expanded) KMR.strings.category_set_collapse else KMR.strings.category_set_expand,
+                                ),
                             )
                         }
                     }
-                    if (onClickUpdateInterval != null) {
-                        IconButton(onClick = onClickUpdateInterval) {
-                            Icon(
-                                imageVector = Icons.Outlined.Schedule,
-                                contentDescription = stringResource(KMR.strings.category_update_interval),
-                            )
-                        }
-                    }
-                    if (onClickReaderMode != null) {
-                        IconButton(onClick = onClickReaderMode) {
-                            Icon(
-                                imageVector = Icons.Outlined.ChromeReaderMode,
-                                contentDescription = stringResource(KMR.strings.category_reader_mode),
-                            )
-                        }
-                    }
-                    // KMK <--
-                    IconButton(onClick = onDelete) {
-                        Icon(
-                            imageVector = Icons.Outlined.Delete,
-                            contentDescription = stringResource(MR.strings.action_delete),
+
+                    if (selected == null) {
+                        CategoryActionsOverflow(
+                            isHidden = category.hidden,
+                            isDefault = isDefault,
+                            onToggleDefault = onToggleDefault,
+                            onRename = onRename,
+                            onHide = onHide,
+                            onToggleExcludeFromAll = onToggleExcludeFromAll,
+                            onDelete = onDelete,
+                            onCreateSubcategory = onCreateSubcategory?.takeIf { isTopLevel },
+                            onClickTrackStatus = onClickTrackStatus,
+                            onClickUpdateInterval = onClickUpdateInterval,
+                            onClickReaderMode = onClickReaderMode,
                         )
                     }
                 }
@@ -256,7 +455,44 @@ fun ReorderableCollectionItemScope.CategoryListItem(
 }
 
 @Composable
+private fun CategoryMetaChip(
+    label: String,
+    icon: ImageVector?,
+    containerColor: Color,
+    contentColor: Color,
+) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = containerColor,
+        contentColor = contentColor,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(12.dp),
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
 private fun CategoryActionsOverflow(
+    isHidden: Boolean,
+    isDefault: Boolean,
+    onToggleDefault: (() -> Unit)?,
     onRename: () -> Unit,
     onHide: () -> Unit,
     onToggleExcludeFromAll: (() -> Unit)?,
@@ -264,9 +500,7 @@ private fun CategoryActionsOverflow(
     onCreateSubcategory: (() -> Unit)?,
     onClickTrackStatus: (() -> Unit)? = null,
     onClickUpdateInterval: (() -> Unit)? = null,
-    // KMK -->
     onClickReaderMode: (() -> Unit)? = null,
-    // KMK <--
 ) {
     var expanded by remember { mutableStateOf(false) }
 
@@ -286,7 +520,21 @@ private fun CategoryActionsOverflow(
                 onRename()
             },
         )
-        // KMK -->
+        if (onToggleDefault != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(KMR.strings.category_manager_default_toggle)) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = if (isDefault) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                        contentDescription = null,
+                    )
+                },
+                onClick = {
+                    expanded = false
+                    onToggleDefault()
+                },
+            )
+        }
         if (onCreateSubcategory != null) {
             DropdownMenuItem(
                 text = { Text(stringResource(KMR.strings.action_create_subcategory)) },
@@ -317,7 +565,6 @@ private fun CategoryActionsOverflow(
                 },
             )
         }
-        // KMK -->
         if (onClickReaderMode != null) {
             DropdownMenuItem(
                 text = { Text(stringResource(KMR.strings.category_reader_mode)) },
@@ -328,16 +575,21 @@ private fun CategoryActionsOverflow(
                 },
             )
         }
-        // KMK <--
         DropdownMenuItem(
-            text = { Text(stringResource(KMR.strings.action_hide)) },
-            leadingIcon = { Icon(Icons.Outlined.VisibilityOff, contentDescription = null) },
+            text = {
+                Text(stringResource(if (isHidden) KMR.strings.action_unhide else KMR.strings.action_hide))
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = if (isHidden) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
+                    contentDescription = null,
+                )
+            },
             onClick = {
                 expanded = false
                 onHide()
             },
         )
-        // KMK --> Per-subcategory exclusion from the combined "All" view.
         if (onToggleExcludeFromAll != null) {
             DropdownMenuItem(
                 text = { Text(stringResource(KMR.strings.category_exclude_from_all)) },
@@ -348,25 +600,25 @@ private fun CategoryActionsOverflow(
                 },
             )
         }
-        // KMK <--
         HorizontalDivider()
         DropdownMenuItem(
-            text = { Text(stringResource(MR.strings.action_delete)) },
-            leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
+            text = {
+                Text(
+                    text = stringResource(MR.strings.action_delete),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Outlined.Delete,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                )
+            },
             onClick = {
                 expanded = false
                 onDelete()
             },
         )
-        // KMK <--
     }
 }
-
-/**
- * Width below which the row collapses its actions into an overflow menu.
- *
- * Sized against the widest possible row: drag handle (48) + checkbox (48) + expander (48) +
- * folder badge (24) + four icon buttons (192) + horizontal padding (~32) is ~390dp before the
- * name gets a single pixel. Anything narrower has to overflow.
- */
-private val INLINE_ACTIONS_BREAKPOINT = 420.dp

@@ -29,6 +29,7 @@ import tachiyomi.domain.category.interactor.MergeCategories
 import tachiyomi.domain.category.interactor.RenameCategory
 import tachiyomi.domain.category.interactor.ReorderCategory
 import tachiyomi.domain.category.interactor.SetCategoryTrackStatus
+import tachiyomi.domain.category.interactor.SetCategoryType
 import tachiyomi.domain.category.interactor.SetCategoryUpdateInterval
 import tachiyomi.domain.category.interactor.UpdateCategory
 import tachiyomi.domain.category.model.Category
@@ -59,6 +60,7 @@ class CategoryViewModel(
     private val mangaRepository: MangaRepository,
     private val libraryPreferences: LibraryPreferences,
     private val setCategoryTrackStatus: SetCategoryTrackStatus,
+    private val setCategoryType: SetCategoryType,
     private val setCategoryUpdateInterval: SetCategoryUpdateInterval,
     // KMK --> Per-category reading mode, so a shelf can pin the viewer (webtoon for long strips).
     private val categoryReaderPreferences: CategoryReaderPreferences,
@@ -73,20 +75,25 @@ class CategoryViewModel(
             combine(
                 getCategories.subscribe(),
                 mangaRepository.getFavoriteCategoryCountsAsFlow(),
-            ) { categories, favoriteCounts ->
+                libraryPreferences.defaultCategory().changes(),
+            ) { categories, favoriteCounts, defaultCategoryId ->
                 // KMK --> Same per-category totals the manual reduction produced (an entry with
                 // n categories counts in each of them); the group-by just does it where the
                 // assignment lives, and only on mangas/mangas_categories invalidation instead
                 // of every chapter and history write in the app.
-                categories.filterNot(Category::isSystemCategory) to
-                    favoriteCounts.mapValues { (_, count) -> count.toInt() }.toPersistentMap()
+                Triple(
+                    categories.filterNot(Category::isSystemCategory),
+                    favoriteCounts.mapValues { (_, count) -> count.toInt() }.toPersistentMap(),
+                    defaultCategoryId,
+                )
             }
-                .collectLatest { (categories, counts) ->
+                .collectLatest { (categories, counts, defaultCategoryId) ->
                     mutableState.update {
                         when (it) {
                             CategoryScreenState.Loading -> CategoryScreenState.Success(
                                 categories = categories.toImmutableList(),
                                 mangaCounts = counts,
+                                defaultCategoryId = defaultCategoryId,
                                 collapsedIds = libraryPreferences.categoryManagerCollapsedIds().get()
                                     .mapNotNull(String::toLongOrNull)
                                     .toSet(),
@@ -95,6 +102,7 @@ class CategoryViewModel(
                             is CategoryScreenState.Success -> it.copy(
                                 categories = categories.toImmutableList(),
                                 mangaCounts = counts,
+                                defaultCategoryId = defaultCategoryId,
                             )
                         }
                     }
@@ -239,6 +247,22 @@ class CategoryViewModel(
     fun setCategoryTrackStatus(categoryId: Long, trackStatus: Int?) {
         viewModelScope.launch {
             setCategoryTrackStatus.await(categoryId, trackStatus)
+        }
+    }
+
+    fun setCategoryType(categoryId: Long, type: Int?) {
+        viewModelScope.launch {
+            setCategoryType.await(categoryId, type)
+        }
+    }
+
+    fun toggleDefaultCategory(categoryId: Long) {
+        val current = libraryPreferences.defaultCategory().get()
+        val target = categoryId.toInt()
+        if (current == target) {
+            libraryPreferences.defaultCategory().delete()
+        } else {
+            libraryPreferences.defaultCategory().set(target)
         }
     }
 
@@ -457,6 +481,7 @@ sealed interface CategoryScreenState {
         val dialog: CategoryDialog? = null,
         // KMK -->
         val mangaCounts: ImmutableMap<Long, Int> = kotlinx.collections.immutable.persistentMapOf(),
+        val defaultCategoryId: Int = -1,
         val searchQuery: String = "",
         val collapsedIds: Set<Long> = emptySet(),
         val sortMode: Int = CategoryManagerSort.MANUAL,

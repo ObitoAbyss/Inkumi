@@ -71,6 +71,7 @@ fun CategoryCreateDialog(
     // Illustrator / Designer / None) and hands it to the branch below instead of [onCreate].
     subcategoryType: Boolean = false,
     onCreateWithSubcategoryType: ((String, Int?) -> Unit)? = null,
+    maxLength: Int? = null,
     // KMK <--
 ) {
     var name by remember { mutableStateOf("") }
@@ -80,20 +81,24 @@ fun CategoryCreateDialog(
     // KMK <--
 
     val focusRequester = remember { FocusRequester() }
-    val nameAlreadyExists = remember(name) { categories.contains(name) }
+    val trimmed = name.trim()
+    val tooLong = maxLength != null && trimmed.length > maxLength
+    val nameAlreadyExists = remember(trimmed, categories) {
+        trimmed.isNotEmpty() && categories.any { it.equals(trimmed, ignoreCase = true) }
+    }
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = {
             TextButton(
-                enabled = name.isNotEmpty() && !nameAlreadyExists,
+                enabled = trimmed.isNotEmpty() && !tooLong && !nameAlreadyExists,
                 onClick = {
                     // KMK --> Role-carrying branch when the caller asked for a picker.
                     val createWithType = onCreateWithSubcategoryType
                     if (subcategoryType && createWithType != null) {
-                        createWithType(name, subcategoryTypeValue)
+                        createWithType(trimmed, subcategoryTypeValue)
                     } else {
-                        onCreate(name)
+                        onCreate(trimmed)
                     }
                     // KMK <--
                     onDismissRequest()
@@ -123,6 +128,7 @@ fun CategoryCreateDialog(
 
                 OutlinedTextField(
                     modifier = Modifier
+                        .fillMaxWidth()
                         .focusRequester(focusRequester),
                     value = name,
                     onValueChange = { name = it },
@@ -130,16 +136,27 @@ fun CategoryCreateDialog(
                         Text(text = stringResource(MR.strings.name))
                     },
                     supportingText = {
-                        val msgRes = if (name.isNotEmpty() && nameAlreadyExists) {
-                            // SY -->
-                            alreadyExistsError
-                            // SY <--
-                        } else {
-                            MR.strings.information_required_plain
+                        val message = when {
+                            tooLong -> stringResource(KMR.strings.category_manager_name_too_long, maxLength)
+                            trimmed.isNotEmpty() && nameAlreadyExists -> stringResource(alreadyExistsError)
+                            else -> stringResource(MR.strings.information_required_plain)
                         }
-                        Text(text = stringResource(msgRes))
+                        if (maxLength != null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(text = message, modifier = Modifier.weight(1f))
+                                Text(
+                                    text = stringResource(KMR.strings.category_manager_name_counter, trimmed.length, maxLength),
+                                    modifier = Modifier.padding(start = MaterialTheme.padding.small),
+                                )
+                            }
+                        } else {
+                            Text(text = message)
+                        }
                     },
-                    isError = name.isNotEmpty() && nameAlreadyExists,
+                    isError = (trimmed.isNotEmpty() && nameAlreadyExists) || tooLong,
                     singleLine = true,
                 )
                 // KMK --> Role choice only for subcategory creation; a top-level category keeps
@@ -167,20 +184,28 @@ fun CategoryRenameDialog(
     onRename: (String) -> Unit,
     categories: ImmutableList<String>,
     category: String,
+    maxLength: Int? = null,
 ) {
     var name by remember { mutableStateOf(category) }
-    var valueHasChanged by remember { mutableStateOf(false) }
 
     val focusRequester = remember { FocusRequester() }
-    val nameAlreadyExists = remember(name) { categories.contains(name) }
+    val trimmed = name.trim()
+    val originalTrimmed = category.trim()
+    val valueHasChanged = trimmed != originalTrimmed
+    val tooLong = maxLength != null && trimmed.length > maxLength
+    val nameAlreadyExists = remember(trimmed, originalTrimmed, categories) {
+        trimmed.isNotEmpty() &&
+            !trimmed.equals(originalTrimmed, ignoreCase = true) &&
+            categories.any { it.equals(trimmed, ignoreCase = true) }
+    }
 
     AlertDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = {
             TextButton(
-                enabled = valueHasChanged && !nameAlreadyExists,
+                enabled = trimmed.isNotEmpty() && valueHasChanged && !tooLong && !nameAlreadyExists,
                 onClick = {
-                    onRename(name)
+                    onRename(trimmed)
                     onDismissRequest()
                 },
             ) {
@@ -197,22 +222,34 @@ fun CategoryRenameDialog(
         },
         text = {
             OutlinedTextField(
-                modifier = Modifier.focusRequester(focusRequester),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester),
                 value = name,
-                onValueChange = {
-                    valueHasChanged = name != it
-                    name = it
-                },
+                onValueChange = { name = it },
                 label = { Text(text = stringResource(MR.strings.name)) },
                 supportingText = {
-                    val msgRes = if (valueHasChanged && nameAlreadyExists) {
-                        MR.strings.error_category_exists
-                    } else {
-                        MR.strings.information_required_plain
+                    val message = when {
+                        tooLong -> stringResource(KMR.strings.category_manager_name_too_long, maxLength)
+                        trimmed.isNotEmpty() && valueHasChanged && nameAlreadyExists -> stringResource(MR.strings.error_category_exists)
+                        else -> stringResource(MR.strings.information_required_plain)
                     }
-                    Text(text = stringResource(msgRes))
+                    if (maxLength != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(text = message, modifier = Modifier.weight(1f))
+                            Text(
+                                text = stringResource(KMR.strings.category_manager_name_counter, trimmed.length, maxLength),
+                                modifier = Modifier.padding(start = MaterialTheme.padding.small),
+                            )
+                        }
+                    } else {
+                        Text(text = message)
+                    }
                 },
-                isError = valueHasChanged && nameAlreadyExists,
+                isError = (trimmed.isNotEmpty() && valueHasChanged && nameAlreadyExists) || tooLong,
                 singleLine = true,
             )
         },

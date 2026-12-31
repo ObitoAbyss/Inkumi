@@ -1087,4 +1087,20 @@
   <string name="google_drive_not_configured">Google Drive sync is not configured in this build (missing OAuth client_secrets.json)</string>
   <string name="pref_collapse_description_by_default">Collapse descriptions by default</string>
   <string name="pref_collapse_description_by_default_summary">Keep series descriptions collapsed until tapped, including on tablets and unsaved entries</string>
+  <string name="action_unhide">Unhide</string>
+  <string name="category_manager_sort_label">Sort</string>
+  <string name="category_manager_sort_manual_hint">Drag handles are active in Manual sort</string>
+  <string name="category_manager_selected_count">%1$d selected</string>
+  <string name="category_manager_hid_snackbar">Hid %1$s</string>
+  <string name="category_manager_unhid_snackbar">Unhid %1$s</string>
+  <string name="category_manager_default_toggle">Default category</string>
+  <string name="category_manager_default_summary">New library entries are placed here automatically</string>
+  <string name="category_manager_hidden_badge">Hidden</string>
+  <string name="category_manager_excluded_badge">Excluded</string>
+  <string name="category_manager_hide_in_library">Hide in library</string>
+  <string name="category_manager_name_too_long">Name must be %1$d characters or fewer</string>
+  <string name="category_manager_name_counter">%1$d/%2$d</string>
+  <string name="category_manager_no_search_results">No matching categories</string>
+  <string name="category_manager_select_visible">Select visible</string>
+  <string name="category_manager_not_set">Not set</string>
 </resources>
