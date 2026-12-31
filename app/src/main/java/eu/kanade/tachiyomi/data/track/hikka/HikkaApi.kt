@@ -6,6 +6,9 @@ import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.hikka.dto.HKManga
 import eu.kanade.tachiyomi.data.track.hikka.dto.HKMangaPagination
 import eu.kanade.tachiyomi.data.track.hikka.dto.HKOAuth
+import eu.kanade.tachiyomi.data.track.hikka.dto.HKPerson
+import eu.kanade.tachiyomi.data.track.hikka.dto.HKPersonMangaPagination
+import eu.kanade.tachiyomi.data.track.hikka.dto.HKPersonPagination
 import eu.kanade.tachiyomi.data.track.hikka.dto.HKRead
 import eu.kanade.tachiyomi.data.track.hikka.dto.HKUser
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
@@ -18,6 +21,7 @@ import eu.kanade.tachiyomi.network.await
 import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.network.jsonMime
 import eu.kanade.tachiyomi.network.parseAs
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
@@ -29,6 +33,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import tachiyomi.core.common.util.lang.withIOContext
+import java.util.Locale
 import tachiyomi.domain.track.model.Track as DomainTrack
 
 class HikkaApi(
@@ -99,6 +104,79 @@ class HikkaApi(
             }
         }
     }
+
+    // INKUMI -->
+    suspend fun searchByAuthor(
+        query: String,
+        includeNovels: Boolean = false,
+    ): List<TrackSearch> {
+        val trimmed = query.trim()
+        // Hikka rejects 1-character queries with HTTP 400 system:validation_error.
+        if (trimmed.length < 2) return emptyList()
+
+        return withIOContext {
+            val peopleUrl = "$BASE_API_URL/people".toUri().buildUpon()
+                .appendQueryParameter("page", "1")
+                .appendQueryParameter("size", "5")
+                .build()
+            val payload = buildJsonObject {
+                put("query", trimmed)
+            }
+            val people = with(json) {
+                authClient.newCall(POST(peopleUrl.toString(), body = payload.toString().toRequestBody(jsonMime)))
+                    .awaitSuccess()
+                    .parseAs<HKPersonPagination>()
+                    .list
+            }
+
+            val merged = LinkedHashMap<String, HKManga>()
+            val targetNormalized = trimmed.lowercase(Locale.ROOT)
+            var lastError: Throwable? = null
+
+            for (person in people.take(3)) {
+                val mangaUrl = "$BASE_API_URL/people/${Uri.encode(person.slug)}/manga".toUri().buildUpon()
+                    .appendQueryParameter("page", "1")
+                    .appendQueryParameter("size", "25")
+                    .build()
+                val items = try {
+                    with(json) {
+                        authClient.newCall(GET(mangaUrl.toString()))
+                            .awaitSuccess()
+                            .parseAs<HKPersonMangaPagination>()
+                            .list
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    lastError = e
+                    continue
+                }
+
+                for (item in items) {
+                    if (!includeNovels && item.manga.mediaType?.contains("novel", ignoreCase = true) == true) {
+                        continue
+                    }
+                    merged.putIfAbsent(item.manga.slug, item.manga)
+                }
+
+                if (merged.isNotEmpty() && isExactPersonMatch(person, targetNormalized)) {
+                    break
+                }
+            }
+
+            if (merged.isEmpty() && lastError != null) {
+                throw lastError
+            }
+            merged.values.map { it.toTrack(trackId) }
+        }
+    }
+
+    private fun isExactPersonMatch(person: HKPerson, targetNormalized: String): Boolean {
+        return listOfNotNull(person.nameEn, person.nameUa, person.nameNative).any {
+            it.trim().lowercase(Locale.ROOT) == targetNormalized
+        }
+    }
+    // INKUMI <--
 
     suspend fun getMangaDetails(slug: String): TrackSearch? {
         return withIOContext {
