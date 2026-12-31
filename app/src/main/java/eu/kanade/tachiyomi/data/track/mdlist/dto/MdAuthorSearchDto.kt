@@ -1,6 +1,10 @@
 package eu.kanade.tachiyomi.data.track.mdlist.dto
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 // INKUMI -->
 @Serializable
@@ -33,12 +37,18 @@ data class MdAuthorMangaDataDto(
 
 @Serializable
 data class MdAuthorMangaAttributesDto(
-    val title: Map<String, String> = emptyMap(),
-    val description: Map<String, String> = emptyMap(),
+    val title: JsonElement? = null,
+    val description: JsonElement? = null,
     val status: String? = null,
     val year: Int? = null,
     val originalLanguage: String? = null,
 )
+
+fun JsonElement?.toStringMap(): Map<String, String> =
+    (this as? JsonObject)
+        ?.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.contentOrNull?.let { k to it } }
+        ?.toMap()
+        .orEmpty()
 
 @Serializable
 data class MdAuthorRelationshipDto(

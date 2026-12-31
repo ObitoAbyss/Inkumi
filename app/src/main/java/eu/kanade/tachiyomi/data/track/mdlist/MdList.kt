@@ -9,6 +9,7 @@ import eu.kanade.tachiyomi.data.track.BaseTracker
 import eu.kanade.tachiyomi.data.track.mdlist.dto.MdAuthorCollectionDto
 import eu.kanade.tachiyomi.data.track.mdlist.dto.MdAuthorMangaDataDto
 import eu.kanade.tachiyomi.data.track.mdlist.dto.MdAuthorMangaListDto
+import eu.kanade.tachiyomi.data.track.mdlist.dto.toStringMap
 import eu.kanade.tachiyomi.data.track.model.TrackMangaMetadata
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.network.GET
@@ -261,13 +262,15 @@ class MdList(id: Long) : BaseTracker(id, "MDList") {
 
     private fun MdAuthorMangaDataDto.toAuthorTrackSearch(): TrackSearch {
         val attrs = attributes
+        val titleMap = attrs?.title.toStringMap()
+        val descMap = attrs?.description.toStringMap()
         val coverFile = relationships.firstOrNull { it.type == "cover_art" }?.attributes?.fileName
         return TrackSearch.create(this@MdList.id).apply {
             remote_id = 0L
             tracking_url = "${MdUtil.baseUrl}/manga/${this@toAuthorTrackSearch.id}"
-            title = attrs?.title?.get("en")
-                ?: attrs?.title?.get("ja-ro")
-                ?: attrs?.title?.values?.firstOrNull().orEmpty()
+            title = titleMap["en"]
+                ?: titleMap["ja-ro"]
+                ?: titleMap.values.firstOrNull().orEmpty()
             cover_url = coverFile?.takeIf { it.isNotBlank() }?.let {
                 MdUtil.cdnCoverUrl(this@toAuthorTrackSearch.id, it)
             }.orEmpty()
@@ -279,8 +282,8 @@ class MdList(id: Long) : BaseTracker(id, "MDList") {
                 .filter { it.type == "artist" }
                 .mapNotNull { it.attributes?.name?.takeIf(String::isNotBlank) }
                 .distinct()
-            summary = attrs?.description?.get("en")
-                ?: attrs?.description?.values?.firstOrNull().orEmpty()
+            summary = descMap["en"]
+                ?: descMap.values.firstOrNull().orEmpty()
             publishing_status = attrs?.status.orEmpty()
             start_date = attrs?.year?.toString().orEmpty()
         }
