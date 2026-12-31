@@ -27,12 +27,14 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import logcat.LogPriority
 import mihon.app.di.globalAppGraph
 import okhttp3.Headers
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import tachiyomi.core.common.util.lang.withIOContext
+import tachiyomi.core.common.util.system.logcat
 import java.util.Locale
 import tachiyomi.domain.track.model.Track as DomainTrack
 
@@ -57,11 +59,24 @@ class HikkaApi(
 
     suspend fun accessToken(reference: String): HKOAuth {
         return withIOContext {
-            with(json) {
-                client.newCall(authTokenCreate(reference))
-                    .awaitSuccess()
-                    .parseAs<HKOAuth>()
-            }
+            client.newCall(authTokenCreate(reference))
+                .await()
+                .use { response ->
+                    if (!response.isSuccessful) {
+                        val errorBody = response.body.string().take(300)
+                        logcat(LogPriority.ERROR) {
+                            "Hikka accessToken failed: HTTP ${response.code} - $errorBody"
+                        }
+                        if (errorBody.isBlank()) {
+                            throw HttpException(response.code)
+                        } else {
+                            throw Exception("HTTP ${response.code}: $errorBody")
+                        }
+                    }
+                    with(json) {
+                        response.parseAs<HKOAuth>()
+                    }
+                }
         }
     }
 

@@ -5,6 +5,7 @@ import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import eu.kanade.tachiyomi.data.track.comick.ComickMissingScopesException
 import eu.kanade.tachiyomi.util.system.toast
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -44,6 +45,12 @@ class TrackLoginActivity : BaseOAuthLoginActivity() {
                     // KMK -->
                     "comick-auth" -> handleComick(data["code"], data["state"])
                     // KMK <--
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                logcat(LogPriority.ERROR, e) { "OAuth login failed for $authHost" }
+                withContext(Dispatchers.Main) {
+                    this@TrackLoginActivity.toast(e.message ?: "Login failed", Toast.LENGTH_LONG)
                 }
             } finally {
                 returnToSettings()
