@@ -198,8 +198,6 @@ object Achievements {
             // === SOCIAL / MISC ===
             a("discord_rpc", "Discord Famous", "Enable Discord RPC", AchievementTier.BRONZE, AchievementCategory.SOCIAL, icon = "🎧"),
             a("webhook", "Webhook Wizard", "Configure a webhook", AchievementTier.BRONZE, AchievementCategory.SOCIAL, icon = "🪝"),
-            a("moan_enabled", "Audible Joy", "Enable chapter completion moan", AchievementTier.BRONZE, AchievementCategory.SOCIAL, icon = "🔊"),
-            a("moan_legendary", "Legendary Moan", "Hear a legendary (10%) moan", AchievementTier.GOLD, AchievementCategory.SOCIAL, icon = "💎"),
             a("mango_easter", "Mango Found", "Find the mango easter egg", AchievementTier.SILVER, AchievementCategory.SOCIAL, isSecret = true, icon = "🥭"),
             a("eh_browsed", "Forbidden Browsing", "Browse E-Hentai/ExHentai for the first time", AchievementTier.BRONZE, AchievementCategory.EXPLORATION, icon = "👀"),
             a("rotating_daily_read_5", "Daily Sprint", "Read 5 chapters today", AchievementTier.BRONZE, AchievementCategory.ROTATING, isRotating = true, icon = "🏃"),
@@ -251,7 +249,6 @@ object Achievements {
             a("secret_houri", "Inkumi Hour", "Open the app at 03:33", AchievementTier.BRONZE, AchievementCategory.EXPLORATION, isSecret = true, icon = "🕒"),
             a("secret_konami", "Konami Scholar", "Enter the Konami code in settings", AchievementTier.SILVER, AchievementCategory.EXPLORATION, isSecret = true, icon = "🎮"),
             a("secret_uwu", "UwU", "Set the app language to something cursed 10 times", AchievementTier.BRONZE, AchievementCategory.SOCIAL, isSecret = true, icon = "😳"),
-            a("secret_pillow", "Pillow Talk", "Trigger the moan 50 times", AchievementTier.GOLD, AchievementCategory.SOCIAL, isSecret = true, icon = "🛏️"),
             a("secret_pineapple", "Pineapple King", "Read a manga with 'pineapple' in the search", AchievementTier.BRONZE, AchievementCategory.EXPLORATION, isSecret = true, icon = "🍍"),
             a("secret_404", "404 Not Found", "Search for a manga that returns zero results 5 times", AchievementTier.BRONZE, AchievementCategory.EXPLORATION, isSecret = true, icon = "❌"),
             a("secret_speedrun", "Speed Reader", "Finish a 20+ chapter manga in under an hour", AchievementTier.GOLD, AchievementCategory.READING, isSecret = true, icon = "💨"),

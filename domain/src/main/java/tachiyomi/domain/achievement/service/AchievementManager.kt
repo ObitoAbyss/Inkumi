@@ -834,7 +834,6 @@ class AchievementManager(
             "tracker_updates" to listOf(10L to "track_status"),
             // Behaviour counters, same mechanism: a one-off misbehaviour rather than a pile.
             "empty_searches" to listOf(5L to "secret_404"),
-            "moans" to listOf(50L to "secret_pillow"),
             "language_changes" to listOf(10L to "secret_uwu"),
             "dropped_unfinished" to listOf(10L to "negative_rage_quit"),
             "spoiler_jumps" to listOf(1L to "negative_spoiled"),

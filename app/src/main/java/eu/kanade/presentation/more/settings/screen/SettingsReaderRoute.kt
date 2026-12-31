@@ -224,7 +224,6 @@ data object SettingsReaderRoute : NavKey, SearchableRoute {
 
     @Composable
     private fun getReadingGroup(readerPreferences: ReaderPreferences): Preference.PreferenceGroup {
-        val chapterCompletionSound by readerPreferences.chapterCompletionSound().collectAsState()
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.pref_category_reading),
             preferenceItems = persistentListOf(
@@ -244,19 +243,6 @@ data object SettingsReaderRoute : NavKey, SearchableRoute {
                     preference = readerPreferences.alwaysShowChapterTransition(),
                     title = stringResource(MR.strings.pref_always_show_chapter_transition),
                 ),
-                // KMK -->
-                Preference.PreferenceItem.SwitchPreference(
-                    preference = readerPreferences.chapterCompletionSound(),
-                    title = stringResource(KMR.strings.pref_chapter_completion_sound),
-                    subtitle = stringResource(KMR.strings.pref_chapter_completion_sound_summary),
-                ),
-                Preference.PreferenceItem.SwitchPreference(
-                    preference = readerPreferences.chapterCompletionSoundRandomLocation(),
-                    title = stringResource(KMR.strings.pref_chapter_completion_sound_random_location),
-                    subtitle = stringResource(KMR.strings.pref_chapter_completion_sound_random_location_summary),
-                    enabled = chapterCompletionSound,
-                ),
-                // KMK <--
             ),
         )
     }

@@ -62,7 +62,6 @@ class FeatureAchievementHooks(
         // KMK <--
         watch(scope, { uiPreferences.censorLewdManga() }, { it }, "censor_toggle")
         watch(scope, { connectionsPreferences.enableDiscordRPC() }, { it }, "discord_rpc")
-        watch(scope, { readerPreferences.chapterCompletionSound() }, { it }, "moan_enabled")
         watch(scope, { webhookPreferences.enabled() }, { it }, "webhook")
         watch(scope, { libraryPreferences.smartScanlatorMerge() }, { it }, "smart_filter")
         watch(

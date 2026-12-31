@@ -211,20 +211,6 @@
     <string name="pref_fetch_manga_chapters_on_add">新增至書櫃時更新章節列表</string>
     <string name="pref_fetch_manga_chapters_on_add_description">在將作品加入書櫃後，自動抓取最新章節列表</string>
     <string name="transition_animation_none">無</string>
-    <string name="pref_chapter_completion_sound">NSFW 章節完成音效</string>
-    <string name="pref_chapter_completion_sound_summary">完成章節時隨機播放 NSFW 音效（抽卡機制）</string>
-    <string name="pref_chapter_completion_sound_random_location">隨機播放位置</string>
-    <string name="pref_chapter_completion_sound_random_location_summary" formatted="false">50%% 在最後一頁，50%% 在章節切換時</string>
-    <string name="pref_chapter_completion_sound_import">匯入自訂音效</string>
-    <string name="pref_chapter_completion_sound_import_tier">選擇匯入音效的稀有度等級</string>
-    <string name="pref_chapter_completion_sound_tier_common" formatted="false">普通（60%）</string>
-    <string name="pref_chapter_completion_sound_tier_rare" formatted="false">稀有（30%）</string>
-    <string name="pref_chapter_completion_sound_tier_legendary" formatted="false">傳說（10%）</string>
-    <string name="pref_chapter_completion_sound_remove">移除匯入的音效</string>
-    <string name="pref_chapter_completion_sound_remove_confirm">確定要移除所有匯入的音效嗎？移除後將改回使用內建音效。</string>
-    <string name="pref_chapter_completion_sound_imported">已匯入 %1$d 個音效</string>
-    <string name="pref_chapter_completion_sound_removed">已移除匯入的音效</string>
-    <string name="pref_chapter_completion_sound_import_failed">部分音效無法匯入</string>
     <string name="pref_censor_lewd_manga">遮蔽成人向藏書</string>
     <string name="pref_censor_lewd_manga_summary">模糊成人向作品的縮圖，並遮蔽標題、標籤與簡介。適合在擷取回報用截圖時使用。</string>
     <string name="censored_title">已遮蔽</string>

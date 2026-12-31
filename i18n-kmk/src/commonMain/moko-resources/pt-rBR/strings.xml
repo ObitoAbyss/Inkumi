@@ -197,20 +197,6 @@
   <string name="pref_fetch_manga_chapters_on_add_description">Busca novos capítulos de um mangá automaticamente ao adicionar à biblioteca</string>
   <string name="pref_webdav_url">URL do servidor WebDAV</string>
   <string name="transition_animation_none">Nenhuma</string>
-  <string name="pref_chapter_completion_sound">Som NSFW(Not Safe For Work) ao completar um capitulo</string>
-  <string name="pref_chapter_completion_sound_summary">Tocar um som NSFW(Not Safe For Work) aleatório ao terminar um capítulo (mecânica gacha)</string>
-  <string name="pref_chapter_completion_sound_random_location">Randomizar localização do gemido</string>
-  <string name="pref_chapter_completion_sound_random_location_summary" formatted="false">50% na última página, 50% entre capítulos</string>
-  <string name="pref_chapter_completion_sound_import">Importar sons customizados</string>
-  <string name="pref_chapter_completion_sound_import_tier">Escolha um nível de raridade para os sons importados</string>
-  <string name="pref_chapter_completion_sound_tier_common" formatted="false">Comum (60%)</string>
-  <string name="pref_chapter_completion_sound_tier_rare" formatted="false">Raro (30%)</string>
-  <string name="pref_chapter_completion_sound_tier_legendary" formatted="false">Lendário (10%)</string>
-  <string name="pref_chapter_completion_sound_remove">Remover sons importados</string>
-  <string name="pref_chapter_completion_sound_remove_confirm">Remover todos os sons importados? Os sons que já vêm incluídos serão usados novamente.</string>
-  <string name="pref_chapter_completion_sound_imported">%1$d som importado(s)</string>
-  <string name="pref_chapter_completion_sound_removed">sons importados removidos</string>
-  <string name="pref_chapter_completion_sound_import_failed">Não foi possível importar alguns sons</string>
   <string name="pref_censor_lewd_manga">Censurar mangás obscenos</string>
   <string name="pref_censor_lewd_manga_summary">Desfocar miniaturas e ocultar títulos, tags e descrições de itens de conteúdo obsceno. Útil para capturas de tela enviadas para suporte.</string>
   <string name="censored_title">Censurado</string>

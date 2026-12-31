@@ -218,20 +218,6 @@
   <string name="eh_tag_translation_import_error">Impossibile importare il file. Scegli un file Markdown di namespace di EhTagTranslation.</string>
   <string name="eh_tag_translation_cleared">Traduzioni dei tag importate cancellate</string>
   <string name="transition_animation_none">Nessuna</string>
-  <string name="pref_chapter_completion_sound">Suono a fine capitolo NSFW</string>
-  <string name="pref_chapter_completion_sound_summary">Riproduci un suono NSFW casuale al termine di un capitolo (meccanica gacha)</string>
-  <string name="pref_chapter_completion_sound_random_location">Riproduci il gemito in un punto casuale</string>
-  <string name="pref_chapter_completion_sound_random_location_summary" formatted="false">50% nell'ultima pagina, 50% tra un capitolo e l'altro</string>
-  <string name="pref_chapter_completion_sound_import">Importa suoni personalizzati</string>
-  <string name="pref_chapter_completion_sound_import_tier">Scegli un livello di rarità per i suoni importati</string>
-  <string name="pref_chapter_completion_sound_tier_common" formatted="false">Comune (60%)</string>
-  <string name="pref_chapter_completion_sound_tier_rare" formatted="false">Raro (30%)</string>
-  <string name="pref_chapter_completion_sound_tier_legendary" formatted="false">Leggendario (10%)</string>
-  <string name="pref_chapter_completion_sound_remove">Rimuovi suoni importati</string>
-  <string name="pref_chapter_completion_sound_remove_confirm">Rimuovere tutti i suoni importati? Verranno riutilizzati i suoni incorporati.</string>
-  <string name="pref_chapter_completion_sound_imported">%1$d suoni importati</string>
-  <string name="pref_chapter_completion_sound_removed">Suoni importati rimossi</string>
-  <string name="pref_chapter_completion_sound_import_failed">Impossibile importare alcuni suoni</string>
   <string name="pref_censor_lewd_manga">Censura i manga per adulti</string>
   <string name="pref_censor_lewd_manga_summary">Sfoca le miniature e oscura titoli, tag e descrizioni delle voci per adulti. Utile per le schermate da inviare all'assistenza.</string>
   <string name="censored_title">Censurato</string>

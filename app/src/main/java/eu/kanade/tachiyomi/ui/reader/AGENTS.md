@@ -820,7 +820,6 @@ spellings are read out of the OPF is in `core/archive/AGENTS.md`.
 
 ## Komikku additions (KMK)
 
-`ChapterCompleteSoundPlayer.kt` + `ChapterCompleteSoundPackManager.kt` (chapter-finish audio),
 `WebhookReadingTimeTracker.kt` (reading-time webhook events). New KMK strings → `KMR` + `i18n-kmk/`.
 
 ## Conventions

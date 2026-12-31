@@ -462,17 +462,6 @@ class ReaderViewModel(
 
     private val downloadAheadAmount = downloadPreferences.autoDownloadWhileReading().get()
 
-    // KMK -->
-    private val chapterCompleteSoundPlayer: ChapterCompleteSoundPlayer by lazy {
-        ChapterCompleteSoundPlayer(
-            context = context,
-            readerPreferences = readerPreferences,
-        )
-    }
-
-    @Volatile
-    private var pendingBetweenChapterSound: Boolean = false
-
     // KMK --> Per-session guards so achievement events fire once per chapter/manga,
     // not on every revisit of an already-read page.
     private val achievementCountedChapterIds = mutableSetOf<Long>()
@@ -568,20 +557,9 @@ class ReaderViewModel(
             }
             .launchIn(viewModelScope)
         // SY <--
-
-        // KMK -->
-        // Force player construction so sounds are decoded before the first
-        // chapter completes; lazy init on completion would skip playing.
-        if (readerPreferences.chapterCompletionSound().get()) {
-            chapterCompleteSoundPlayer
-        }
-        // KMK <--
     }
 
     override fun onCleared() {
-        // KMK -->
-        chapterCompleteSoundPlayer.release()
-        // KMK <--
         val currentChapters = state.value.viewerChapters
         if (currentChapters != null) {
             currentChapters.unref()
@@ -767,12 +745,6 @@ class ReaderViewModel(
      * It's used only to set this chapter as active.
      */
     private fun loadNewChapter(chapter: ReaderChapter) {
-        // KMK -->
-        if (pendingBetweenChapterSound) {
-            pendingBetweenChapterSound = false
-            chapterCompleteSoundPlayer.playChapterCompleteSound()
-        }
-        // KMK <--
         val loader = loader ?: return
 
         viewModelScope.launchIO {
@@ -1166,18 +1138,6 @@ class ReaderViewModel(
         // KMK <--
         if (chapterIdValue != null) chaptersReadThisSession += chapterIdValue
         if (!firstCompletion) return
-        // KMK -->
-        val deferBetweenChapters = readerPreferences.chapterCompletionSoundRandomLocation().get() &&
-            kotlin.random.Random.nextBoolean()
-        // If defer is chosen but there is no next chapter, fall back to immediate playback
-        // so the sound is not lost when the manga is finished.
-        val hasNextChapter = chapterList.any { it.chapter.id != readerChapter.chapter.id && !it.chapter.read } ||
-            state.value.viewerChapters?.nextChapter != null
-        if (deferBetweenChapters && hasNextChapter) {
-            pendingBetweenChapterSound = true
-        } else {
-            chapterCompleteSoundPlayer.playChapterCompleteSound()
-        }
         manga?.let { currentManga ->
             // KMK --> "First chapter of the series", counted against the snapshot *plus* what has
             // been read this session. The snapshot alone reported the same answer for every
