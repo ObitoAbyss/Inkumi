@@ -19,6 +19,14 @@ class TrackerAuthorQueryParserTest {
     }
 
     @Test
+    fun `single comma between multi word names splits into separate authors`() {
+        TrackerAuthorQueryParser.extractCandidates(
+            "Masashi Kishimoto, Mikio Ikemoto",
+            null,
+        ) shouldBe listOf("Masashi Kishimoto", "Mikio Ikemoto")
+    }
+
+    @Test
     fun `semicolon separates comma formatted coauthors`() {
         TrackerAuthorQueryParser.extractCandidates(
             "Oda, Eiichiro; Murata, Yusuke",

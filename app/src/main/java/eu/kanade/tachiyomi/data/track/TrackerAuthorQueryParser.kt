@@ -83,7 +83,7 @@ object TrackerAuthorQueryParser {
                 val parts = segment.split(',')
                 val leftWords = countWords(parts[0])
                 val rightWords = countWords(parts[1])
-                if (leftWords in 1..2 && rightWords in 1..2) {
+                if (leftWords == 1 && rightWords in 1..2) {
                     listOf(segment)
                 } else {
                     parts
