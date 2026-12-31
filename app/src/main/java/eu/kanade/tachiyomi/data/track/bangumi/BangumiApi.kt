@@ -5,6 +5,8 @@ import androidx.core.net.toUri
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.bangumi.dto.BGMCollectionResponse
 import eu.kanade.tachiyomi.data.track.bangumi.dto.BGMOAuth
+import eu.kanade.tachiyomi.data.track.bangumi.dto.BGMPersonSearchResult
+import eu.kanade.tachiyomi.data.track.bangumi.dto.BGMPersonSubject
 import eu.kanade.tachiyomi.data.track.bangumi.dto.BGMSearchResult
 import eu.kanade.tachiyomi.data.track.bangumi.dto.BGMSubject
 import eu.kanade.tachiyomi.data.track.bangumi.dto.BGMUser
@@ -16,6 +18,7 @@ import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.network.POST
 import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.network.parseAs
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
@@ -113,6 +116,82 @@ class BangumiApi(
             }
         }
     }
+
+    // INKUMI -->
+    suspend fun searchByAuthor(
+        query: String,
+        @Suppress("UNUSED_PARAMETER") includeNovels: Boolean = false,
+    ): List<TrackSearch> {
+        val trimmed = query.trim()
+        if (trimmed.length < 2) return emptyList()
+
+        return withIOContext {
+            val url = "$API_URL/v0/search/persons?limit=5"
+            val filteredBody = buildJsonObject {
+                put("keyword", trimmed)
+                putJsonObject("filter") {
+                    putJsonArray("career") {
+                        add("mangaka")
+                    }
+                }
+            }
+                .toString()
+                .toRequestBody()
+
+            var people = with(json) {
+                authClient.newCall(POST(url, body = filteredBody, headers = headersOf("Content-Type", APP_JSON)))
+                    .awaitSuccess()
+                    .parseAs<BGMPersonSearchResult>()
+                    .data
+            }
+
+            if (people.isEmpty()) {
+                val unfilteredBody = buildJsonObject {
+                    put("keyword", trimmed)
+                }
+                    .toString()
+                    .toRequestBody()
+                people = with(json) {
+                    authClient.newCall(POST(url, body = unfilteredBody, headers = headersOf("Content-Type", APP_JSON)))
+                        .awaitSuccess()
+                        .parseAs<BGMPersonSearchResult>()
+                        .data
+                }
+            }
+
+            val merged = LinkedHashMap<Long, Pair<BGMPersonSubject, MutableList<String>>>()
+            var lastError: Throwable? = null
+            for (person in people.take(2)) {
+                val subjects = try {
+                    with(json) {
+                        authClient.newCall(GET("$API_URL/v0/persons/${person.id}/subjects"))
+                            .awaitSuccess()
+                            .parseAs<List<BGMPersonSubject>>()
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    lastError = e
+                    continue
+                }
+
+                for (subject in subjects) {
+                    if (subject.type != 1) continue
+                    val entry = merged.getOrPut(subject.id) { subject to mutableListOf() }
+                    val role = subject.staff.trim()
+                    if (role.isNotEmpty() && role !in entry.second) {
+                        entry.second.add(role)
+                    }
+                }
+            }
+
+            if (merged.isEmpty() && lastError != null) {
+                throw lastError
+            }
+            merged.values.map { (subject, roles) -> subject.toTrackSearch(trackId, roles) }
+        }
+    }
+    // INKUMI <--
 
     suspend fun statusLibManga(track: Track, username: String): Track? {
         return withIOContext {
