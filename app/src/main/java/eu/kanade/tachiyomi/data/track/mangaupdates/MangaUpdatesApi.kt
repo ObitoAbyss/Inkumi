@@ -14,6 +14,7 @@ import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MULoginResponse
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MURating
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MURecord
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MUSearchResult
+import eu.kanade.tachiyomi.data.track.mangaupdates.dto.toTrackSearch
 import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.network.DELETE
 import eu.kanade.tachiyomi.network.GET
@@ -25,6 +26,11 @@ import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.network.parseAs
 import eu.kanade.tachiyomi.util.lang.htmlDecode
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
@@ -264,7 +270,37 @@ class MangaUpdatesApi(
             if (merged.isEmpty() && lastError != null) {
                 throw lastError
             }
-            merged.values.map { it.toTrackSearch(trackId) }
+            val semaphore = Semaphore(4)
+            coroutineScope {
+                merged.values.take(20).map { item ->
+                    async {
+                        semaphore.withPermit {
+                            try {
+                                val record = with(json) {
+                                    client.newCall(GET("$BASE_URL/v1/series/${item.seriesId}", headers = headers))
+                                        .awaitSuccess()
+                                        .parseAs<MURecord>()
+                                }
+                                if (record.type.equals("Drama CD", ignoreCase = true)) {
+                                    return@withPermit null
+                                }
+                                if (!includeNovels && record.type.equals("Novel", ignoreCase = true)) {
+                                    return@withPermit null
+                                }
+                                record.toTrackSearch(trackId).apply {
+                                    score = record.bayesianRating ?: -1.0
+                                    publishing_type = record.type.orEmpty()
+                                    start_date = record.year ?: item.year?.toString().orEmpty()
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Throwable) {
+                                item.toTrackSearch(trackId)
+                            }
+                        }
+                    }
+                }.awaitAll().filterNotNull()
+            }
         }
     }
 
