@@ -31,4 +31,39 @@ class MangaBakaSearchRequestTest {
 
         url.queryParameter("q") shouldBe "薬屋のひとりごと & Kusuriya"
     }
+
+    @Test
+    fun `author search excludes novels with bare type_not when includeNovels is false`() {
+        val raw = mangaBakaAuthorSearchUrl(
+            baseUrl = "https://api.mangabaka.org/v1/series/search",
+            authorName = "Kentaro Miura",
+            includeNovels = false,
+        )
+        val url = raw.toHttpUrl()
+
+        url.queryParameter("staff") shouldBe "Kentaro Miura"
+        url.queryParameter("limit") shouldBe "25"
+        url.queryParameterValues("type_not") shouldBe listOf("novel")
+        url.queryParameter("type") shouldBe null
+        url.queryParameter("type[]") shouldBe null
+        url.queryParameter("type_not[]") shouldBe null
+        url.encodedPath shouldBe "/v1/series/search"
+    }
+
+    @Test
+    fun `author search omits type_not when includeNovels is true`() {
+        val url = mangaBakaAuthorSearchUrl(
+            baseUrl = "https://api.mangabaka.org/v1/series/search",
+            authorName = "ONE",
+            includeNovels = true,
+            limit = 10,
+        ).toHttpUrl()
+
+        url.queryParameter("staff") shouldBe "ONE"
+        url.queryParameter("limit") shouldBe "10"
+        url.queryParameter("type_not") shouldBe null
+        url.queryParameter("type_not[]") shouldBe null
+        url.queryParameter("type") shouldBe null
+        url.queryParameter("type[]") shouldBe null
+    }
 }

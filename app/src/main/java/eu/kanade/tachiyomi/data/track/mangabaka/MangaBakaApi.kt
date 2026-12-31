@@ -190,6 +190,58 @@ class MangaBakaApi(
         }
     }
 
+    // INKUMI -->
+    suspend fun searchByAuthor(
+        author: String,
+        includeNovels: Boolean = false,
+    ): List<TrackSearch> {
+        val trimmed = author.trim()
+        if (trimmed.length < 2) return emptyList()
+
+        return withIOContext {
+            val url = mangaBakaAuthorSearchUrl(
+                baseUrl = "$API_BASE_URL/v1/series/search",
+                authorName = trimmed,
+                includeNovels = includeNovels,
+            )
+            val items = with(json) {
+                client.newCall(GET(url))
+                    .awaitSuccess()
+                    .parseAs<MangaBakaSearchResult>()
+                    .data
+            }
+            val targetNormalized = trimmed.lowercase(Locale.ROOT)
+            val targetTokens = normalizeAuthorTokens(trimmed)
+            items
+                .distinctBy { it.id }
+                .sortedBy { item ->
+                    if (hasExactAuthorMatch(item, targetNormalized, targetTokens)) 0 else 1
+                }
+                .map { parseSearchItem(it) }
+        }
+    }
+
+    private fun hasExactAuthorMatch(
+        item: MangaBakaItem,
+        targetNormalized: String,
+        targetTokens: List<String>,
+    ): Boolean {
+        val creators = item.authors.orEmpty() + item.artists.orEmpty()
+        return creators.any { rawName ->
+            val candidate = rawName.trim()
+            if (candidate.isEmpty()) return@any false
+            candidate.lowercase(Locale.ROOT) == targetNormalized ||
+                (targetTokens.isNotEmpty() && normalizeAuthorTokens(candidate) == targetTokens)
+        }
+    }
+
+    private fun normalizeAuthorTokens(name: String): List<String> =
+        name.lowercase(Locale.ROOT)
+            .split(AUTHOR_TOKEN_SPLIT_REGEX)
+            .filter { it.isNotEmpty() }
+            .sorted()
+    // INKUMI <--
+
     private fun parseSearchItem(item: MangaBakaItem): TrackSearch {
         return TrackSearch.create(trackId).apply {
             remote_id = item.id
@@ -310,6 +362,7 @@ class MangaBakaApi(
         private val REDIRECT_URI: String get() = eu.kanade.tachiyomi.BuildConfig.MANGABAKA_REDIRECT_URI
 
         private const val APP_JSON = "application/json"
+        private val AUTHOR_TOKEN_SPLIT_REGEX = Regex("[^\\p{L}\\p{N}]+")
 
         private var codeVerifier: String = ""
         private var oauthStateParam: String = ""

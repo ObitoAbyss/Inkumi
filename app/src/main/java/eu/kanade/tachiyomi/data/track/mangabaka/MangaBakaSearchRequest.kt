@@ -7,3 +7,21 @@ internal fun mangaBakaSearchUrl(baseUrl: String, query: String): String = baseUr
     .addQueryParameter("q", query)
     .build()
     .toString()
+
+// INKUMI -->
+internal fun mangaBakaAuthorSearchUrl(
+    baseUrl: String,
+    authorName: String,
+    includeNovels: Boolean = false,
+    limit: Int = 25,
+): String = baseUrl.toHttpUrl().newBuilder()
+    .addQueryParameter("staff", authorName)
+    .addQueryParameter("limit", limit.toString())
+    .apply {
+        if (!includeNovels) {
+            addQueryParameter("type_not", "novel")
+        }
+    }
+    .build()
+    .toString()
+// INKUMI <--

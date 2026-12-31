@@ -316,6 +316,19 @@ class MangaBaka(id: Long) : BaseTracker(id, "MangaBaka"), DeletableTracker, Mult
         return api.search(query)
     }
 
+    // INKUMI -->
+    override val supportsAuthorSearch: Boolean = true
+
+    override suspend fun searchByAuthor(query: String, includeNovels: Boolean): List<TrackSearch> =
+        searchByAuthor(query, defaultAccountId(), includeNovels)
+
+    override suspend fun searchByAuthor(
+        query: String,
+        accountId: String,
+        includeNovels: Boolean,
+    ): List<TrackSearch> = apiFor(accountId).searchByAuthor(query, includeNovels)
+    // INKUMI <--
+
     override suspend fun refresh(track: Track): Track {
         val accountId = resolveAccount(track.account_id)?.id ?: defaultAccountId()
         track.account_id = accountId
