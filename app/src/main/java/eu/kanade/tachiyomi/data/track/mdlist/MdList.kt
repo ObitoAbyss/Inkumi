@@ -6,6 +6,7 @@ import eu.kanade.domain.track.model.toDbTrack
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.BaseTracker
+import eu.kanade.tachiyomi.data.track.core.TrackerLoginMode
 import eu.kanade.tachiyomi.data.track.mdlist.dto.MdAuthorCollectionDto
 import eu.kanade.tachiyomi.data.track.mdlist.dto.MdAuthorMangaDataDto
 import eu.kanade.tachiyomi.data.track.mdlist.dto.MdAuthorMangaListDto
@@ -19,6 +20,7 @@ import eu.kanade.tachiyomi.source.model.SManga
 import exh.md.network.MangaDexAuthInterceptor
 import exh.md.network.MangaDexSessionNotifier
 import exh.md.utils.FollowStatus
+import exh.md.utils.MdConstants
 import exh.md.utils.MdUtil
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
@@ -345,4 +347,11 @@ class MdList(id: Long) : BaseTracker(id, "MDList") {
     // KMK -->
     override fun hasNotStartedReading(status: Long): Boolean = status == FollowStatus.PLAN_TO_READ.long
     // KMK <--
+
+    // INKUMI -->
+    override fun getLoginMode(): TrackerLoginMode = TrackerLoginMode.OAUTH
+
+    override fun getAuthUrl(): String =
+        MdConstants.Login.authUrl(MdUtil.newLoginCodeVerifier(trackPreferences, this))
+    // INKUMI <--
 }
