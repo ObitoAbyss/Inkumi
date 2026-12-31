@@ -131,7 +131,7 @@ class ShikimoriApi(
             val people = with(json) {
                 authClient.newCall(
                     POST(
-                        "$SHIKIMORI_AUTHOR_BASE_URL/api/graphql",
+                        "$API_URL/graphql",
                         body = payload.toString().toRequestBody(jsonMime),
                     ),
                 )
@@ -159,7 +159,7 @@ class ShikimoriApi(
             for (person in candidates) {
                 val works = try {
                     with(json) {
-                        authClient.newCall(GET("$SHIKIMORI_AUTHOR_BASE_URL/api/people/${person.id}"))
+                        authClient.newCall(GET("$API_URL/people/${person.id}"))
                             .awaitSuccess()
                             .parseAs<SMPersonDetails>()
                             .works
@@ -185,7 +185,7 @@ class ShikimoriApi(
             }
             merged.values
                 .sortedByDescending { it.parsedScore() }
-                .map { it.toTrack(trackId, SHIKIMORI_AUTHOR_BASE_URL) }
+                .map { it.toTrack(trackId, BASE_URL) }
         }
     }
 
@@ -275,7 +275,7 @@ class ShikimoriApi(
             with(json) {
                 authClient.newCall(
                     POST(
-                        "https://shikimori.one/api/graphql",
+                        "$API_URL/graphql",
                         body = payload.toString().toRequestBody(jsonMime),
                     ),
                 )
@@ -325,8 +325,7 @@ class ShikimoriApi(
     )
 
     companion object {
-        const val BASE_URL = "https://shikimori.one"
-        private const val SHIKIMORI_AUTHOR_BASE_URL = "https://shikimori.io"
+        const val BASE_URL = "https://shikimori.io"
         private val PERSON_TOKEN_SPLIT_REGEX = Regex("[^\\p{L}\\p{N}]+")
         private const val API_URL = "$BASE_URL/api"
         private const val OAUTH_URL = "$BASE_URL/oauth/token"

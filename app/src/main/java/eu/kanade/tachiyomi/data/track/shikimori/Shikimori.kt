@@ -296,6 +296,7 @@ class Shikimori(id: Long) : BaseTracker(id, "Shikimori"), DeletableTracker, Mult
             if (accountsHelper.getAccounts().isEmpty()) {
                 logout()
             }
+            throw e
         }
     }
 
