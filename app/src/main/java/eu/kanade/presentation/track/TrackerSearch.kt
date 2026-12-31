@@ -125,7 +125,9 @@ fun TrackerSearch(
 
     Scaffold(
         topBar = {
-            Column {
+            Column(
+                modifier = Modifier.background(MaterialTheme.colorScheme.surface),
+            ) {
                 TopAppBar(
                     navigationIcon = {
                         IconButton(onClick = onDismissRequest) {
