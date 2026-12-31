@@ -10,6 +10,10 @@ import eu.kanade.tachiyomi.data.track.shikimori.dto.SMAddMangaResponse
 import eu.kanade.tachiyomi.data.track.shikimori.dto.SMManga
 import eu.kanade.tachiyomi.data.track.shikimori.dto.SMMetadata
 import eu.kanade.tachiyomi.data.track.shikimori.dto.SMOAuth
+import eu.kanade.tachiyomi.data.track.shikimori.dto.SMPersonDetails
+import eu.kanade.tachiyomi.data.track.shikimori.dto.SMPersonGraphQLResponse
+import eu.kanade.tachiyomi.data.track.shikimori.dto.SMPersonManga
+import eu.kanade.tachiyomi.data.track.shikimori.dto.SMPersonSummary
 import eu.kanade.tachiyomi.data.track.shikimori.dto.SMUser
 import eu.kanade.tachiyomi.data.track.shikimori.dto.SMUserListEntry
 import eu.kanade.tachiyomi.network.DELETE
@@ -18,6 +22,7 @@ import eu.kanade.tachiyomi.network.POST
 import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.network.jsonMime
 import eu.kanade.tachiyomi.network.parseAs
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -27,6 +32,7 @@ import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
 import tachiyomi.core.common.util.lang.withIOContext
+import java.util.Locale
 import tachiyomi.domain.track.model.Track as DomainTrack
 
 class ShikimoriApi(
@@ -96,6 +102,108 @@ class ShikimoriApi(
             }
         }
     }
+
+    // INKUMI -->
+    suspend fun searchByAuthor(
+        query: String,
+        includeNovels: Boolean = false,
+    ): List<TrackSearch> {
+        val trimmed = query.trim()
+        if (trimmed.length < 2) return emptyList()
+
+        return withIOContext {
+            val graphQlQuery = """
+                |query(${'$'}search: String!) {
+                    |people(search: ${'$'}search, limit: 10) {
+                        |id
+                        |name
+                        |russian
+                        |isMangaka
+                    |}
+                |}
+            """.trimMargin()
+            val payload = buildJsonObject {
+                put("query", graphQlQuery)
+                putJsonObject("variables") {
+                    put("search", trimmed)
+                }
+            }
+            val people = with(json) {
+                authClient.newCall(
+                    POST(
+                        "$SHIKIMORI_AUTHOR_BASE_URL/api/graphql",
+                        body = payload.toString().toRequestBody(jsonMime),
+                    ),
+                )
+                    .awaitSuccess()
+                    .parseAs<SMPersonGraphQLResponse>()
+                    .data?.people.orEmpty()
+            }
+
+            val targetTokens = normalizePersonTokens(trimmed)
+            val mangaka = people
+                .filter { it.isMangaka }
+                .sortedBy { person ->
+                    if (isNormalizedPersonMatch(person, targetTokens)) 0 else 1
+                }
+            if (mangaka.isEmpty()) return@withIOContext emptyList()
+
+            val candidates = if (isNormalizedPersonMatch(mangaka.first(), targetTokens)) {
+                mangaka.take(1)
+            } else {
+                mangaka.take(2)
+            }
+
+            val merged = LinkedHashMap<Long, SMPersonManga>()
+            var lastError: Throwable? = null
+            for (person in candidates) {
+                val works = try {
+                    with(json) {
+                        authClient.newCall(GET("$SHIKIMORI_AUTHOR_BASE_URL/api/people/${person.id}"))
+                            .awaitSuccess()
+                            .parseAs<SMPersonDetails>()
+                            .works
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    lastError = e
+                    continue
+                }
+
+                for (work in works) {
+                    val manga = work.manga ?: continue
+                    if (!includeNovels && (manga.kind == "novel" || manga.kind == "light_novel")) {
+                        continue
+                    }
+                    merged.putIfAbsent(manga.id, manga)
+                }
+            }
+
+            if (merged.isEmpty() && lastError != null) {
+                throw lastError
+            }
+            merged.values
+                .sortedByDescending { it.parsedScore() }
+                .map { it.toTrack(trackId, SHIKIMORI_AUTHOR_BASE_URL) }
+        }
+    }
+
+    private fun isNormalizedPersonMatch(person: SMPersonSummary, targetTokens: List<String>): Boolean {
+        if (targetTokens.isEmpty()) return false
+        return listOfNotNull(person.name, person.russian).any { candidate ->
+            normalizePersonTokens(candidate) == targetTokens
+        }
+    }
+
+    private fun normalizePersonTokens(name: String): List<String> =
+        name.lowercase(Locale.ROOT)
+            .replace("ou", "o")
+            .replace("uu", "u")
+            .split(PERSON_TOKEN_SPLIT_REGEX)
+            .filter { it.isNotEmpty() }
+            .sorted()
+    // INKUMI <--
 
     suspend fun findLibManga(track: Track, userId: String): Track? {
         return withIOContext {
@@ -218,6 +326,8 @@ class ShikimoriApi(
 
     companion object {
         const val BASE_URL = "https://shikimori.one"
+        private const val SHIKIMORI_AUTHOR_BASE_URL = "https://shikimori.io"
+        private val PERSON_TOKEN_SPLIT_REGEX = Regex("[^\\p{L}\\p{N}]+")
         private const val API_URL = "$BASE_URL/api"
         private const val OAUTH_URL = "$BASE_URL/oauth/token"
         private const val LOGIN_URL = "$BASE_URL/oauth/authorize"
