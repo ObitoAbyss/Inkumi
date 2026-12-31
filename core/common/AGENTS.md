@@ -9,7 +9,7 @@ Foundation module providing networking, security, storage, and shared utilities.
 - `CloudflareInterceptor`: WebView-based challenge solving. Recognizes `cf-mitigated: challenge`
   plus legacy challenge markers; requires a changed `cf_clearance`, not merely its presence. Read the
   previous value before removing it. Visible popup preference `show_cloudflare_solve_popup` defaults
-  to true; disabled popups fall back to invisible WebView solving. The visible popup keeps unresolved
+  to false; disabled popups fall back to invisible WebView solving. The visible popup keeps unresolved
   page content hidden and presents only the isolated captcha once found; a loading indicator covers
   automatic challenges, and Expand is the explicit full-page fallback. Modular host: `CloudflareSettingsHost`.
 - KMK: MangaDex cover interceptor, download-with-resume (exponential backoff)

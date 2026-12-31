@@ -52,7 +52,7 @@ object CloudflareChallenge {
     fun request(
         url: String,
         headers: Map<String, String>,
-        popupEnabled: Boolean = true,
+        popupEnabled: Boolean = false,
         previousClearance: String? = null,
     ): CompletableDeferred<Boolean>? {
         if (!popupEnabled) return null

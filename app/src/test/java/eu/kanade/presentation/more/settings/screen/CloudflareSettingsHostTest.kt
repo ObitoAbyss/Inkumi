@@ -15,7 +15,7 @@ class CloudflareSettingsHostTest {
         val definition = CloudflareSettingsHost.cloudflareSolvePopup
 
         definition.key shouldBe CloudflareSettingKeys.SHOW_SOLVE_POPUP
-        definition.key.default shouldBe true
+        definition.key.default shouldBe false
         definition.titleRes shouldBe KMR.strings.pref_cloudflare_solve_popup
         definition.subtitleRes shouldBe KMR.strings.pref_cloudflare_solve_popup_summary
         CloudflareSettingsHost.items.single() shouldBe definition

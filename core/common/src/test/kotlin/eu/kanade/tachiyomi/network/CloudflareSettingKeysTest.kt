@@ -10,21 +10,21 @@ import tachiyomi.core.common.preference.InMemoryPreferenceStore
 class CloudflareSettingKeysTest {
 
     @Test
-    fun `cloudflare solve popup key is stable and enabled by default`() {
+    fun `cloudflare solve popup key is stable and disabled by default`() {
         val key = CloudflareSettingKeys.SHOW_SOLVE_POPUP
 
         key.key shouldBe "show_cloudflare_solve_popup"
-        key.default shouldBe true
+        key.default shouldBe false
         CloudflareSettingKeys.all.single() shouldBe key
     }
 
     @Test
-    fun `users who have not chosen keep popups enabled`() {
+    fun `users who have not chosen keep popups disabled`() {
         val preferences = NetworkPreferences(InMemoryPreferenceStore())
 
-        preferences.showCloudflareSolvePopup.get() shouldBe true
+        preferences.showCloudflareSolvePopup.get() shouldBe false
         preferences.showCloudflareSolvePopup.isSet() shouldBe false
-        preferences.showCloudflareSolvePopup.defaultValue() shouldBe true
+        preferences.showCloudflareSolvePopup.defaultValue() shouldBe false
     }
 
     @Test
