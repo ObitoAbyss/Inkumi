@@ -27,6 +27,38 @@ class TrackerAuthorQueryParserTest {
     }
 
     @Test
+    fun `single comma with pen name or multi word coauthor splits cleanly`() {
+        TrackerAuthorQueryParser.extractCandidates(
+            "ONE, Yusuke Murata",
+            null,
+        ) shouldBe listOf("ONE", "Yusuke Murata")
+        TrackerAuthorQueryParser.extractCandidates(
+            "Fuse, Taiki Kawakami",
+            null,
+        ) shouldBe listOf("Fuse", "Taiki Kawakami")
+    }
+
+    @Test
+    fun `single comma with all caps studio or matching standalone input splits cleanly`() {
+        TrackerAuthorQueryParser.extractCandidates(
+            "Chugong, DUBU",
+            null,
+        ) shouldBe listOf("Chugong", "DUBU")
+        TrackerAuthorQueryParser.extractCandidates(
+            "chugong, dubu",
+            "dubu",
+        ) shouldBe listOf("chugong", "dubu")
+    }
+
+    @Test
+    fun `multiplication sign splits coauthors cleanly`() {
+        TrackerAuthorQueryParser.extractCandidates(
+            "Author A × Author B",
+            null,
+        ) shouldBe listOf("Author A", "Author B")
+    }
+
+    @Test
     fun `semicolon separates comma formatted coauthors`() {
         TrackerAuthorQueryParser.extractCandidates(
             "Oda, Eiichiro; Murata, Yusuke",

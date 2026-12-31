@@ -23,7 +23,7 @@ object TrackerAuthorQueryParser {
         RegexOption.IGNORE_CASE,
     )
 
-    private val UNAMBIGUOUS_DELIMITER_REGEX = Regex("[;；、\\n|/&]+")
+    private val UNAMBIGUOUS_DELIMITER_REGEX = Regex("""[;；、\n|/&×+]+|\s+·\s+""")
     private val WHITESPACE_REGEX = Regex("\\s+")
 
     private val TRIM_PUNCTUATION_CHARS = charArrayOf(
@@ -48,13 +48,16 @@ object TrackerAuthorQueryParser {
 
         val seen = LinkedHashSet<String>()
         val candidates = mutableListOf<String>()
+        val standaloneInputs = inputs
+            .map { it.trim(*TRIM_PUNCTUATION_CHARS).lowercase(Locale.ROOT) }
+            .toSet()
 
         for (rawInput in inputs) {
             val roleSegments = ROLE_PREFIX_BOUNDARY_REGEX.split(rawInput)
             for (roleSegment in roleSegments) {
                 val delimitedSegments = UNAMBIGUOUS_DELIMITER_REGEX.split(roleSegment)
                 for (segment in delimitedSegments) {
-                    val commaParts = splitCommasSafely(segment)
+                    val commaParts = splitCommasSafely(segment, standaloneInputs)
                     for (part in commaParts) {
                         val cleaned = part
                             .trim(*TRIM_PUNCTUATION_CHARS)
@@ -72,7 +75,10 @@ object TrackerAuthorQueryParser {
         return candidates
     }
 
-    private fun splitCommasSafely(rawSegment: String): List<String> {
+    private fun splitCommasSafely(
+        rawSegment: String,
+        standaloneInputs: Set<String>,
+    ): List<String> {
         val segment = rawSegment.trim(*TRIM_PUNCTUATION_CHARS)
         if (segment.isEmpty()) return emptyList()
 
@@ -81,9 +87,17 @@ object TrackerAuthorQueryParser {
             commaCount >= 2 -> segment.split(',')
             commaCount == 1 -> {
                 val parts = segment.split(',')
-                val leftWords = countWords(parts[0])
-                val rightWords = countWords(parts[1])
-                if (leftWords == 1 && rightWords in 1..2) {
+                val left = parts[0].trim()
+                val right = parts[1].trim()
+                val leftWords = countWords(left)
+                val rightWords = countWords(right)
+                val keepCombined = leftWords == 1 &&
+                    rightWords == 1 &&
+                    !looksLikeHandleOrStudio(left) &&
+                    !looksLikeHandleOrStudio(right) &&
+                    left.lowercase(Locale.ROOT) !in standaloneInputs &&
+                    right.lowercase(Locale.ROOT) !in standaloneInputs
+                if (keepCombined) {
                     listOf(segment)
                 } else {
                     parts
@@ -91,6 +105,12 @@ object TrackerAuthorQueryParser {
             }
             else -> listOf(segment)
         }
+    }
+
+    private fun looksLikeHandleOrStudio(part: String): Boolean {
+        if (part.any(Char::isDigit)) return true
+        val letters = part.filter(Char::isLetter)
+        return letters.length >= 2 && letters.all(Char::isUpperCase)
     }
 
     private fun countWords(text: String): Int =
