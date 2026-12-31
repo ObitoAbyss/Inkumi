@@ -39,6 +39,11 @@ import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.theme.active
 import tachiyomi.presentation.core.util.collectAsState
 
+private const val SHOW_OVERFLOW_REFRESH = false
+private const val SHOW_OVERFLOW_EDIT_INFO = false
+private const val SHOW_OVERFLOW_REREADING = false
+private const val SHOW_OVERFLOW_OPEN_FOLDER = false
+
 @Composable
 fun MangaToolbar(
     title: String,
@@ -181,12 +186,14 @@ fun MangaToolbar(
                             onClick = onClickFilter,
                         ),
                     )
-                    add(
-                        AppBar.OverflowAction(
-                            title = stringResource(MR.strings.action_webview_refresh),
-                            onClick = onClickRefresh,
-                        ),
-                    )
+                    if (SHOW_OVERFLOW_REFRESH) {
+                        add(
+                            AppBar.OverflowAction(
+                                title = stringResource(MR.strings.action_webview_refresh),
+                                onClick = onClickRefresh,
+                            ),
+                        )
+                    }
                     if (onClickEditCategory != null) {
                         add(
                             AppBar.OverflowAction(
@@ -254,7 +261,7 @@ fun MangaToolbar(
                             ),
                         )
                     }
-                    if (onClickEditInfo != null) {
+                    if (SHOW_OVERFLOW_EDIT_INFO && onClickEditInfo != null) {
                         add(
                             AppBar.OverflowAction(
                                 title = stringResource(SYMR.strings.action_edit_info),
@@ -298,7 +305,7 @@ fun MangaToolbar(
                     }
                     // SY <--
                     // KMK -->
-                    if (onStartRereadingClick != null) {
+                    if (SHOW_OVERFLOW_REREADING && onStartRereadingClick != null) {
                         add(
                             AppBar.OverflowAction(
                                 title = stringResource(KMR.strings.action_start_rereading),
@@ -314,7 +321,7 @@ fun MangaToolbar(
                             ),
                         )
                     }
-                    if (onStopRereadingClick != null) {
+                    if (SHOW_OVERFLOW_REREADING && onStopRereadingClick != null) {
                         add(
                             AppBar.OverflowAction(
                                 title = stringResource(KMR.strings.action_stop_rereading),
@@ -322,7 +329,7 @@ fun MangaToolbar(
                             ),
                         )
                     }
-                    if (onOpenMangaFolder != null) {
+                    if (SHOW_OVERFLOW_OPEN_FOLDER && onOpenMangaFolder != null) {
                         add(
                             AppBar.OverflowAction(
                                 title = stringResource(KMR.strings.action_open_folder),
