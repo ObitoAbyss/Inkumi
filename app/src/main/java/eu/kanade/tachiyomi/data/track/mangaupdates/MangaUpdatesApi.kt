@@ -1,14 +1,20 @@
 package eu.kanade.tachiyomi.data.track.mangaupdates
 
+import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.database.models.Track
 import eu.kanade.tachiyomi.data.track.mangaupdates.MangaUpdates.Companion.READING_LIST
 import eu.kanade.tachiyomi.data.track.mangaupdates.MangaUpdates.Companion.WISH_LIST
+import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MUAuthorSearchHit
+import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MUAuthorSearchResponse
+import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MUAuthorSeriesItem
+import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MUAuthorSeriesResponse
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MUContext
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MUListItem
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MULoginResponse
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MURating
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MURecord
 import eu.kanade.tachiyomi.data.track.mangaupdates.dto.MUSearchResult
+import eu.kanade.tachiyomi.data.track.model.TrackSearch
 import eu.kanade.tachiyomi.network.DELETE
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.HttpException
@@ -17,6 +23,8 @@ import eu.kanade.tachiyomi.network.PUT
 import eu.kanade.tachiyomi.network.await
 import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.network.parseAs
+import eu.kanade.tachiyomi.util.lang.htmlDecode
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
@@ -25,11 +33,13 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import mihon.app.di.globalAppGraph
+import okhttp3.Headers.Companion.headersOf
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import tachiyomi.core.common.util.lang.withIOContext
+import java.util.Locale
 import tachiyomi.domain.track.model.Track as DomainTrack
 
 class MangaUpdatesApi(
@@ -172,6 +182,112 @@ class MangaUpdatesApi(
         }
     }
 
+    // INKUMI -->
+    suspend fun searchByAuthor(
+        query: String,
+        trackId: Long,
+        includeNovels: Boolean = false,
+    ): List<TrackSearch> {
+        val trimmed = query.trim()
+        if (trimmed.length < 2) return emptyList()
+
+        return withIOContext {
+            val headers = headersOf("User-Agent", USER_AGENT)
+            val searchBody = buildJsonObject {
+                put("search", trimmed)
+                put("page", 1)
+                put("perpage", 15)
+            }
+            val hits = with(json) {
+                client.newCall(
+                    POST(
+                        url = "$BASE_URL/v1/authors/search",
+                        headers = headers,
+                        body = searchBody.toString().toRequestBody(CONTENT_TYPE),
+                    ),
+                )
+                    .awaitSuccess()
+                    .parseAs<MUAuthorSearchResponse>()
+                    .results
+            }
+
+            val targetNormalized = trimmed.lowercase(Locale.ROOT)
+            val targetTokens = normalizeAuthorTokens(trimmed)
+            val eligible = hits
+                .filter { (it.record.stats?.totalSeries ?: 0) > 0 }
+                .sortedBy { hit ->
+                    if (isExactAuthorHit(hit, targetNormalized, targetTokens)) 0 else 1
+                }
+            if (eligible.isEmpty()) return@withIOContext emptyList()
+
+            val candidates = if (isExactAuthorHit(eligible.first(), targetNormalized, targetTokens)) {
+                eligible.take(1)
+            } else {
+                eligible.take(2)
+            }
+
+            val seriesBody = buildJsonObject {
+                put("orderby", "year")
+            }.toString()
+            val merged = LinkedHashMap<Long, MUAuthorSeriesItem>()
+            var lastError: Throwable? = null
+            for (hit in candidates) {
+                val seriesList = try {
+                    with(json) {
+                        client.newCall(
+                            POST(
+                                url = "$BASE_URL/v1/authors/${hit.record.id}/series",
+                                headers = headers,
+                                body = seriesBody.toRequestBody(CONTENT_TYPE),
+                            ),
+                        )
+                            .awaitSuccess()
+                            .parseAs<MUAuthorSeriesResponse>()
+                            .seriesList
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    lastError = e
+                    continue
+                }
+
+                for (item in seriesList) {
+                    if (item.seriesId <= 0L) continue
+                    val decodedTitle = item.title.htmlDecode()
+                    if (NON_BOOK_SUFFIX_REGEX.containsMatchIn(decodedTitle)) continue
+                    if (!includeNovels && NOVEL_SUFFIX_REGEX.containsMatchIn(decodedTitle)) continue
+                    merged.putIfAbsent(item.seriesId, item)
+                }
+            }
+
+            if (merged.isEmpty() && lastError != null) {
+                throw lastError
+            }
+            merged.values.map { it.toTrackSearch(trackId) }
+        }
+    }
+
+    private fun isExactAuthorHit(
+        hit: MUAuthorSearchHit,
+        targetNormalized: String,
+        targetTokens: List<String>,
+    ): Boolean {
+        return listOfNotNull(hit.record.name, hit.hitName).any { raw ->
+            val candidate = raw.trim()
+            if (candidate.isEmpty()) return@any false
+            candidate.lowercase(Locale.ROOT) == targetNormalized ||
+                (targetTokens.isNotEmpty() && normalizeAuthorTokens(candidate) == targetTokens)
+        }
+    }
+
+    private fun normalizeAuthorTokens(name: String): List<String> =
+        name.lowercase(Locale.ROOT)
+            .split(AUTHOR_TOKEN_SPLIT_REGEX)
+            .filter { it.isNotEmpty() }
+            .sorted()
+    // INKUMI <--
+
     suspend fun authenticate(username: String, password: String): MUContext {
         val body = buildJsonObject {
             put("username", username)
@@ -226,5 +342,12 @@ class MangaUpdatesApi(
         private const val BASE_URL = "https://api.mangaupdates.com"
 
         private val CONTENT_TYPE = "application/json".toMediaType()
+        private val USER_AGENT: String
+            get() = "Inkumi v${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})"
+        private val AUTHOR_TOKEN_SPLIT_REGEX = Regex("[^\\p{L}\\p{N}]+")
+        private val NON_BOOK_SUFFIX_REGEX =
+            Regex("\\((Artbook|Doujinshi|Drama CD|Databook|Guidebook|Fanbook)\\)\\s*$", RegexOption.IGNORE_CASE)
+        private val NOVEL_SUFFIX_REGEX =
+            Regex("\\((Novel|Light Novel)\\)\\s*$", RegexOption.IGNORE_CASE)
     }
 }
