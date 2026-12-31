@@ -9,14 +9,16 @@ import kotlinx.serialization.Serializable
 data class SMManga(
     val id: Long,
     val name: String,
-    val chapters: Long,
+    val chapters: Long = 0,
     val image: SUMangaCover,
-    val score: Double,
+    val score: Double? = null,
+    @SerialName("mal_score")
+    val malScore: Double? = null,
     val url: String,
-    val status: String,
-    val kind: String,
+    val status: String = "",
+    val kind: String = "",
     @SerialName("aired_on")
-    val airedOn: String?,
+    val airedOn: String? = null,
 ) {
     fun toTrack(trackId: Long): TrackSearch {
         return TrackSearch.create(trackId).apply {
@@ -25,7 +27,9 @@ data class SMManga(
             total_chapters = chapters
             cover_url = ShikimoriApi.BASE_URL + image.preview
             summary = ""
-            score = this@SMManga.score
+            score = this@SMManga.score?.takeIf { it > 0.0 }
+                ?: this@SMManga.malScore?.takeIf { it > 0.0 }
+                ?: -1.0
             tracking_url = ShikimoriApi.BASE_URL + url
             publishing_status = this@SMManga.status
             publishing_type = kind
