@@ -1,17 +1,25 @@
 package eu.kanade.presentation.category.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Sort
@@ -21,6 +29,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material.icons.outlined.UnfoldLess
 import androidx.compose.material.icons.outlined.UnfoldMore
 import androidx.compose.material3.AlertDialog
@@ -38,6 +47,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TriStateCheckbox
@@ -50,8 +60,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -71,6 +86,7 @@ import tachiyomi.domain.category.model.CategorySortOrder
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.padding
+import tachiyomi.presentation.core.i18n.pluralStringResource
 import tachiyomi.presentation.core.i18n.stringResource
 import kotlin.time.Duration.Companion.seconds
 
@@ -392,6 +408,9 @@ fun ChangeCategoryDialog(
     val parentIdById = remember(selection) {
         selection.associate { it.value.id to it.value.parentId }
     }
+    val autoIncludedParentIds = remember(selection) {
+        computeAutoIncludedParentIds(selection)
+    }
     val effectiveIncludedCount = remember(selection, parentIdById) {
         selection
             .filter { it is CheckboxState.State.Checked || it is CheckboxState.TriState.Include }
@@ -596,73 +615,63 @@ fun ChangeCategoryDialog(
                 }
             }
 
-            Column(
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = MaterialTheme.padding.large),
-            ) {
-                rows.forEach { row ->
-                    val checkbox = row.state
-                    val onChange: (CheckboxState<Category>) -> Unit = {
-                        val index = selection.indexOf(it)
-                        if (index != -1) {
-                            val mutableList = selection.toMutableList()
-                            mutableList[index] = it.next()
-                            selection = mutableList.toList().toImmutableList()
-                        }
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                start = if (checkbox.value.parentId != 0L) MaterialTheme.padding.medium else 0.dp,
-                            )
-                            .clickable { onChange(checkbox) },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        when (checkbox) {
-                            is CheckboxState.TriState -> {
-                                TriStateCheckbox(
-                                    state = checkbox.asToggleableState(),
-                                    onClick = { onChange(checkbox) },
-                                )
-                            }
-                            is CheckboxState.State -> {
-                                Checkbox(
-                                    checked = checkbox.isChecked,
-                                    onCheckedChange = { onChange(checkbox) },
-                                )
-                            }
-                        }
-
-                        Text(
-                            text = checkbox.value.visualName,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = MaterialTheme.padding.medium),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (checkbox.value.parentId != 0L) {
-                            CategoryTypeBadge(type = checkbox.value.type)
-                        }
-                        if (row.isTopLevel && row.subCount > 0) {
-                            IconButton(onClick = {
+            val trimmedQuery = searchQuery.trim()
+            if (rows.isEmpty() && trimmedQuery.isNotEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 48.dp, horizontal = MaterialTheme.padding.large),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.SearchOff,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(40.dp),
+                    )
+                    Text(
+                        text = stringResource(KMR.strings.category_manager_no_search_results),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .fillMaxWidth(),
+                    contentPadding = PaddingValues(
+                        horizontal = MaterialTheme.padding.large,
+                        vertical = MaterialTheme.padding.small,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(
+                        items = rows,
+                        key = { it.state.value.id },
+                    ) { row ->
+                        val checkbox = row.state
+                        SelectableCategoryCard(
+                            row = row,
+                            isAutoIncluded = checkbox.value.id in autoIncludedParentIds,
+                            onToggle = {
+                                val index = selection.indexOf(checkbox)
+                                if (index != -1) {
+                                    val mutableList = selection.toMutableList()
+                                    mutableList[index] = checkbox.next()
+                                    selection = mutableList.toList().toImmutableList()
+                                }
+                            },
+                            onToggleExpand = {
                                 collapsedIds = if (row.collapsed) {
                                     collapsedIds - checkbox.value.id
                                 } else {
                                     collapsedIds + checkbox.value.id
                                 }
-                            }) {
-                                Icon(
-                                    imageVector = if (row.collapsed) Icons.Outlined.ExpandMore else Icons.Outlined.ExpandLess,
-                                    contentDescription = stringResource(
-                                        if (row.collapsed) KMR.strings.category_set_expand else KMR.strings.category_set_collapse,
-                                    ),
-                                )
-                            }
-                        }
+                            },
+                            modifier = Modifier.animateItem(),
+                        )
                     }
                 }
             }
@@ -723,6 +732,192 @@ fun ChangeCategoryDialog(
                         },
                         maxLines = 1,
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectableCategoryCard(
+    row: SetCategoryRow,
+    isAutoIncluded: Boolean,
+    onToggle: () -> Unit,
+    onToggleExpand: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val checkbox = row.state
+    val isIncluded = checkbox is CheckboxState.State.Checked || checkbox is CheckboxState.TriState.Include
+    val isMixed = checkbox is CheckboxState.TriState.Exclude
+    val cardShape = remember(row.isTopLevel) {
+        RoundedCornerShape(if (row.isTopLevel) 16.dp else 14.dp)
+    }
+    val containerColor = when {
+        isIncluded -> MaterialTheme.colorScheme.secondaryContainer
+        isMixed -> MaterialTheme.colorScheme.tertiaryContainer
+        row.isTopLevel -> MaterialTheme.colorScheme.surfaceContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerLowest
+    }
+    val contentColor = when {
+        isIncluded -> MaterialTheme.colorScheme.onSecondaryContainer
+        isMixed -> MaterialTheme.colorScheme.onTertiaryContainer
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val border = when {
+        isIncluded -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+        isMixed -> BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary)
+        !row.isTopLevel -> BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        else -> null
+    }
+    val branchColor = MaterialTheme.colorScheme.outlineVariant
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (!row.isTopLevel) {
+            Box(
+                modifier = Modifier
+                    .width(20.dp)
+                    .fillMaxHeight()
+                    .drawBehind {
+                        val lineX = size.width * 0.45f
+                        val midY = size.height * 0.5f
+                        val stroke = 1.5.dp.toPx()
+                        drawLine(
+                            color = branchColor,
+                            start = Offset(lineX, 0f),
+                            end = Offset(lineX, if (row.isLastSub) midY else size.height),
+                            strokeWidth = stroke,
+                            cap = StrokeCap.Round,
+                        )
+                        drawLine(
+                            color = branchColor,
+                            start = Offset(lineX, midY),
+                            end = Offset(size.width, midY),
+                            strokeWidth = stroke,
+                            cap = StrokeCap.Round,
+                        )
+                    },
+            )
+        }
+
+        Surface(
+            modifier = Modifier.weight(1f),
+            shape = cardShape,
+            color = containerColor,
+            contentColor = contentColor,
+            border = border,
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggle)
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                when (checkbox) {
+                    is CheckboxState.TriState -> {
+                        TriStateCheckbox(
+                            state = checkbox.asToggleableState(),
+                            onClick = onToggle,
+                        )
+                    }
+                    is CheckboxState.State -> {
+                        Checkbox(
+                            checked = checkbox.isChecked,
+                            onCheckedChange = { onToggle() },
+                        )
+                    }
+                }
+
+                Text(
+                    text = checkbox.value.visualName,
+                    style = if (row.isTopLevel) {
+                        MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium)
+                    } else {
+                        MaterialTheme.typography.bodyLarge
+                    },
+                    color = contentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 6.dp),
+                )
+
+                if (checkbox.value.parentId != 0L) {
+                    CategoryTypeBadge(type = checkbox.value.type)
+                }
+
+                if (isMixed) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f),
+                        modifier = Modifier.padding(start = 6.dp),
+                    ) {
+                        Text(
+                            text = stringResource(KMR.strings.set_categories_mixed_badge),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+
+                if (isAutoIncluded) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        modifier = Modifier.padding(start = 6.dp),
+                    ) {
+                        Text(
+                            text = stringResource(KMR.strings.set_categories_auto_badge),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+
+                if (row.isTopLevel && row.subCount > 0) {
+                    val subCountDescription = pluralStringResource(
+                        KMR.plurals.set_categories_subcategory_count,
+                        row.subCount,
+                        row.subCount,
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(percent = 50),
+                        color = if (isIncluded) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        modifier = Modifier
+                            .padding(start = 6.dp)
+                            .semantics { contentDescription = subCountDescription },
+                    ) {
+                        Text(
+                            text = row.subCount.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isIncluded) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
+                    IconButton(onClick = onToggleExpand) {
+                        Icon(
+                            imageVector = if (row.collapsed) Icons.Outlined.ExpandMore else Icons.Outlined.ExpandLess,
+                            contentDescription = stringResource(
+                                if (row.collapsed) KMR.strings.category_set_expand else KMR.strings.category_set_collapse,
+                            ),
+                        )
+                    }
                 }
             }
         }
