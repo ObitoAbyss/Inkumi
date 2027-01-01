@@ -1,7 +1,9 @@
 package eu.kanade.presentation.reader
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import tachiyomi.presentation.core.components.PullToSwitchContainer
@@ -21,6 +23,7 @@ fun ChapterPullContainer(
     onTriggerNext: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    contentBackgroundColor: Color = MaterialTheme.colorScheme.background,
     topRevealPadding: Dp = 16.dp,
     bottomRevealPadding: Dp = 16.dp,
     content: @Composable () -> Unit,
@@ -34,6 +37,7 @@ fun ChapterPullContainer(
         onTriggerNext = onTriggerNext,
         modifier = modifier,
         enabled = enabled,
+        contentBackgroundColor = contentBackgroundColor,
         topRevealPadding = topRevealPadding,
         bottomRevealPadding = bottomRevealPadding,
         content = content,

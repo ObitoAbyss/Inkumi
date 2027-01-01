@@ -9,6 +9,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -86,7 +89,6 @@ import kotlinx.coroutines.launch
 import logcat.LogPriority
 import mihon.app.di.globalAppGraph
 import mihon.core.navigation.CategoryRoute
-import mihon.core.navigation.ChapterPreviewRoute
 import mihon.core.navigation.GlobalSearchRoute
 import mihon.core.navigation.MangaNotesRoute
 import mihon.core.navigation.MangaRoute
@@ -318,6 +320,7 @@ private fun MangaDetailContent(
     // KMK <--
     val haptic = LocalHapticFeedback.current
     val isHttpSource = remember { successState.source is HttpSource }
+    var previewChapterId by rememberSaveable { mutableStateOf<Long?>(null) }
 
     LaunchedEffect(successState.manga, screenModel.source) {
         if (isHttpSource) {
@@ -607,12 +610,7 @@ private fun MangaDetailContent(
             successState.source !is eu.kanade.tachiyomi.source.text.TextSource
         ) {
             { chapter ->
-                backStack.add(
-                    ChapterPreviewRoute(
-                        mangaId = successState.manga.id,
-                        chapterId = chapter.id,
-                    ),
-                )
+                previewChapterId = chapter.id
             }
         } else {
             null
@@ -860,5 +858,22 @@ private fun MangaDetailContent(
             onDismissRequest = { showScanlatorsDialog = false },
             onConfirm = screenModel::setExcludedScanlators,
         )
+    }
+
+    previewChapterId?.let { chapterId ->
+        BackHandler {
+            previewChapterId = null
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.56f)),
+        ) {
+            ChapterPreviewScreen(
+                mangaId = successState.manga.id,
+                chapterId = chapterId,
+                onDismiss = { previewChapterId = null },
+            )
+        }
     }
 }

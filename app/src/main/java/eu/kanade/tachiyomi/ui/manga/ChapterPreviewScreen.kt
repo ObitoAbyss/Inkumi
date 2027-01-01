@@ -4,6 +4,7 @@ package eu.kanade.tachiyomi.ui.manga
 
 import android.graphics.BitmapFactory
 import android.util.LruCache
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -28,7 +29,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -71,7 +71,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.domain.chapter.model.toDbChapter
-import eu.kanade.domain.manga.model.readingMode
 import eu.kanade.presentation.reader.ChapterPullContainer
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.Page
@@ -83,7 +82,6 @@ import eu.kanade.tachiyomi.ui.reader.loader.PageLoaderRequest
 import eu.kanade.tachiyomi.ui.reader.loader.TextPageLoader
 import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
-import eu.kanade.tachiyomi.ui.reader.setting.ReadingMode
 import exh.source.isMergedSourceId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -103,7 +101,6 @@ private const val PREVIEW_CACHE_MAX_BYTES = 24 * 1024 * 1024
 private const val MIN_COLUMNS = 1
 private const val DEFAULT_COLUMNS = 3
 private const val MAX_COLUMNS = 6
-private const val WEBTOON_ASPECT_THRESHOLD = 2.0f
 private const val MAX_FULL_DECODE_WIDTH_PX = 1080
 private const val MAX_THUMB_DECODE_WIDTH_PX = 480
 private const val MAX_INSPECT_DECODE_WIDTH_PX = 1600
@@ -137,10 +134,14 @@ private data class InspectedPreviewPage(
 fun ChapterPreviewScreen(
     mangaId: Long,
     chapterId: Long,
+    onDismiss: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val backStack = LocalBackStack.current
     val scope = rememberCoroutineScope()
+    val closePreview: () -> Unit = {
+        if (onDismiss != null) onDismiss() else backStack.removeLastOrNull()
+    }
 
     val bitmapCache = remember {
         object : LruCache<String, DecodedPreviewBitmap>(PREVIEW_CACHE_MAX_BYTES) {
@@ -161,10 +162,7 @@ fun ChapterPreviewScreen(
     var activeChapter by remember { mutableStateOf<LoadedPreviewChapter?>(null) }
     val aspectRatios = remember { mutableStateMapOf<String, Float>() }
 
-    // User-adjustable equally spaced column slider state (1..6).
-    var userAdjustedSlider by remember { mutableStateOf(false) }
-    var mangaIsWebtoon by remember { mutableStateOf(false) }
-    var webtoonDetected by remember { mutableStateOf(false) }
+    // User-adjustable equally spaced column slider state (1..6). Always opens in 3 columns.
     var selectedColumns by remember { mutableIntStateOf(DEFAULT_COLUMNS) }
 
     var inspectedPage by remember { mutableStateOf<InspectedPreviewPage?>(null) }
@@ -227,7 +225,6 @@ fun ChapterPreviewScreen(
                 }
                 val oldLoader = activeChapter?.loader
                 aspectRatios.clear()
-                webtoonDetected = mangaIsWebtoon
                 activeChapter = created
                 runCatching { oldLoader?.recycle() }
                 gridState.scrollToItem(0)
@@ -260,18 +257,14 @@ fun ChapterPreviewScreen(
                     globalAppGraph.getChaptersByMangaId.await(m.id)
                 }
                 val sorted = rawChapters.sortedWith(getChapterSort(m, sortDescending = false))
-                val defaultMode = globalAppGraph.readerPreferences.defaultReadingMode().get()
-                val rawMangaMode = m.readingMode.toInt() and ReadingMode.MASK
-                val effectiveMode = if (rawMangaMode > 0) rawMangaMode else (defaultMode and ReadingMode.MASK)
-                val isWebtoon = ReadingMode.isWebtoonType(effectiveMode)
-                Triple(Triple(m, src, isWebtoon), Pair(refs, mMap), sorted)
+                Triple(Pair(m, src), Pair(refs, mMap), sorted)
             }
             if (loadedData == null) {
                 errorMessage = context.getString(KMR.strings.chapter_preview_error.resourceId)
                 return@LaunchedEffect
             }
             val (mangaInfo, mergeInfo, sortedChapters) = loadedData
-            val (m, src, isWebtoon) = mangaInfo
+            val (m, src) = mangaInfo
             val (refs, mMap) = mergeInfo
 
             manga = m
@@ -283,10 +276,6 @@ fun ChapterPreviewScreen(
             if (m.isLightNovel || src is TextSource) {
                 isUnsupportedEntry = true
                 return@LaunchedEffect
-            }
-            mangaIsWebtoon = isWebtoon
-            if (isWebtoon && !userAdjustedSlider) {
-                webtoonDetected = true
             }
 
             val startChapter = sortedChapters.firstOrNull { it.id == chapterId } ?: sortedChapters.firstOrNull()
@@ -329,13 +318,15 @@ fun ChapterPreviewScreen(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surfaceContainerLowest),
+            .background(
+                if (onDismiss != null) {
+                    Color.Transparent
+                } else {
+                    MaterialTheme.colorScheme.scrim.copy(alpha = 0.56f)
+                },
+            ),
     ) {
-        val columns = if (!userAdjustedSlider && webtoonDetected) {
-            1
-        } else {
-            selectedColumns.coerceIn(MIN_COLUMNS, MAX_COLUMNS)
-        }
+        val columns = selectedColumns.coerceIn(MIN_COLUMNS, MAX_COLUMNS)
         val isSingleColumn = columns == 1
         val spacingDp = if (isSingleColumn) 0.dp else 4.dp
         val decodeMaxWidthPx = if (isSingleColumn) MAX_FULL_DECODE_WIDTH_PX else MAX_THUMB_DECODE_WIDTH_PX
@@ -392,7 +383,7 @@ fun ChapterPreviewScreen(
                                 )
                             }
                         }
-                        IconButton(onClick = { backStack.removeLastOrNull() }) {
+                        IconButton(onClick = closePreview) {
                             Icon(
                                 imageVector = Icons.Outlined.Close,
                                 contentDescription = stringResource(MR.strings.action_close),
@@ -459,6 +450,7 @@ fun ChapterPreviewScreen(
                                         switchToChapter(nxt, m, s, mergedRefs, mergedMangaMap)
                                     },
                                     enabled = !isSwitchingChapter,
+                                    contentBackgroundColor = Color.Transparent,
                                     bottomRevealPadding = 16.dp,
                                 ) {
                                     LazyVerticalGrid(
@@ -493,39 +485,12 @@ fun ChapterPreviewScreen(
                                                 onAspectRatioKnown = { ratio ->
                                                     if (ratio > 0f && aspectRatios[ratioKey] == null) {
                                                         aspectRatios[ratioKey] = ratio
-                                                        if (index < 3 && !userAdjustedSlider && !webtoonDetected &&
-                                                            (1f / ratio) > WEBTOON_ASPECT_THRESHOLD
-                                                        ) {
-                                                            webtoonDetected = true
-                                                        }
                                                     }
                                                 },
                                                 onClick = {
                                                     inspectedPage = InspectedPreviewPage(loaded.chapter, page)
                                                 },
                                             )
-                                        }
-
-                                        nextChapter?.let { nxt ->
-                                            item(
-                                                key = "footer-hint:${nxt.id}",
-                                                span = { GridItemSpan(maxLineSpan) },
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .padding(vertical = 20.dp),
-                                                    contentAlignment = Alignment.Center,
-                                                ) {
-                                                    Text(
-                                                        text = stringResource(KMR.strings.chapter_pull_next, nxt.name),
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                    )
-                                                }
-                                            }
                                         }
                                     }
                                 }
@@ -568,7 +533,6 @@ fun ChapterPreviewScreen(
                         switchToChapter(nxt, m, s, mergedRefs, mergedMangaMap)
                     },
                     onColumnsChange = { newCols ->
-                        userAdjustedSlider = true
                         selectedColumns = newCols
                     },
                     onRead = {
@@ -584,6 +548,11 @@ fun ChapterPreviewScreen(
                 )
             }
         }
+    }
+
+    // Close only the image inspection lightbox on Back when open.
+    BackHandler(enabled = inspectedPage != null) {
+        inspectedPage = null
     }
 
     // Tap-to-inspect overlay prevents accidental launches into ReaderActivity (which would update history).
