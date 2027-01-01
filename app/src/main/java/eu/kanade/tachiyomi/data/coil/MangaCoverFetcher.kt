@@ -357,28 +357,16 @@ class MangaCoverFetcher(
         force: Boolean = false,
     ) {
         if (!uiPreferences.preloadLibraryColor().get()) return
-        // Non-library covers never reach this through a cached file, and the bufferedSource they do
-        // arrive with belongs to Coil.
-        //
-        // Only a library manga gets a CoverCache file: libraryCoverCacheFile is null otherwise, and
-        // both moveSnapshotToCoverCache and writeResponseToCoverCache bail out on a null cache file.
-        // So every cover this guard drops would have been sampled from a source Coil is concurrently
-        // reading to decode the very image being returned - the same BufferedSource instance, read by
-        // BitmapFactory.decodeStream on one side and Coil on the other, then closed by Coil when the
-        // request finishes. That is a read-position race that corrupts the displayed image, and the
-        // coroutine outliving the close makes it an IOException for whichever side loses.
-        //
-        // A search results page is the worst case for it: no result is a library item, so every cover
-        // on the page arrives over the network through that shared source, and one page of results
-        // launches one untracked coroutine each to race Coil for it. Hence covers that never load and
-        // an app that stays wedged afterwards.
-        //
-        // Cost of dropping them: nothing that reads the result. dominantCoverColors is read only
-        // behind a libraryColored gate, and vibrantCoverColor only by the manga details screen and the
-        // reader - each for the one manga being opened, which gets its own cover load anyway.
         if (!isLibraryManga) return
+        val sourceCopy = bufferedSource?.let { src ->
+            runCatching {
+                val bytes = src.peek().readByteArray()
+                okio.Buffer().write(bytes)
+            }.getOrNull()
+        }
+        if (bufferedSource != null && sourceCopy == null && ogFile == null) return
         FetcherScope.scope.launch {
-            MangaCoverMetadata.setRatioAndColors(mangaCover, bufferedSource, ogFile, onlyFavorite, force)
+            MangaCoverMetadata.setRatioAndColors(mangaCover, sourceCopy, ogFile, onlyFavorite, force)
         }
     }
     // KMK <--

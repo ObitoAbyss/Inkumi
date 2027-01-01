@@ -26,6 +26,7 @@ import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableFloatState
+import androidx.compose.runtime.collectAsState as collectFlowAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -52,6 +53,7 @@ import eu.kanade.presentation.util.ActiveSharedManga
 import eu.kanade.presentation.util.mangaCoverSharedElement
 import exh.debug.DebugToggles
 import mihon.app.di.globalAppGraph
+import tachiyomi.domain.manga.model.MangaCover as DomainMangaCover
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.BadgeGroup
@@ -114,8 +116,10 @@ fun MangaCompactGridItem(
     val censorEnabled = LocalCensorEnabled.current
     val shouldCensor = censorEnabled && isLewd
     val displayTitle = if (shouldCensor && title != null) stringResource(KMR.strings.censored_title) else title
-    val bgColor = coverData.dominantCoverColors?.first?.let { Color(it) }.takeIf { libraryColored && !shouldCensor }
-    val onBgColor = coverData.dominantCoverColors?.second.takeIf { libraryColored && !shouldCensor }
+    val colorRevision by DomainMangaCover.coverColorRevision.collectFlowAsState()
+    val dominantColors = remember(coverData.mangaId, colorRevision) { coverData.dominantCoverColors }
+    val bgColor = dominantColors?.first?.let { Color(it) }.takeIf { libraryColored && !shouldCensor }
+    val onBgColor = dominantColors?.second.takeIf { libraryColored && !shouldCensor }
     val showCoverSpinner by globalAppGraph.uiPreferences.mangaInfoCoverLoadingSpinner().collectAsState()
     // KMK <--
     GridItemSelectable(
@@ -276,8 +280,10 @@ fun MangaComfortableGridItem(
     val shouldCensor = censorEnabled && isLewd
     val displayTitle = if (shouldCensor) stringResource(KMR.strings.censored_title) else title
     val coverIsWide = coverRatio.floatValue <= RatioSwitchToPanorama
-    val bgColor = coverData.dominantCoverColors?.first?.let { Color(it) }.takeIf { libraryColored && !shouldCensor }
-    val onBgColor = coverData.dominantCoverColors?.second.takeIf { libraryColored && !shouldCensor }
+    val colorRevision by DomainMangaCover.coverColorRevision.collectFlowAsState()
+    val dominantColors = remember(coverData.mangaId, colorRevision) { coverData.dominantCoverColors }
+    val bgColor = dominantColors?.first?.let { Color(it) }.takeIf { libraryColored && !shouldCensor }
+    val onBgColor = dominantColors?.second.takeIf { libraryColored && !shouldCensor }
     val showCoverSpinner by globalAppGraph.uiPreferences.mangaInfoCoverLoadingSpinner().collectAsState()
     GridItemSelectable(
         isSelected = isSelected,
@@ -507,8 +513,10 @@ fun MangaListItem(
     val censorEnabled = LocalCensorEnabled.current
     val shouldCensor = censorEnabled && isLewd
     val displayTitle = if (shouldCensor) stringResource(KMR.strings.censored_title) else title
-    val bgColor = coverData.dominantCoverColors?.first?.let { Color(it) }.takeIf { libraryColored && !shouldCensor }
-    val onBgColor = coverData.dominantCoverColors?.second.takeIf { libraryColored && !shouldCensor }
+    val colorRevision by DomainMangaCover.coverColorRevision.collectFlowAsState()
+    val dominantColors = remember(coverData.mangaId, colorRevision) { coverData.dominantCoverColors }
+    val bgColor = dominantColors?.first?.let { Color(it) }.takeIf { libraryColored && !shouldCensor }
+    val onBgColor = dominantColors?.second.takeIf { libraryColored && !shouldCensor }
     val showCoverSpinner by globalAppGraph.uiPreferences.mangaInfoCoverLoadingSpinner().collectAsState()
     Row(
         modifier = modifier

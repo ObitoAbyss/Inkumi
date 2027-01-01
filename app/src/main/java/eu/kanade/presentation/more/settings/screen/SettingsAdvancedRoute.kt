@@ -23,6 +23,7 @@ import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.ui.model.RemovedCoverRetention
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.PreferenceDependency
+import eu.kanade.tachiyomi.data.coil.MangaCoverMetadata
 import eu.kanade.tachiyomi.data.library.MetadataUpdateJob
 import eu.kanade.tachiyomi.extension.ExtensionAutoUpdateWorker
 import eu.kanade.tachiyomi.network.interceptor.FlareSolverr
@@ -37,6 +38,7 @@ import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import mihon.app.di.globalAppGraph
 import mihon.core.navigation.ClearDatabaseRoute
@@ -51,6 +53,7 @@ import tachiyomi.core.common.util.system.ImageUtil
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.domain.download.service.DownloadPreferences
 import tachiyomi.domain.library.service.LibraryPreferences
+import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
@@ -274,6 +277,40 @@ data object SettingsAdvancedRoute : NavKey, SearchableRoute {
                 Preference.PreferenceItem.SwitchPreference(
                     preference = uiPreferences.preloadLibraryColor(),
                     title = stringResource(KMR.strings.preload_library_cover_color),
+                    subtitle = stringResource(KMR.strings.preload_library_cover_color_summary),
+                    onValueChanged = { enabled ->
+                        if (enabled) {
+                            scope.launchNonCancellable {
+                                withUIContext {
+                                    context.toast(KMR.strings.preload_library_cover_color_start)
+                                }
+                                val processed = withContext(Dispatchers.IO) {
+                                    val favorites = globalAppGraph.getFavorites.await()
+                                    val coverCache = globalAppGraph.coverCache
+                                    val onlyDominantColor = !uiPreferences.themeCoverBased().get()
+                                    var count = 0
+                                    for (manga in favorites) {
+                                        val file = coverCache.getCustomCoverFile(manga.id).takeIf { it.exists() }
+                                            ?: coverCache.getCoverFile(manga.thumbnailUrl)?.takeIf { it.exists() }
+                                        if (file != null) {
+                                            MangaCoverMetadata.setRatioAndColors(
+                                                mangaCover = manga.asMangaCover(),
+                                                ogFile = file,
+                                                onlyDominantColor = onlyDominantColor,
+                                            )
+                                            count++
+                                        }
+                                    }
+                                    MangaCoverMetadata.savePrefs()
+                                    count
+                                }
+                                withUIContext {
+                                    context.toast(context.stringResource(KMR.strings.preload_library_cover_color_done, processed))
+                                }
+                            }
+                        }
+                        true
+                    },
                 ),
                 // KMK <--
                 Preference.PreferenceItem.TextPreference(

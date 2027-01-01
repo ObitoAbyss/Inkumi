@@ -1113,4 +1113,7 @@
   <string name="category_manager_duplicated_snackbar">Duplicated %1$s</string>
   <string name="chapter_preview_title">Chapter Preview</string>
   <string name="chapter_preview_read">Read</string>
+  <string name="preload_library_cover_color_summary">Extract dominant cover colors as covers load, and scan favorites when enabled</string>
+  <string name="preload_library_cover_color_start">Preloading cover colors…</string>
+  <string name="preload_library_cover_color_done">Preloaded cover colors for %1$d titles</string>
 </resources>

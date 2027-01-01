@@ -158,6 +158,7 @@ object MangaCoverMetadata {
                 if (mangaCover.isMangaFavorite) {
                     colors.dominant?.let { (rgb, textColor) ->
                         mangaCover.dominantCoverColors = rgb to textColor
+                        MangaCover.notifyCoverColorsUpdated()
                     }
                 }
                 colors.vibrant?.let { color ->

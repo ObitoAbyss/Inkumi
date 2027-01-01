@@ -1,5 +1,7 @@
 package tachiyomi.domain.manga.model
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -128,6 +130,12 @@ data class MangaCover(
         var dominantCoverColorMap = ConcurrentHashMap<Long, Pair<Int, Int>>()
 
         var coverRatioMap = ConcurrentHashMap<Long, Float>()
+
+        val coverColorRevision: MutableStateFlow<Long> = MutableStateFlow(0L)
+
+        fun notifyCoverColorsUpdated() {
+            coverColorRevision.update { it + 1L }
+        }
         // KMK <--
     }
 }
