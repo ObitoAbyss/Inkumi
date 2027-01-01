@@ -40,6 +40,7 @@ import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.ChromeReaderMode
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
@@ -105,6 +106,7 @@ import eu.kanade.presentation.category.components.ReaderModePickerDialog
 import eu.kanade.presentation.category.components.TrackStatusPickerDialog
 import eu.kanade.presentation.category.components.UpdateIntervalPickerDialog
 import eu.kanade.tachiyomi.data.track.TrackStatus
+import eu.kanade.tachiyomi.ui.category.CategoryEvent
 import eu.kanade.tachiyomi.ui.category.CategoryManagerSort
 import eu.kanade.tachiyomi.ui.category.CategoryScreenState
 import eu.kanade.tachiyomi.ui.category.categorySortOrderOf
@@ -139,6 +141,10 @@ fun CategoryScreen(
     onClickHide: (Category) -> Unit,
     onToggleExcludeFromAll: (Category) -> Unit,
     onCreateSubcategory: (Category) -> Unit,
+    onDuplicateSubcategory: (Category) -> Unit = {},
+    onUndoDuplicate: (Long) -> Unit = {},
+    duplicatedEvent: CategoryEvent.SubcategoryDuplicated? = null,
+    onConsumeDuplicatedEvent: () -> Unit = {},
     onReparentSubcategory: (Category, Long, Int) -> Unit,
     searchQuery: String,
     onSearchQuery: (String) -> Unit,
@@ -210,6 +216,22 @@ fun CategoryScreen(
             )
             if (result == SnackbarResult.ActionPerformed) {
                 onClickHide(category.copy(hidden = !wasHidden))
+            }
+        }
+    }
+
+    LaunchedEffect(duplicatedEvent) {
+        val event = duplicatedEvent ?: return@LaunchedEffect
+        onConsumeDuplicatedEvent()
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
+                message = context.ctxStringResource(KMR.strings.category_manager_duplicated_snackbar, event.name),
+                actionLabel = context.ctxStringResource(MR.strings.action_undo),
+                duration = SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                onUndoDuplicate(event.createdId)
             }
         }
     }
@@ -394,6 +416,7 @@ fun CategoryScreen(
                 onSwipeHide = handleSwipeHide,
                 onToggleExcludeFromAll = onToggleExcludeFromAll,
                 onCreateSubcategory = onCreateSubcategory,
+                onDuplicateSubcategory = onDuplicateSubcategory,
                 onReparentSubcategory = onReparentSubcategory,
                 searchQuery = searchQuery,
                 collapsedIds = collapsedIds,
@@ -457,6 +480,7 @@ private fun CategoryContent(
     onSwipeHide: (Category) -> Unit,
     onToggleExcludeFromAll: (Category) -> Unit,
     onCreateSubcategory: (Category) -> Unit,
+    onDuplicateSubcategory: (Category) -> Unit,
     onReparentSubcategory: (Category, Long, Int) -> Unit,
     searchQuery: String,
     collapsedIds: Set<Long>,
@@ -733,6 +757,7 @@ private fun CategoryContent(
                         isDragging = isDragging,
                         onToggleExcludeFromAll = ({ onToggleExcludeFromAll(row.category) }).takeIf { !row.isTopLevel },
                         onCreateSubcategory = ({ onCreateSubcategory(row.category) }).takeIf { row.isTopLevel },
+                        onDuplicateSubcategory = ({ onDuplicateSubcategory(row.category) }).takeIf { !row.isTopLevel },
                         isTopLevel = row.isTopLevel,
                         subcategoryCount = if (row.isTopLevel) subMap[row.category.id]?.size ?: 0 else 0,
                         showDragHandle = reorderEnabled,
@@ -791,6 +816,14 @@ private fun CategoryContent(
                 {
                     detailsTargetId = null
                     onCreateSubcategory(detailsTarget)
+                }
+            } else {
+                null
+            },
+            onDuplicateSubcategory = if (detailsTarget.parentId != 0L) {
+                {
+                    detailsTargetId = null
+                    onDuplicateSubcategory(detailsTarget)
                 }
             } else {
                 null
@@ -1032,6 +1065,7 @@ private fun CategoryDetailsBottomSheet(
     onToggleDefault: () -> Unit,
     onRename: () -> Unit,
     onCreateSubcategory: (() -> Unit)?,
+    onDuplicateSubcategory: (() -> Unit)?,
     onDelete: () -> Unit,
     onToggleHide: () -> Unit,
     onToggleExcludeFromAll: (() -> Unit)?,
@@ -1135,6 +1169,13 @@ private fun CategoryDetailsBottomSheet(
                         Icon(Icons.Outlined.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(KMR.strings.action_create_subcategory))
+                    }
+                }
+                if (onDuplicateSubcategory != null) {
+                    FilledTonalButton(onClick = onDuplicateSubcategory) {
+                        Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(KMR.strings.action_duplicate_subcategory))
                     }
                 }
                 FilledTonalButton(

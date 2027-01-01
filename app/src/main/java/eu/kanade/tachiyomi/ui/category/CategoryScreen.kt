@@ -4,6 +4,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.util.fastMap
 import dev.zacsweers.metrox.viewmodel.metroViewModel
@@ -35,6 +38,7 @@ fun CategoryScreen() {
     }
 
     val successState = state as CategoryScreenState.Success
+    var duplicatedEvent by remember { mutableStateOf<CategoryEvent.SubcategoryDuplicated?>(null) }
 
     CategoryScreen(
         state = successState,
@@ -46,6 +50,10 @@ fun CategoryScreen() {
         onClickHide = screenModel::hideCategory,
         onToggleExcludeFromAll = screenModel::toggleExcludeFromAll,
         onCreateSubcategory = { screenModel.showDialog(CategoryDialog.CreateSubcategory(it)) },
+        onDuplicateSubcategory = screenModel::duplicateSubcategory,
+        onUndoDuplicate = screenModel::deleteCategory,
+        duplicatedEvent = duplicatedEvent,
+        onConsumeDuplicatedEvent = { duplicatedEvent = null },
         onReparentSubcategory = screenModel::reparentSubcategory,
         searchQuery = successState.searchQuery,
         onSearchQuery = screenModel::setSearchQuery,
@@ -173,8 +181,9 @@ fun CategoryScreen() {
 
     LaunchedEffect(Unit) {
         screenModel.events.collectLatest { event ->
-            if (event is CategoryEvent.LocalizedMessage) {
-                context.toast(event.stringRes)
+            when (event) {
+                is CategoryEvent.LocalizedMessage -> context.toast(event.stringRes)
+                is CategoryEvent.SubcategoryDuplicated -> duplicatedEvent = event
             }
         }
     }
