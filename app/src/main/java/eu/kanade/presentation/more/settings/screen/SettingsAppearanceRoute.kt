@@ -210,6 +210,11 @@ data object SettingsAppearanceRoute : NavKey, SearchableRoute {
                     title = stringResource(KMR.strings.pref_manga_info_cover_loading_spinner),
                     subtitle = stringResource(KMR.strings.pref_manga_info_cover_loading_spinner_summary),
                 ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = uiPreferences.collapseDescriptionByDefault(),
+                    title = stringResource(KMR.strings.pref_collapse_description_by_default),
+                    subtitle = stringResource(KMR.strings.pref_collapse_description_by_default_summary),
+                ),
             ),
         )
     }
@@ -334,11 +339,6 @@ data object SettingsAppearanceRoute : NavKey, SearchableRoute {
                     title = stringResource(MR.strings.pref_display_images_description),
                 ),
                 // KMK -->
-                Preference.PreferenceItem.SwitchPreference(
-                    preference = uiPreferences.collapseDescriptionByDefault(),
-                    title = stringResource(KMR.strings.pref_collapse_description_by_default),
-                    subtitle = stringResource(KMR.strings.pref_collapse_description_by_default_summary),
-                ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = uiPreferences.censorLewdManga(),
                     title = stringResource(KMR.strings.pref_censor_lewd_manga),
