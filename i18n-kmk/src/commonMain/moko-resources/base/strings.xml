@@ -1116,4 +1116,6 @@
   <string name="preload_library_cover_color_summary">Extract dominant cover colors as covers load, and scan favorites when enabled</string>
   <string name="preload_library_cover_color_start">Preloading cover colors…</string>
   <string name="preload_library_cover_color_done">Preloaded cover colors for %1$d titles</string>
+  <string name="category_manager_sub_one">%1$d sub</string>
+  <string name="category_manager_sub_many">%1$d subs</string>
 </resources>
