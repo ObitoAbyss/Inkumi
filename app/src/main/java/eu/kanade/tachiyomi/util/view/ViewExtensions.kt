@@ -63,7 +63,7 @@ fun ComponentActivity.installFixedMotionRecomposer(): Recomposer {
     syncAppMotionDurationScale()
     val decorView = window.decorView
     val existing = decorView.compositionContext as? Recomposer
-    if (existing != null) return existing
+    if (existing != null && existing.currentState.value > Recomposer.State.ShuttingDown) return existing
     return decorView.createLifecycleAwareWindowRecomposer(
         coroutineContext = appMotionDurationScale,
         lifecycle = lifecycle,

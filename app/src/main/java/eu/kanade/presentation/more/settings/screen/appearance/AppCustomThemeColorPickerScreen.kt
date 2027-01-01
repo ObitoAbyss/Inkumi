@@ -1,6 +1,5 @@
 package eu.kanade.presentation.more.settings.screen.appearance
 
-import android.app.Activity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -10,8 +9,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
-import androidx.core.app.ActivityCompat
 import androidx.navigation3.runtime.NavKey
 import com.github.skydoves.colorpicker.compose.rememberColorPickerController
 import eu.kanade.domain.ui.UiPreferences
@@ -32,7 +29,6 @@ data object AppCustomThemeColorPickerRoute : NavKey
 fun AppCustomThemeColorPickerScreen() {
     val uiPreferences: UiPreferences = globalAppGraph.uiPreferences
 
-    val context = LocalContext.current
     val backStack = LocalBackStack.current
     val controller = rememberColorPickerController()
 
@@ -63,7 +59,6 @@ fun AppCustomThemeColorPickerScreen() {
                 onItemClick = { color, appTheme ->
                     customColorPref.set(color.toArgb())
                     appThemePref.set(appTheme)
-                    (context as? Activity)?.let { ActivityCompat.recreate(it) }
                 },
             )
         }

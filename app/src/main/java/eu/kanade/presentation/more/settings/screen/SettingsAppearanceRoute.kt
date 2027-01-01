@@ -75,7 +75,6 @@ data object SettingsAppearanceRoute : NavKey, SearchableRoute {
     private fun getThemeGroup(
         uiPreferences: UiPreferences,
     ): Preference.PreferenceGroup {
-        val context = LocalContext.current
         val backStack = LocalBackStack.current
 
         val themeModePref = uiPreferences.themeMode()
@@ -144,20 +143,12 @@ data object SettingsAppearanceRoute : NavKey, SearchableRoute {
                         .toImmutableMap(),
                     title = stringResource(KMR.strings.pref_custom_theme_style),
                     dependsOn = PreferenceDependency(appThemePref, expected = AppTheme.CUSTOM),
-                    onValueChanged = {
-                        (context as? Activity)?.let { ActivityCompat.recreate(it) }
-                        true
-                    },
                 ),
                 // KMK <--
                 Preference.PreferenceItem.SwitchPreference(
                     preference = amoledPref,
                     title = stringResource(MR.strings.pref_dark_theme_pure_black),
                     dependsOn = PreferenceDependency(themeModePref, expected = ThemeMode.LIGHT, invert = true),
-                    onValueChanged = {
-                        (context as? Activity)?.let { ActivityCompat.recreate(it) }
-                        true
-                    },
                 ),
             ),
         )
@@ -264,7 +255,9 @@ data object SettingsAppearanceRoute : NavKey, SearchableRoute {
                         .toImmutableMap(),
                     title = stringResource(MR.strings.pref_tablet_ui_mode),
                     onValueChanged = {
-                        (context as? Activity)?.let { ActivityCompat.recreate(it) }
+                        (context as? Activity)?.let { activity ->
+                            activity.window.decorView.post { ActivityCompat.recreate(activity) }
+                        }
                         true
                     },
                 ),

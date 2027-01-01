@@ -6,11 +6,13 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import com.materialkolor.DynamicMaterialExpressiveTheme // TODO: Consider switching to a stable Material3 Compose library when materialkolor stabilizes or migrate to official Material3 dynamic color APIs
+import com.materialkolor.PaletteStyle
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.presentation.theme.colorscheme.BaseColorScheme
 import eu.kanade.presentation.theme.colorscheme.CatppuccinColorScheme
@@ -36,6 +38,7 @@ import eu.kanade.presentation.theme.colorscheme.YinYangColorScheme
 import eu.kanade.presentation.theme.colorscheme.YotsubaColorScheme
 import eu.kanade.presentation.theme.colorscheme.rememberWallpaperSeed
 import mihon.app.di.globalAppGraph
+import tachiyomi.presentation.core.util.collectAsState
 
 @Composable
 fun TachiyomiTheme(
@@ -43,10 +46,24 @@ fun TachiyomiTheme(
     amoled: Boolean? = null,
     content: @Composable () -> Unit,
 ) {
-    val uiPreferences = globalAppGraph.uiPreferences
+    val uiPreferences = remember { globalAppGraph.uiPreferences }
+    val currentAppTheme = if (appTheme == null) {
+        val appThemePref = remember(uiPreferences) { uiPreferences.appTheme() }
+        val observed by appThemePref.collectAsState()
+        observed
+    } else {
+        appTheme
+    }
+    val currentAmoled = if (amoled == null) {
+        val amoledPref = remember(uiPreferences) { uiPreferences.themeDarkAmoled() }
+        val observed by amoledPref.collectAsState()
+        observed
+    } else {
+        amoled
+    }
     BaseTachiyomiTheme(
-        appTheme = appTheme ?: uiPreferences.appTheme().get(),
-        isAmoled = amoled ?: uiPreferences.themeDarkAmoled().get(),
+        appTheme = currentAppTheme,
+        isAmoled = currentAmoled,
         content = content,
     )
 }
@@ -65,12 +82,20 @@ fun TachiyomiTheme(
     if (seedColor == null) {
         TachiyomiTheme(appTheme, amoled, content)
     } else {
-        val uiPreferences = globalAppGraph.uiPreferences
-        val isAmoled = amoled ?: uiPreferences.themeDarkAmoled().get()
+        val uiPreferences = remember { globalAppGraph.uiPreferences }
+        val isAmoled = if (amoled == null) {
+            val amoledPref = remember(uiPreferences) { uiPreferences.themeDarkAmoled() }
+            val observed by amoledPref.collectAsState()
+            observed
+        } else {
+            amoled
+        }
+        val coverBasedStylePref = remember(uiPreferences) { uiPreferences.themeCoverBasedStyle() }
+        val coverBasedStyle by coverBasedStylePref.collectAsState()
         DynamicMaterialExpressiveTheme(
             seedColor = seedColor,
             isAmoled = isAmoled,
-            style = uiPreferences.themeCoverBasedStyle().get(),
+            style = coverBasedStyle,
             typography = typography,
             animate = animate,
             content = content,
@@ -99,17 +124,33 @@ private fun BaseTachiyomiTheme(
     // thread. Keying on it is what lets the scheme settle onto the wallpaper's own colours once the
     // sample lands; without the key the first-composition fallback would stick for the session.
     val wallpaperSeed = rememberWallpaperSeed(appTheme)
+    val customColor: Int?
+    val customStyle: PaletteStyle?
+    if (appTheme == AppTheme.CUSTOM) {
+        val uiPreferences = remember { globalAppGraph.uiPreferences }
+        val colorThemePref = remember(uiPreferences) { uiPreferences.colorTheme() }
+        val customThemeStylePref = remember(uiPreferences) { uiPreferences.customThemeStyle() }
+        val observedColor by colorThemePref.collectAsState()
+        val observedStyle by customThemeStylePref.collectAsState()
+        customColor = observedColor
+        customStyle = observedStyle
+    } else {
+        customColor = null
+        customStyle = null
+    }
     // Monet and CUSTOM are seeded from live system state (wallpaper colours, the user's
     // accent). Re-resolving only when the enum changed left the app showing the colours
     // captured at composition time, so a wallpaper or accent change stayed invisible
     // until the process restarted - the one thing a dynamic theme must not do.
-    val scheme = remember(configuration, appTheme, isDark, isAmoled, wallpaperSeed) {
+    val scheme = remember(configuration, appTheme, isDark, isAmoled, wallpaperSeed, customColor, customStyle) {
         getThemeColorScheme(
             context = context,
             appTheme = appTheme,
             isDark = isDark,
             isAmoled = isAmoled,
             wallpaperSeed = wallpaperSeed,
+            customColor = customColor,
+            customStyle = customStyle,
         )
     }
     MaterialTheme(
@@ -124,6 +165,8 @@ private fun getThemeColorScheme(
     isDark: Boolean,
     isAmoled: Boolean,
     wallpaperSeed: Color? = null,
+    customColor: Int? = null,
+    customStyle: PaletteStyle? = null,
 ): ColorScheme {
     val colorScheme = when (appTheme) {
         AppTheme.MONET -> {
@@ -133,8 +176,8 @@ private fun getThemeColorScheme(
         AppTheme.CUSTOM -> {
             val uiPreferences = globalAppGraph.uiPreferences
             CustomColorScheme(
-                seed = Color(uiPreferences.colorTheme().get()),
-                style = uiPreferences.customThemeStyle().get(),
+                seed = Color(customColor ?: uiPreferences.colorTheme().get()),
+                style = customStyle ?: uiPreferences.customThemeStyle().get(),
             )
         }
         // KMK <--
