@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi.ui.manga.track
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -8,6 +10,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavBackStack
@@ -18,8 +21,10 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import eu.kanade.presentation.components.AdaptiveSheet
 import kotlinx.serialization.Serializable
+import mihon.app.di.globalAppGraph
 import mihon.core.navigation.util.LocalBackStack
 import tachiyomi.domain.track.model.Track
+import tachiyomi.presentation.core.util.collectAsState
 
 // KMK --> The track sheet hosts its own nested Nav3 stack: the main back stack pushes
 // TrackInfoDialogRoute (an OverlaySheetScene destination in AppNavGraph), and everything the
@@ -37,6 +42,8 @@ fun TrackInfoDialog(
 ) {
     val mainBackStack = LocalBackStack.current
     val sheetBackStack = rememberNavBackStack(TrackInfoDialogHomeRoute(mangaId, mangaTitle, sourceId))
+    val predictiveBackPref = remember { globalAppGraph.uiPreferences.predictiveBackAnimation() }
+    val predictiveBackEnabled by predictiveBackPref.collectAsState()
 
     androidx.compose.runtime.CompositionLocalProvider(
         LocalBackStack provides sheetBackStack,
@@ -71,7 +78,13 @@ fun TrackInfoDialog(
                 sizeTransform = SizeTransform(),
                 transitionSpec = { trackFade },
                 popTransitionSpec = { trackFade },
-                predictivePopTransitionSpec = { trackFade },
+                predictivePopTransitionSpec = {
+                    if (predictiveBackEnabled) {
+                        trackFade
+                    } else {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    }
+                },
                 entryProvider = entryProvider {
                     entry<TrackInfoDialogHomeRoute> { route ->
                         TrackInfoDialogHomeScreen(route.mangaId, route.mangaTitle, route.sourceId)

@@ -391,10 +391,8 @@ fun HomeScreen() {
                     predictivePopTransitionSpec = {
                         if (usePredictiveBack) {
                             predictiveBackPop()
-                        } else if (reducedMotion) {
-                            instantTabContentSpec
                         } else {
-                            tabContentSpec
+                            instantTabContentSpec
                         }
                     },
                     entryDecorators = tabEntryDecorators,

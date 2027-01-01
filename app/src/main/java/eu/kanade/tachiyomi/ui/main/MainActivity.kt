@@ -442,7 +442,8 @@ class MainActivity : BaseActivity() {
                         }
                         // KMK <--
                         val fullCoverController = remember { FullCoverOverlayController() }
-                        val usePredictiveBack by rememberUpdatedState(predictiveBackEnabled)
+                        val systemReducedMotion = tachiyomi.presentation.core.motion.rememberReducedMotion()
+                        val usePredictiveBack by rememberUpdatedState(predictiveBackEnabled && !systemReducedMotion)
                         val useSharedElement by rememberUpdatedState(sharedElementEnabled)
                         val leavingEntryDecorator = rememberLeavingEntryInputNavEntryDecorator<NavKey>()
                         val predictiveBackDecorator = rememberPredictiveBackNavEntryDecorator<NavKey>(
@@ -526,21 +527,17 @@ class MainActivity : BaseActivity() {
                                             }
                                         },
                                         predictivePopTransitionSpec = {
-                                            val isHero = useSharedElement && initialState.entries.lastOrNull()
-                                                ?.metadata
-                                                ?.contains(SharedElementHeroKey) == true
-                                            when {
-                                                isHero ->
+                                            if (!usePredictiveBack) {
+                                                EnterTransition.None togetherWith ExitTransition.None
+                                            } else {
+                                                val isHero = useSharedElement && initialState.entries.lastOrNull()
+                                                    ?.metadata
+                                                    ?.contains(SharedElementHeroKey) == true
+                                                if (isHero) {
                                                     EnterTransition.None togetherWith fadeOut(tween(HERO_TRANSITION_DURATION_MS))
-                                                usePredictiveBack -> predictiveBackPop()
-                                                else ->
-                                                    materialSharedAxisXIn(
-                                                        forward = false,
-                                                        slideDistance = slideDistance,
-                                                    ) togetherWith materialSharedAxisXOut(
-                                                        forward = false,
-                                                        slideDistance = slideDistance,
-                                                    )
+                                                } else {
+                                                    predictiveBackPop()
+                                                }
                                             }
                                         },
                                         entryDecorators = entryDecorators,
