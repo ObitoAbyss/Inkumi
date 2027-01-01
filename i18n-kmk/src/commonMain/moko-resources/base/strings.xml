@@ -1109,4 +1109,6 @@
   <string name="set_categories_auto_badge">Auto</string>
   <string name="set_categories_mixed_badge">Mixed</string>
   <string name="set_categories_ok_count">OK (%1$d)</string>
+  <string name="action_duplicate_subcategory">Duplicate subcategory</string>
+  <string name="category_manager_duplicated_snackbar">Duplicated %1$s</string>
 </resources>

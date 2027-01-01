@@ -130,6 +130,86 @@ class CategoryViewModel(
             }
         }
     }
+
+    fun duplicateSubcategory(source: Category) {
+        if (source.parentId == 0L) return
+        viewModelScope.launch {
+            val allCategories = getCategories.await().filterNot(Category::isSystemCategory)
+            val siblings = allCategories
+                .filter { it.parentId == source.parentId }
+                .sortedBy { it.order }
+            val existingLowerNames = siblings.map { it.name.lowercase() }.toSet()
+            val newName = buildDuplicateSubcategoryName(source.name, existingLowerNames)
+            val created = when (val result = createCategoryWithName.await(newName, source.parentId, source.type)) {
+                is CreateCategoryWithName.Result.InternalError -> {
+                    _events.send(CategoryEvent.InternalError)
+                    return@launch
+                }
+                is CreateCategoryWithName.Result.Success -> {
+                    noteCreated(result.category.id)
+                    result.category
+                }
+            }
+            if (source.type != null) {
+                setCategoryType.await(created.id, source.type)
+            }
+            if (source.excludeFromAll) {
+                updateCategory.await(CategoryUpdate(id = created.id, excludeFromAll = true))
+            }
+            if (source.hidden) {
+                hideCategory.await(created)
+            }
+            if (source.trackStatus != null) {
+                setCategoryTrackStatus.await(created.id, source.trackStatus)
+            }
+            if (source.updateInterval != null) {
+                setCategoryUpdateInterval.await(created.id, source.updateInterval)
+            }
+            categoryReaderPreferences.getReaderMode(source.id, source.parentId)?.let { mode ->
+                categoryReaderPreferences.setReaderMode(
+                    categoryId = created.id,
+                    mode = mode,
+                    parentId = source.parentId,
+                )
+            }
+            val sourceIndex = siblings.indexOfFirst { it.id == source.id }
+            if (sourceIndex != -1) {
+                val targetIndex = (sourceIndex + 1).coerceAtMost(siblings.size)
+                reorderCategory.await(created, targetIndex)
+            }
+            mutableState.update { state ->
+                if (state is CategoryScreenState.Success && source.parentId in state.collapsedIds) {
+                    val expanded = state.collapsedIds - source.parentId
+                    libraryPreferences.categoryManagerCollapsedIds().set(expanded.map(Long::toString).toSet())
+                    state.copy(collapsedIds = expanded)
+                } else {
+                    state
+                }
+            }
+            _events.send(CategoryEvent.SubcategoryDuplicated(createdId = created.id, name = created.name))
+        }
+    }
+
+    private fun buildDuplicateSubcategoryName(
+        sourceName: String,
+        existingLowerNames: Set<String>,
+    ): String {
+        val base = sourceName
+            .trim()
+            .replace(COPY_SUFFIX_REGEX, "")
+            .trim()
+            .ifEmpty { sourceName.trim() }
+        var counter = 1
+        while (true) {
+            val suffix = if (counter == 1) " (Copy)" else " (Copy $counter)"
+            val maxBaseLength = (MAX_DUPLICATE_NAME_LENGTH - suffix.length).coerceAtLeast(0)
+            val candidate = (base.take(maxBaseLength).trimEnd() + suffix).trim()
+            if (candidate.lowercase() !in existingLowerNames) {
+                return candidate
+            }
+            counter++
+        }
+    }
     // KMK <--
 
     // KMK -->
@@ -199,6 +279,8 @@ class CategoryViewModel(
     private companion object {
         /** Long enough to be "immediately", short enough not to catch a later tidy-up. */
         const val GHOST_CATEGORY_WINDOW_MS = 30_000L
+        const val MAX_DUPLICATE_NAME_LENGTH = 50
+        val COPY_SUFFIX_REGEX = Regex("""\s+\(Copy(?:\s+\d+)?\)$""", RegexOption.IGNORE_CASE)
     }
     // KMK <--
 
@@ -468,6 +550,7 @@ sealed interface CategoryDialog {
 sealed interface CategoryEvent {
     sealed class LocalizedMessage(val stringRes: StringResource) : CategoryEvent
     data object InternalError : LocalizedMessage(MR.strings.internal_error)
+    data class SubcategoryDuplicated(val createdId: Long, val name: String) : CategoryEvent
 }
 
 sealed interface CategoryScreenState {
