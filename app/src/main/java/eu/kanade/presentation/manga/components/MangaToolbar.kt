@@ -40,7 +40,7 @@ import tachiyomi.presentation.core.theme.active
 import tachiyomi.presentation.core.util.collectAsState
 
 private const val SHOW_OVERFLOW_REFRESH = false
-private const val SHOW_OVERFLOW_EDIT_INFO = false
+private const val SHOW_OVERFLOW_EDIT_INFO = true
 private const val SHOW_OVERFLOW_REREADING = false
 private const val SHOW_OVERFLOW_OPEN_FOLDER = false
 
