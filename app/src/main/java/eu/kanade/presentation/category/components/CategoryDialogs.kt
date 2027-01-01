@@ -1,5 +1,6 @@
 package eu.kanade.presentation.category.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,23 +9,39 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Sort
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.UnfoldLess
+import androidx.compose.material.icons.outlined.UnfoldMore
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TriStateCheckbox
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.icerock.moko.resources.StringResource
@@ -300,6 +318,7 @@ fun CategoryDeleteDialog(
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChangeCategoryDialog(
     initialSelection: ImmutableList<CheckboxState<Category>>,
@@ -307,37 +326,81 @@ fun ChangeCategoryDialog(
     onEditCategories: () -> Unit,
     onConfirm: (List<Long>, List<Long>) -> Unit,
 ) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     if (initialSelection.isEmpty()) {
-        AlertDialog(
+        ModalBottomSheet(
             onDismissRequest = onDismissRequest,
-            confirmButton = {
-                tachiyomi.presentation.core.components.material.TextButton(
-                    onClick = {
-                        onDismissRequest()
-                        onEditCategories()
-                    },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = MaterialTheme.padding.large)
+                    .padding(bottom = MaterialTheme.padding.large),
+                verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
+            ) {
+                Text(
+                    text = stringResource(MR.strings.action_move_category),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                Text(
+                    text = stringResource(MR.strings.information_empty_category_dialog),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(text = stringResource(MR.strings.action_edit_categories))
+                    TextButton(onClick = onDismissRequest) {
+                        Text(text = stringResource(MR.strings.action_cancel))
+                    }
+                    Button(
+                        onClick = {
+                            onDismissRequest()
+                            onEditCategories()
+                        },
+                    ) {
+                        Text(text = stringResource(MR.strings.action_edit_categories))
+                    }
                 }
-            },
-            title = {
-                Text(text = stringResource(MR.strings.action_move_category))
-            },
-            text = {
-                Text(text = stringResource(MR.strings.information_empty_category_dialog))
-            },
-        )
+            }
+        }
         return
     }
     var selection by remember { mutableStateOf(initialSelection) }
-    // KMK --> The Search / sort / collapse trio from the Edit Categories screen, requested for
-    // this dialog in issue #57. The state is dialog-scoped on purpose: it closes over the
-    // snapshot the dialog was opened with, and the category set can change under it through
-    // other screens, so persisting it would only describe a stale list.
+    var searchExpanded by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var sortMode by remember { mutableStateOf(CategoryManagerSort.MANUAL) }
+    var sortMenuOpen by remember { mutableStateOf(false) }
     var collapsedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
 
+    val sortLabels = remember {
+        mapOf(
+            CategoryManagerSort.MANUAL to KMR.strings.category_manager_sort_manual,
+            CategoryManagerSort.AZ to KMR.strings.category_manager_sort_az,
+            CategoryManagerSort.ZA to KMR.strings.category_manager_sort_za,
+            CategoryManagerSort.DATE_ADDED_NEWEST to KMR.strings.category_manager_sort_date_added_newest,
+            CategoryManagerSort.DATE_ADDED_OLDEST to KMR.strings.category_manager_sort_date_added_oldest,
+            CategoryManagerSort.DATE_MODIFIED_NEWEST to KMR.strings.category_manager_sort_date_modified_newest,
+            CategoryManagerSort.DATE_MODIFIED_OLDEST to KMR.strings.category_manager_sort_date_modified_oldest,
+        )
+    }
+
+    val parentIdById = remember(selection) {
+        selection.associate { it.value.id to it.value.parentId }
+    }
+    val effectiveIncludedCount = remember(selection, parentIdById) {
+        selection
+            .filter { it is CheckboxState.State.Checked || it is CheckboxState.TriState.Include }
+            .flatMapTo(mutableSetOf()) { it.value.id.withAncestorChain(parentIdById) }
+            .size
+    }
+    val mixedCount = remember(selection) {
+        selection.count { it is CheckboxState.TriState.Exclude }
+    }
     val rows = remember(selection, sortMode, searchQuery, collapsedIds) {
         buildSetCategoryRows(
             selection = selection,
@@ -346,92 +409,199 @@ fun ChangeCategoryDialog(
             collapsedIds = collapsedIds,
         )
     }
-    // Whether any parent carries subcategories at all - without hierarchy the collapse
-    // pair has nothing to act on and the controls only add noise.
-    val hasHierarchy = remember(selection) {
+    val parentIdsWithSubs = remember(selection) {
         val ids = selection.mapTo(mutableSetOf()) { it.value.id }
-        selection.any { it.value.parentId != 0L && it.value.parentId in ids }
+        selection
+            .map { it.value }
+            .filter { it.parentId != 0L && it.parentId in ids }
+            .mapTo(mutableSetOf()) { it.parentId }
     }
-    // KMK <--
-    AlertDialog(
+    val hasHierarchy = parentIdsWithSubs.isNotEmpty()
+    val anyParentExpanded = hasHierarchy && parentIdsWithSubs.any { it !in collapsedIds }
+
+    val subtitle = when {
+        effectiveIncludedCount > 0 && mixedCount > 0 ->
+            stringResource(KMR.strings.set_categories_selected_mixed, effectiveIncludedCount, mixedCount)
+        effectiveIncludedCount > 0 ->
+            stringResource(KMR.strings.category_manager_selected_count, effectiveIncludedCount)
+        mixedCount > 0 ->
+            stringResource(KMR.strings.set_categories_mixed_count, mixedCount)
+        else ->
+            stringResource(KMR.strings.set_categories_uncategorized)
+    }
+
+    ModalBottomSheet(
         onDismissRequest = onDismissRequest,
-        confirmButton = {
-            Row {
-                tachiyomi.presentation.core.components.material.TextButton(onClick = {
-                    onDismissRequest()
-                    onEditCategories()
-                }) {
-                    Text(text = stringResource(MR.strings.action_edit))
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Header with live selection subtitle and search toggle
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = MaterialTheme.padding.large, end = MaterialTheme.padding.small),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(MR.strings.action_move_category),
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                Spacer(modifier = Modifier.weight(1f))
-                tachiyomi.presentation.core.components.material.TextButton(onClick = onDismissRequest) {
-                    Text(text = stringResource(MR.strings.action_cancel))
-                }
-                tachiyomi.presentation.core.components.material.TextButton(
+                IconButton(
                     onClick = {
-                        onDismissRequest()
-                        val parentIdById = selection.associate { it.value.id to it.value.parentId }
-                        val included = selection
-                            .filter { it is CheckboxState.State.Checked || it is CheckboxState.TriState.Include }
-                            .flatMap { it.value.id.withAncestorChain(parentIdById) }
-                            .toSet()
-                        val excluded = (
-                            selection
-                                .filter { it is CheckboxState.State.None || it is CheckboxState.TriState.None }
-                                .mapTo(mutableSetOf()) { it.value.id }
-                            ) - included
-                        onConfirm(included.toList(), excluded.toList())
+                        if (searchExpanded) {
+                            searchExpanded = false
+                            searchQuery = ""
+                        } else {
+                            searchExpanded = true
+                        }
                     },
                 ) {
-                    Text(text = stringResource(MR.strings.action_ok))
+                    Icon(
+                        imageVector = if (searchExpanded) Icons.Outlined.Close else Icons.Outlined.Search,
+                        contentDescription = stringResource(
+                            if (searchExpanded) MR.strings.action_close else KMR.strings.category_manager_search,
+                        ),
+                    )
                 }
             }
-        },
-        title = {
-            Text(text = stringResource(MR.strings.action_move_category))
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-            ) {
-                // KMK -->
+
+            AnimatedVisibility(visible = searchExpanded) {
                 CategorySearchField(
                     query = searchQuery,
                     onQuery = { searchQuery = it },
                     placeholder = KMR.strings.category_manager_search,
+                    modifier = Modifier.padding(
+                        horizontal = MaterialTheme.padding.large,
+                        vertical = MaterialTheme.padding.small,
+                    ),
                 )
-                // KMK --> The dropdown owns the full width and the collapse pair sits on its own
-                // end-aligned line, mirroring the Edit Categories layout: sharing one row would
-                // squeeze a translated label to nothing on a 360dp phone.
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    CategorySortModeDropdown(
-                        sortMode = sortMode,
-                        onSortMode = { sortMode = it },
-                        modes = SET_CATEGORY_SORT_MODES,
-                        sortTitle = KMR.strings.set_categories_sort,
+            }
+
+            // Single-row utility strip: sort picker + smart collapse/expand toggle
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = MaterialTheme.padding.large, vertical = MaterialTheme.padding.small),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(modifier = Modifier.weight(1f, fill = false)) {
+                    FilterChip(
+                        selected = sortMode != CategoryManagerSort.MANUAL,
+                        onClick = { sortMenuOpen = true },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.Sort,
+                                contentDescription = null,
+                                modifier = Modifier.size(FilterChipDefaults.IconSize),
+                            )
+                        },
+                        label = {
+                            val activeLabel = stringResource(
+                                sortLabels[sortMode] ?: KMR.strings.category_manager_sort_manual,
+                            )
+                            Text(
+                                text = activeLabel,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
                     )
-                    if (hasHierarchy) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            TextButton(onClick = { collapsedIds = emptySet() }) {
-                                Text(stringResource(KMR.strings.category_manager_expand_all))
-                            }
-                            TextButton(onClick = {
-                                val ids = selection.mapTo(mutableSetOf()) { it.value.id }
-                                collapsedIds = selection
-                                    .map { it.value }
-                                    .filter { it.parentId != 0L && it.parentId in ids }
-                                    .mapTo(mutableSetOf()) { it.parentId }
-                            }) {
-                                Text(stringResource(KMR.strings.category_manager_collapse_all))
-                            }
+                    DropdownMenu(
+                        expanded = sortMenuOpen,
+                        onDismissRequest = { sortMenuOpen = false },
+                    ) {
+                        SET_CATEGORY_SORT_MODES.forEach { mode ->
+                            val labelRes = sortLabels[mode] ?: return@forEach
+                            val isActive = mode == sortMode
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = stringResource(labelRes),
+                                        fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (isActive) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                    )
+                                },
+                                trailingIcon = if (isActive) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Check,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                                onClick = {
+                                    sortMenuOpen = false
+                                    sortMode = mode
+                                },
+                            )
                         }
                     }
                 }
-                // KMK <--
+                if (hasHierarchy) {
+                    Spacer(modifier = Modifier.width(MaterialTheme.padding.small))
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            collapsedIds = if (anyParentExpanded) {
+                                parentIdsWithSubs
+                            } else {
+                                emptySet()
+                            }
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (anyParentExpanded) {
+                                    Icons.Outlined.UnfoldLess
+                                } else {
+                                    Icons.Outlined.UnfoldMore
+                                },
+                                contentDescription = null,
+                                modifier = Modifier.size(FilterChipDefaults.IconSize),
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = stringResource(
+                                    if (anyParentExpanded) {
+                                        KMR.strings.category_manager_collapse_all
+                                    } else {
+                                        KMR.strings.category_manager_expand_all
+                                    },
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = MaterialTheme.padding.large),
+            ) {
                 rows.forEach { row ->
                     val checkbox = row.state
                     val onChange: (CheckboxState<Category>) -> Unit = {
@@ -445,11 +615,9 @@ fun ChangeCategoryDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            // KMK --> indent stays on subcategories only
                             .padding(
                                 start = if (checkbox.value.parentId != 0L) MaterialTheme.padding.medium else 0.dp,
                             )
-                            // KMK <--
                             .clickable { onChange(checkbox) },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -476,13 +644,9 @@ fun ChangeCategoryDialog(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        // KMK --> Role badge on subcategories, so two same-named rows
-                        // (author vs. artist) are tellable apart while assigning.
                         if (checkbox.value.parentId != 0L) {
                             CategoryTypeBadge(type = checkbox.value.type)
                         }
-                        // KMK <--
-                        // KMK --> Collapse/expand a parent's subcategories without leaving the dialog.
                         if (row.isTopLevel && row.subCount > 0) {
                             IconButton(onClick = {
                                 collapsedIds = if (row.collapsed) {
@@ -499,12 +663,70 @@ fun ChangeCategoryDialog(
                                 )
                             }
                         }
-                        // KMK <--
                     }
                 }
             }
-        },
-    )
+
+            // Sticky bottom footer
+            HorizontalDivider()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = MaterialTheme.padding.large, vertical = MaterialTheme.padding.small),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+            ) {
+                FilledTonalButton(
+                    onClick = {
+                        onDismissRequest()
+                        onEditCategories()
+                    },
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Edit,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(MR.strings.action_edit),
+                        maxLines = 1,
+                    )
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                TextButton(onClick = onDismissRequest) {
+                    Text(
+                        text = stringResource(MR.strings.action_cancel),
+                        maxLines = 1,
+                    )
+                }
+                Button(
+                    onClick = {
+                        onDismissRequest()
+                        val included = selection
+                            .filter { it is CheckboxState.State.Checked || it is CheckboxState.TriState.Include }
+                            .flatMap { it.value.id.withAncestorChain(parentIdById) }
+                            .toSet()
+                        val excluded = (
+                            selection
+                                .filter { it is CheckboxState.State.None || it is CheckboxState.TriState.None }
+                                .mapTo(mutableSetOf()) { it.value.id }
+                            ) - included
+                        onConfirm(included.toList(), excluded.toList())
+                    },
+                ) {
+                    Text(
+                        text = if (effectiveIncludedCount > 0) {
+                            stringResource(KMR.strings.set_categories_ok_count, effectiveIncludedCount)
+                        } else {
+                            stringResource(MR.strings.action_ok)
+                        },
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
 }
 
 // KMK -->
