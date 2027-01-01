@@ -17,6 +17,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -54,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -66,7 +69,6 @@ import androidx.core.view.updatePadding
 import coil3.asDrawable
 import coil3.compose.AsyncImage
 import coil3.imageLoader
-import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.size.Size
 import dev.chrisbanes.haze.HazeDefaults
@@ -91,7 +93,6 @@ import tachiyomi.presentation.core.components.material.rememberPinnedTopBarScrol
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.motion.InkumiMotion
 import tachiyomi.presentation.core.motion.rememberReducedMotion
-import tachiyomi.presentation.core.util.clickableNoIndication
 import tachiyomi.domain.manga.model.MangaCover as DomainMangaCover
 
 class FullCoverOverlayState(
@@ -325,7 +326,7 @@ private fun FullCoverOverlayContent(
                 .then(scrimModifier)
                 .then(hazeModifier)
                 .background(Color.Black.copy(alpha = 0.55f))
-                .clickableNoIndication(onClick = onRequestDismiss),
+                .singleFingerTapToDismiss(onDismiss = onRequestDismiss),
         )
 
         Scaffold(
@@ -454,7 +455,7 @@ private fun FullCoverOverlayContent(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clickableNoIndication(onClick = onRequestDismiss),
+                    .singleFingerTapToDismiss(onDismiss = onRequestDismiss),
                 contentAlignment = Alignment.Center,
             ) {
                 // Stage 1: Lightweight Compose hero AsyncImage kept permanently mounted so closing
@@ -510,7 +511,6 @@ private fun FullCoverOverlayContent(
                                     val request = ImageRequest.Builder(imageView.context)
                                         .data(manga)
                                         .size(Size.ORIGINAL)
-                                        .memoryCachePolicy(CachePolicy.DISABLED)
                                         .target { image ->
                                             val drawable = image.asDrawable(imageView.context.resources)
                                             val src = (drawable as? BitmapDrawable)?.bitmap
@@ -550,3 +550,31 @@ private fun ActionsPill(content: @Composable () -> Unit) {
         content()
     }
 }
+
+private fun Modifier.singleFingerTapToDismiss(onDismiss: () -> Unit): Modifier =
+    pointerInput(onDismiss) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            val touchSlop = viewConfiguration.touchSlop
+            var multiTouch = false
+            var cancelled = down.isConsumed
+            var exceededSlop = false
+            do {
+                val event = awaitPointerEvent()
+                if (event.changes.size > 1) {
+                    multiTouch = true
+                }
+                for (change in event.changes) {
+                    if (change.isConsumed) {
+                        cancelled = true
+                    }
+                    if (change.id == down.id && (change.position - down.position).getDistance() >= touchSlop) {
+                        exceededSlop = true
+                    }
+                }
+            } while (event.changes.any { it.pressed })
+            if (!multiTouch && !cancelled && !exceededSlop) {
+                onDismiss()
+            }
+        }
+    }
