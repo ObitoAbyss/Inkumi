@@ -3,6 +3,7 @@ package eu.kanade.presentation.category.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,8 +12,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,22 +42,21 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TriStateCheckbox
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,12 +68,17 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.core.preference.asToggleableState
 import eu.kanade.presentation.category.CategoryTypeBadge
@@ -334,7 +343,6 @@ fun CategoryDeleteDialog(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChangeCategoryDialog(
     initialSelection: ImmutableList<CheckboxState<Category>>,
@@ -342,44 +350,51 @@ fun ChangeCategoryDialog(
     onEditCategories: () -> Unit,
     onConfirm: (List<Long>, List<Long>) -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.56f).dp
     if (initialSelection.isEmpty()) {
-        ModalBottomSheet(
+        FloatingCategorySheet(
             onDismissRequest = onDismissRequest,
-            sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            maxHeight = maxSheetHeight,
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = MaterialTheme.padding.large)
-                    .padding(bottom = MaterialTheme.padding.large),
-                verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
+                    .padding(horizontal = 14.dp)
+                    .padding(top = 4.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
                     text = stringResource(MR.strings.action_move_category),
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleMedium,
                 )
                 Text(
                     text = stringResource(MR.strings.information_empty_category_dialog),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small, Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TextButton(onClick = onDismissRequest) {
-                        Text(text = stringResource(MR.strings.action_cancel))
-                    }
-                    Button(
-                        onClick = {
-                            onDismissRequest()
-                            onEditCategories()
-                        },
+                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(text = stringResource(MR.strings.action_edit_categories))
+                        TextButton(
+                            onClick = onDismissRequest,
+                            modifier = Modifier.height(32.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        ) {
+                            Text(text = stringResource(MR.strings.action_cancel))
+                        }
+                        Button(
+                            onClick = {
+                                onDismissRequest()
+                                onEditCategories()
+                            },
+                            modifier = Modifier.height(32.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                        ) {
+                            Text(text = stringResource(MR.strings.action_edit_categories))
+                        }
                     }
                 }
             }
@@ -449,50 +464,58 @@ fun ChangeCategoryDialog(
             stringResource(KMR.strings.set_categories_uncategorized)
     }
 
-    ModalBottomSheet(
+    FloatingCategorySheet(
         onDismissRequest = onDismissRequest,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        maxHeight = maxSheetHeight,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Header with live selection subtitle and search toggle
+            // Compact header: title + inline count + 32.dp search toggle
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = MaterialTheme.padding.large, end = MaterialTheme.padding.small),
+                    .padding(start = 14.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Text(
                         text = stringResource(MR.strings.action_move_category),
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = subtitle,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                IconButton(
-                    onClick = {
-                        if (searchExpanded) {
-                            searchExpanded = false
-                            searchQuery = ""
-                        } else {
-                            searchExpanded = true
-                        }
-                    },
-                ) {
-                    Icon(
-                        imageVector = if (searchExpanded) Icons.Outlined.Close else Icons.Outlined.Search,
-                        contentDescription = stringResource(
-                            if (searchExpanded) MR.strings.action_close else KMR.strings.category_manager_search,
-                        ),
-                    )
+                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                    IconButton(
+                        onClick = {
+                            if (searchExpanded) {
+                                searchExpanded = false
+                                searchQuery = ""
+                            } else {
+                                searchExpanded = true
+                            }
+                        },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (searchExpanded) Icons.Outlined.Close else Icons.Outlined.Search,
+                            contentDescription = stringResource(
+                                if (searchExpanded) MR.strings.action_close else KMR.strings.category_manager_search,
+                            ),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
             }
 
@@ -501,117 +524,120 @@ fun ChangeCategoryDialog(
                     query = searchQuery,
                     onQuery = { searchQuery = it },
                     placeholder = KMR.strings.category_manager_search,
-                    modifier = Modifier.padding(
-                        horizontal = MaterialTheme.padding.large,
-                        vertical = MaterialTheme.padding.small,
-                    ),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                 )
             }
 
-            // Single-row utility strip: sort picker + smart collapse/expand toggle
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = MaterialTheme.padding.large, vertical = MaterialTheme.padding.small),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(modifier = Modifier.weight(1f, fill = false)) {
-                    FilterChip(
-                        selected = sortMode != CategoryManagerSort.MANUAL,
-                        onClick = { sortMenuOpen = true },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.Sort,
-                                contentDescription = null,
-                                modifier = Modifier.size(FilterChipDefaults.IconSize),
-                            )
-                        },
-                        label = {
-                            val activeLabel = stringResource(
-                                sortLabels[sortMode] ?: KMR.strings.category_manager_sort_manual,
-                            )
-                            Text(
-                                text = activeLabel,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                    )
-                    DropdownMenu(
-                        expanded = sortMenuOpen,
-                        onDismissRequest = { sortMenuOpen = false },
-                    ) {
-                        SET_CATEGORY_SORT_MODES.forEach { mode ->
-                            val labelRes = sortLabels[mode] ?: return@forEach
-                            val isActive = mode == sortMode
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = stringResource(labelRes),
-                                        fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
-                                        color = if (isActive) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
-                                    )
-                                },
-                                trailingIcon = if (isActive) {
-                                    {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Check,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
+            // Compact utility strip: 28.dp sort chip + smart collapse/expand toggle chip
+            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(modifier = Modifier.weight(1f, fill = false)) {
+                        FilterChip(
+                            selected = sortMode != CategoryManagerSort.MANUAL,
+                            onClick = { sortMenuOpen = true },
+                            modifier = Modifier.height(28.dp),
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.Sort,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(FilterChipDefaults.IconSize),
+                                )
+                            },
+                            label = {
+                                val activeLabel = stringResource(
+                                    sortLabels[sortMode] ?: KMR.strings.category_manager_sort_manual,
+                                )
+                                Text(
+                                    text = activeLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                        )
+                        DropdownMenu(
+                            expanded = sortMenuOpen,
+                            onDismissRequest = { sortMenuOpen = false },
+                        ) {
+                            SET_CATEGORY_SORT_MODES.forEach { mode ->
+                                val labelRes = sortLabels[mode] ?: return@forEach
+                                val isActive = mode == sortMode
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = stringResource(labelRes),
+                                            fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (isActive) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            },
                                         )
-                                    }
-                                } else {
-                                    null
-                                },
-                                onClick = {
-                                    sortMenuOpen = false
-                                    sortMode = mode
-                                },
-                            )
+                                    },
+                                    trailingIcon = if (isActive) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Check,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    onClick = {
+                                        sortMenuOpen = false
+                                        sortMode = mode
+                                    },
+                                )
+                            }
                         }
                     }
-                }
-                if (hasHierarchy) {
-                    Spacer(modifier = Modifier.width(MaterialTheme.padding.small))
-                    FilterChip(
-                        selected = false,
-                        onClick = {
-                            collapsedIds = if (anyParentExpanded) {
-                                parentIdsWithSubs
-                            } else {
-                                emptySet()
-                            }
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = if (anyParentExpanded) {
-                                    Icons.Outlined.UnfoldLess
+                    if (hasHierarchy) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                collapsedIds = if (anyParentExpanded) {
+                                    parentIdsWithSubs
                                 } else {
-                                    Icons.Outlined.UnfoldMore
-                                },
-                                contentDescription = null,
-                                modifier = Modifier.size(FilterChipDefaults.IconSize),
-                            )
-                        },
-                        label = {
-                            Text(
-                                text = stringResource(
-                                    if (anyParentExpanded) {
-                                        KMR.strings.category_manager_collapse_all
+                                    emptySet()
+                                }
+                            },
+                            modifier = Modifier.height(28.dp),
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = if (anyParentExpanded) {
+                                        Icons.Outlined.UnfoldLess
                                     } else {
-                                        KMR.strings.category_manager_expand_all
+                                        Icons.Outlined.UnfoldMore
                                     },
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                    )
+                                    contentDescription = null,
+                                    modifier = Modifier.size(FilterChipDefaults.IconSize),
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = stringResource(
+                                        if (anyParentExpanded) {
+                                            KMR.strings.category_manager_collapse_all
+                                        } else {
+                                            KMR.strings.category_manager_expand_all
+                                        },
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                        )
+                    }
                 }
             }
 
@@ -620,19 +646,19 @@ fun ChangeCategoryDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 48.dp, horizontal = MaterialTheme.padding.large),
+                        .padding(vertical = 28.dp, horizontal = 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.SearchOff,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(40.dp),
+                        modifier = Modifier.size(32.dp),
                     )
                     Text(
                         text = stringResource(KMR.strings.category_manager_no_search_results),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -641,11 +667,8 @@ fun ChangeCategoryDialog(
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .fillMaxWidth(),
-                    contentPadding = PaddingValues(
-                        horizontal = MaterialTheme.padding.large,
-                        vertical = MaterialTheme.padding.small,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
                     items(
                         items = rows,
@@ -676,62 +699,131 @@ fun ChangeCategoryDialog(
                 }
             }
 
-            // Sticky bottom footer
+            // Compact sticky footer
             HorizontalDivider()
-            Row(
+            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    FilledTonalButton(
+                        onClick = {
+                            onDismissRequest()
+                            onEditCategories()
+                        },
+                        modifier = Modifier.height(32.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = stringResource(MR.strings.action_edit),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                        )
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                    TextButton(
+                        onClick = onDismissRequest,
+                        modifier = Modifier.height(32.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    ) {
+                        Text(
+                            text = stringResource(MR.strings.action_cancel),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            onDismissRequest()
+                            val included = selection
+                                .filter { it is CheckboxState.State.Checked || it is CheckboxState.TriState.Include }
+                                .flatMap { it.value.id.withAncestorChain(parentIdById) }
+                                .toSet()
+                            val excluded = (
+                                selection
+                                    .filter { it is CheckboxState.State.None || it is CheckboxState.TriState.None }
+                                    .mapTo(mutableSetOf()) { it.value.id }
+                                ) - included
+                            onConfirm(included.toList(), excluded.toList())
+                        },
+                        modifier = Modifier.height(32.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                    ) {
+                        Text(
+                            text = if (effectiveIncludedCount > 0) {
+                                stringResource(KMR.strings.set_categories_ok_count, effectiveIncludedCount)
+                            } else {
+                                stringResource(MR.strings.action_ok)
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FloatingCategorySheet(
+    onDismissRequest: () -> Unit,
+    maxHeight: Dp,
+    content: @Composable () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismissRequest,
+                    ),
+            )
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = MaterialTheme.padding.large, vertical = MaterialTheme.padding.small),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 12.dp, vertical = 16.dp)
+                    .heightIn(max = maxHeight),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                tonalElevation = 3.dp,
+                shadowElevation = 12.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
-                FilledTonalButton(
-                    onClick = {
-                        onDismissRequest()
-                        onEditCategories()
-                    },
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Edit,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = stringResource(MR.strings.action_edit),
-                        maxLines = 1,
-                    )
-                }
-                Spacer(modifier = Modifier.weight(1f))
-                TextButton(onClick = onDismissRequest) {
-                    Text(
-                        text = stringResource(MR.strings.action_cancel),
-                        maxLines = 1,
-                    )
-                }
-                Button(
-                    onClick = {
-                        onDismissRequest()
-                        val included = selection
-                            .filter { it is CheckboxState.State.Checked || it is CheckboxState.TriState.Include }
-                            .flatMap { it.value.id.withAncestorChain(parentIdById) }
-                            .toSet()
-                        val excluded = (
-                            selection
-                                .filter { it is CheckboxState.State.None || it is CheckboxState.TriState.None }
-                                .mapTo(mutableSetOf()) { it.value.id }
-                            ) - included
-                        onConfirm(included.toList(), excluded.toList())
-                    },
-                ) {
-                    Text(
-                        text = if (effectiveIncludedCount > 0) {
-                            stringResource(KMR.strings.set_categories_ok_count, effectiveIncludedCount)
-                        } else {
-                            stringResource(MR.strings.action_ok)
-                        },
-                        maxLines = 1,
-                    )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp, bottom = 2.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Surface(
+                            modifier = Modifier.size(width = 32.dp, height = 3.5.dp),
+                            shape = RoundedCornerShape(percent = 50),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                        ) {}
+                    }
+                    content()
                 }
             }
         }
@@ -750,7 +842,7 @@ private fun SelectableCategoryCard(
     val isIncluded = checkbox is CheckboxState.State.Checked || checkbox is CheckboxState.TriState.Include
     val isMixed = checkbox is CheckboxState.TriState.Exclude
     val cardShape = remember(row.isTopLevel) {
-        RoundedCornerShape(if (row.isTopLevel) 16.dp else 14.dp)
+        RoundedCornerShape(if (row.isTopLevel) 10.dp else 9.dp)
     }
     val containerColor = when {
         isIncluded -> MaterialTheme.colorScheme.secondaryContainer
@@ -766,8 +858,8 @@ private fun SelectableCategoryCard(
     val border = when {
         isIncluded -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
         isMixed -> BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary)
-        !row.isTopLevel -> BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-        else -> null
+        !row.isTopLevel -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        else -> BorderStroke(1.dp, Color.Transparent)
     }
     val branchColor = MaterialTheme.colorScheme.outlineVariant
 
@@ -780,7 +872,7 @@ private fun SelectableCategoryCard(
         if (!row.isTopLevel) {
             Box(
                 modifier = Modifier
-                    .width(20.dp)
+                    .width(18.dp)
                     .fillMaxHeight()
                     .drawBehind {
                         val lineX = size.width * 0.45f
@@ -811,112 +903,126 @@ private fun SelectableCategoryCard(
             contentColor = contentColor,
             border = border,
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onToggle)
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                when (checkbox) {
-                    is CheckboxState.TriState -> {
-                        TriStateCheckbox(
-                            state = checkbox.asToggleableState(),
-                            onClick = onToggle,
-                        )
-                    }
-                    is CheckboxState.State -> {
-                        Checkbox(
-                            checked = checkbox.isChecked,
-                            onCheckedChange = { onToggle() },
-                        )
-                    }
-                }
-
-                Text(
-                    text = checkbox.value.visualName,
-                    style = if (row.isTopLevel) {
-                        MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium)
-                    } else {
-                        MaterialTheme.typography.bodyLarge
-                    },
-                    color = contentColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 6.dp),
-                )
-
-                if (checkbox.value.parentId != 0L) {
-                    CategoryTypeBadge(type = checkbox.value.type)
-                }
-
-                if (isMixed) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f),
-                        modifier = Modifier.padding(start = 6.dp),
-                    ) {
-                        Text(
-                            text = stringResource(KMR.strings.set_categories_mixed_badge),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
+                        .fillMaxWidth()
+                        .heightIn(min = if (row.isTopLevel) 34.dp else 30.dp)
+                        .clickable(onClick = onToggle)
+                        .padding(
+                            horizontal = 6.dp,
+                            vertical = if (row.isTopLevel) 5.dp else 4.dp,
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    when (checkbox) {
+                        is CheckboxState.TriState -> {
+                            TriStateCheckbox(
+                                state = checkbox.asToggleableState(),
+                                onClick = onToggle,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                        is CheckboxState.State -> {
+                            Checkbox(
+                                checked = checkbox.isChecked,
+                                onCheckedChange = { onToggle() },
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
                     }
-                }
 
-                if (isAutoIncluded) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        modifier = Modifier.padding(start = 6.dp),
-                    ) {
-                        Text(
-                            text = stringResource(KMR.strings.set_categories_auto_badge),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
-                    }
-                }
+                    Spacer(modifier = Modifier.width(6.dp))
 
-                if (row.isTopLevel && row.subCount > 0) {
-                    val subCountDescription = pluralStringResource(
-                        KMR.plurals.set_categories_subcategory_count,
-                        row.subCount,
-                        row.subCount,
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(percent = 50),
-                        color = if (isIncluded) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
+                    Text(
+                        text = checkbox.value.visualName,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontWeight = if (row.isTopLevel) FontWeight.Medium else FontWeight.Normal,
+                        ),
+                        color = contentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
-                            .padding(start = 6.dp)
-                            .semantics { contentDescription = subCountDescription },
-                    ) {
-                        Text(
-                            text = row.subCount.toString(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isIncluded) {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                        )
+                            .weight(1f)
+                            .padding(end = 4.dp),
+                    )
+
+                    if (checkbox.value.parentId != 0L) {
+                        CategoryTypeBadge(type = checkbox.value.type)
                     }
-                    IconButton(onClick = onToggleExpand) {
-                        Icon(
-                            imageVector = if (row.collapsed) Icons.Outlined.ExpandMore else Icons.Outlined.ExpandLess,
-                            contentDescription = stringResource(
-                                if (row.collapsed) KMR.strings.category_set_expand else KMR.strings.category_set_collapse,
-                            ),
+
+                    if (isMixed) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f),
+                            modifier = Modifier.padding(start = 5.dp),
+                        ) {
+                            Text(
+                                text = stringResource(KMR.strings.set_categories_mixed_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
+
+                    if (isAutoIncluded) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.padding(start = 5.dp),
+                        ) {
+                            Text(
+                                text = stringResource(KMR.strings.set_categories_auto_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
+
+                    if (row.isTopLevel && row.subCount > 0) {
+                        val subCountDescription = pluralStringResource(
+                            KMR.plurals.set_categories_subcategory_count,
+                            row.subCount,
+                            row.subCount,
                         )
+                        Surface(
+                            shape = RoundedCornerShape(percent = 50),
+                            color = if (isIncluded) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            modifier = Modifier
+                                .padding(start = 5.dp)
+                                .semantics { contentDescription = subCountDescription },
+                        ) {
+                            Text(
+                                text = row.subCount.toString(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isIncluded) {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                            )
+                        }
+                        IconButton(
+                            onClick = onToggleExpand,
+                            modifier = Modifier
+                                .padding(start = 2.dp)
+                                .size(28.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (row.collapsed) Icons.Outlined.ExpandMore else Icons.Outlined.ExpandLess,
+                                contentDescription = stringResource(
+                                    if (row.collapsed) KMR.strings.category_set_expand else KMR.strings.category_set_collapse,
+                                ),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
                 }
             }
