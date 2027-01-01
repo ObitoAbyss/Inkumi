@@ -14,11 +14,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -69,6 +67,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -652,6 +651,28 @@ fun ChangeCategoryDialog(
                 }
             }
 
+            val currentSelection by rememberUpdatedState(selection)
+            val handleToggle: (Long) -> Unit = remember {
+                { categoryId ->
+                    val list = currentSelection
+                    val index = list.indexOfFirst { it.value.id == categoryId }
+                    if (index != -1) {
+                        val mutableList = list.toMutableList()
+                        mutableList[index] = list[index].next()
+                        selection = mutableList.toList().toImmutableList()
+                    }
+                }
+            }
+            val handleToggleExpand: (Long) -> Unit = remember {
+                { categoryId ->
+                    collapsedIds = if (categoryId in collapsedIds) {
+                        collapsedIds - categoryId
+                    } else {
+                        collapsedIds + categoryId
+                    }
+                }
+            }
+
             val trimmedQuery = searchQuery.trim()
             if (rows.isEmpty() && trimmedQuery.isNotEmpty()) {
                 Column(
@@ -685,26 +706,16 @@ fun ChangeCategoryDialog(
                         items = rows,
                         key = { it.state.value.id },
                     ) { row ->
-                        val checkbox = row.state
                         SelectableCategoryCard(
                             row = row,
-                            isAutoIncluded = checkbox.value.id in autoIncludedParentIds,
-                            onToggle = {
-                                val index = selection.indexOf(checkbox)
-                                if (index != -1) {
-                                    val mutableList = selection.toMutableList()
-                                    mutableList[index] = checkbox.next()
-                                    selection = mutableList.toList().toImmutableList()
-                                }
-                            },
-                            onToggleExpand = {
-                                collapsedIds = if (row.collapsed) {
-                                    collapsedIds - checkbox.value.id
-                                } else {
-                                    collapsedIds + checkbox.value.id
-                                }
-                            },
-                            modifier = Modifier.animateItem(),
+                            isAutoIncluded = row.state.value.id in autoIncludedParentIds,
+                            onToggle = handleToggle,
+                            onToggleExpand = handleToggleExpand,
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = tween(durationMillis = 120),
+                                placementSpec = tween(durationMillis = 160),
+                                fadeOutSpec = tween(durationMillis = 100),
+                            ),
                         )
                     }
                 }
@@ -884,11 +895,12 @@ private fun FloatingCategorySheet(
 private fun SelectableCategoryCard(
     row: SetCategoryRow,
     isAutoIncluded: Boolean,
-    onToggle: () -> Unit,
-    onToggleExpand: () -> Unit,
+    onToggle: (Long) -> Unit,
+    onToggleExpand: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val checkbox = row.state
+    val categoryId = checkbox.value.id
     val isIncluded = checkbox is CheckboxState.State.Checked || checkbox is CheckboxState.TriState.Include
     val isMixed = checkbox is CheckboxState.TriState.Exclude
     val cardShape = remember(row.isTopLevel) {
@@ -916,16 +928,11 @@ private fun SelectableCategoryCard(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(IntrinsicSize.Min),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (!row.isTopLevel) {
-            Box(
-                modifier = Modifier
-                    .width(18.dp)
-                    .fillMaxHeight()
-                    .drawBehind {
-                        val lineX = size.width * 0.45f
+            .then(
+                if (!row.isTopLevel) {
+                    Modifier.drawBehind {
+                        val gutterWidth = 18.dp.toPx()
+                        val lineX = gutterWidth * 0.45f
                         val midY = size.height * 0.5f
                         val stroke = 1.5.dp.toPx()
                         drawLine(
@@ -938,16 +945,21 @@ private fun SelectableCategoryCard(
                         drawLine(
                             color = branchColor,
                             start = Offset(lineX, midY),
-                            end = Offset(size.width, midY),
+                            end = Offset(gutterWidth, midY),
                             strokeWidth = stroke,
                             cap = StrokeCap.Round,
                         )
-                    },
-            )
-        }
-
+                    }
+                } else {
+                    Modifier
+                },
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Surface(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = if (row.isTopLevel) 0.dp else 18.dp),
             shape = cardShape,
             color = containerColor,
             contentColor = contentColor,
@@ -958,7 +970,7 @@ private fun SelectableCategoryCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = if (row.isTopLevel) 34.dp else 30.dp)
-                        .clickable(onClick = onToggle)
+                        .clickable { onToggle(categoryId) }
                         .padding(
                             horizontal = 6.dp,
                             vertical = if (row.isTopLevel) 5.dp else 4.dp,
@@ -969,14 +981,14 @@ private fun SelectableCategoryCard(
                         is CheckboxState.TriState -> {
                             TriStateCheckbox(
                                 state = checkbox.asToggleableState(),
-                                onClick = onToggle,
+                                onClick = { onToggle(categoryId) },
                                 modifier = Modifier.size(22.dp),
                             )
                         }
                         is CheckboxState.State -> {
                             Checkbox(
                                 checked = checkbox.isChecked,
-                                onCheckedChange = { onToggle() },
+                                onCheckedChange = { onToggle(categoryId) },
                                 modifier = Modifier.size(22.dp),
                             )
                         }
@@ -1060,7 +1072,7 @@ private fun SelectableCategoryCard(
                             )
                         }
                         IconButton(
-                            onClick = onToggleExpand,
+                            onClick = { onToggleExpand(categoryId) },
                             modifier = Modifier
                                 .padding(start = 2.dp)
                                 .size(28.dp),
