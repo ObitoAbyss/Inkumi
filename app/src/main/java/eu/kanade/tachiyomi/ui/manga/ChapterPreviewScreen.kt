@@ -7,8 +7,6 @@ import android.util.LruCache
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -35,7 +33,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.BrokenImage
 import androidx.compose.material.icons.outlined.ChevronLeft
@@ -51,7 +48,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -100,7 +96,6 @@ import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.manga.model.MergedMangaReference
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
-import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.Slider
 import tachiyomi.presentation.core.i18n.stringResource
 
@@ -176,23 +171,6 @@ fun ChapterPreviewScreen(
     var retryToken by remember { mutableIntStateOf(0) }
 
     val gridState = rememberLazyGridState()
-    var lastScrollIndex by remember { mutableIntStateOf(0) }
-    var lastScrollOffset by remember { mutableIntStateOf(0) }
-    var showBottomPill by remember { mutableStateOf(true) }
-
-    LaunchedEffect(gridState.firstVisibleItemIndex, gridState.firstVisibleItemScrollOffset) {
-        val currIndex = gridState.firstVisibleItemIndex
-        val currOffset = gridState.firstVisibleItemScrollOffset
-        if (currIndex == 0 && currOffset <= 8) {
-            showBottomPill = true
-        } else if (currIndex > lastScrollIndex || (currIndex == lastScrollIndex && currOffset > lastScrollOffset + 12)) {
-            showBottomPill = false
-        } else if (currIndex < lastScrollIndex || (currIndex == lastScrollIndex && currOffset < lastScrollOffset - 12)) {
-            showBottomPill = true
-        }
-        lastScrollIndex = currIndex
-        lastScrollOffset = currOffset
-    }
 
     // Recycle active PageLoader when leaving the preview screen.
     DisposableEffect(Unit) {
@@ -348,300 +326,262 @@ fun ChapterPreviewScreen(
         }
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest),
+    ) {
         val columns = if (!userAdjustedSlider && webtoonDetected) {
             1
         } else {
             selectedColumns.coerceIn(MIN_COLUMNS, MAX_COLUMNS)
         }
         val isSingleColumn = columns == 1
-        val isSeamlessWebtoon = isSingleColumn && (webtoonDetected || !userAdjustedSlider)
         val spacingDp = if (isSingleColumn) 0.dp else 4.dp
         val decodeMaxWidthPx = if (isSingleColumn) MAX_FULL_DECODE_WIDTH_PX else MAX_THUMB_DECODE_WIDTH_PX
 
-        Scaffold(
-            topBar = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surface),
-                ) {
-                    TopAppBar(
-                        title = {
-                            Column {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            // Detached floating preview sheet
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shadowElevation = 8.dp,
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 18.dp, end = 6.dp, top = 12.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(KMR.strings.chapter_preview_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val subtitle = buildString {
+                                (activeChapter?.chapter?.name ?: manga?.title)?.takeIf { it.isNotBlank() }?.let {
+                                    append(it)
+                                }
+                                activeChapter?.pages?.size?.let { count ->
+                                    if (isNotEmpty()) append(" · ")
+                                    append("$count")
+                                }
+                            }
+                            if (subtitle.isNotEmpty()) {
                                 Text(
-                                    text = activeChapter?.chapter?.name
-                                        ?: manga?.title
-                                        ?: stringResource(KMR.strings.action_preview_chapter),
-                                    style = MaterialTheme.typography.titleMedium,
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                val subtitle = buildString {
-                                    manga?.title?.takeIf { it.isNotBlank() }?.let { append(it) }
-                                    activeChapter?.pages?.size?.let { count ->
-                                        if (isNotEmpty()) append(" · ")
-                                        append("$count")
-                                    }
-                                }
-                                if (subtitle.isNotEmpty()) {
-                                    Text(
-                                        text = subtitle,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
                             }
-                        },
-                        navigationIcon = {
-                            IconButton(onClick = { backStack.removeLastOrNull() }) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                    contentDescription = stringResource(MR.strings.action_cancel),
-                                )
-                            }
-                        },
-                        actions = {
-                            activeChapter?.let { loaded ->
-                                IconButton(
-                                    onClick = {
-                                        context.startActivity(
-                                            ReaderActivity.newIntent(
-                                                context = context,
-                                                mangaId = mangaId,
-                                                chapterId = loaded.chapter.id,
-                                                page = firstVisiblePageIndex,
-                                            ),
-                                        )
-                                    },
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Outlined.MenuBook,
-                                        contentDescription = stringResource(KMR.strings.chapter_preview_open_reader),
-                                    )
-                                }
-                            }
-                        },
-                    )
-                    HorizontalDivider()
-                }
-            },
-        ) { contentPadding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(contentPadding),
-                contentAlignment = Alignment.Center,
-            ) {
-                when {
-                    isInitializing || (isSwitchingChapter && activeChapter == null) -> CircularProgressIndicator()
-                    isUnsupportedEntry -> Text(
-                        text = stringResource(KMR.strings.chapter_preview_not_supported),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(24.dp),
-                    )
-                    errorMessage != null && activeChapter == null -> Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.padding(24.dp),
-                    ) {
-                        Text(
-                            text = errorMessage.orEmpty(),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        TextButton(onClick = { retryToken++ }) {
-                            Text(stringResource(MR.strings.action_retry))
+                        }
+                        IconButton(onClick = { backStack.removeLastOrNull() }) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = stringResource(MR.strings.action_close),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
-                    activeChapter != null -> {
-                        val loaded = activeChapter!!
-                        ChapterPullContainer(
-                            previousLabel = previousChapter?.let {
-                                stringResource(KMR.strings.chapter_pull_previous, it.name)
-                            },
-                            nextLabel = nextChapter?.let {
-                                stringResource(KMR.strings.chapter_pull_next, it.name)
-                            },
-                            releasePreviousLabel = previousChapter?.let {
-                                stringResource(KMR.strings.chapter_pull_release, it.name)
-                            },
-                            releaseNextLabel = nextChapter?.let {
-                                stringResource(KMR.strings.chapter_pull_release, it.name)
-                            },
-                            onTriggerPrevious = {
-                                val prev = previousChapter ?: return@ChapterPullContainer
-                                val m = manga ?: return@ChapterPullContainer
-                                val s = source ?: return@ChapterPullContainer
-                                switchToChapter(prev, m, s, mergedRefs, mergedMangaMap)
-                            },
-                            onTriggerNext = {
-                                val nxt = nextChapter ?: return@ChapterPullContainer
-                                val m = manga ?: return@ChapterPullContainer
-                                val s = source ?: return@ChapterPullContainer
-                                switchToChapter(nxt, m, s, mergedRefs, mergedMangaMap)
-                            },
-                            enabled = !isSwitchingChapter,
-                            bottomRevealPadding = if (showBottomPill) 76.dp else 16.dp,
-                        ) {
-                            LazyVerticalGrid(
-                                columns = GridCells.Fixed(columns),
-                                state = gridState,
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(
-                                    start = if (isSingleColumn) 0.dp else 4.dp,
-                                    end = if (isSingleColumn) 0.dp else 4.dp,
-                                    top = if (isSingleColumn) 0.dp else 4.dp,
-                                    bottom = 88.dp,
-                                ),
-                                verticalArrangement = Arrangement.spacedBy(spacingDp),
-                                horizontalArrangement = Arrangement.spacedBy(spacingDp),
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        when {
+                            isInitializing || (isSwitchingChapter && activeChapter == null) -> CircularProgressIndicator()
+                            isUnsupportedEntry -> Text(
+                                text = stringResource(KMR.strings.chapter_preview_not_supported),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(24.dp),
+                            )
+                            errorMessage != null && activeChapter == null -> Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.padding(24.dp),
                             ) {
-                                items(
-                                    count = loaded.pages.size,
-                                    key = { index -> "page:${loaded.chapter.id}:$index" },
-                                ) { index ->
-                                    val page = loaded.pages[index]
-                                    val ratioKey = "${loaded.chapter.id}:${page.index}"
-                                    val knownRatio = aspectRatios[ratioKey]
-                                    PreviewPageTile(
-                                        chapterId = loaded.chapter.id,
-                                        page = page,
-                                        loader = loaded.loader,
-                                        bitmapCache = bitmapCache,
-                                        isSingleColumn = isSingleColumn,
-                                        showPageBadge = true,
-                                        maxDecodeWidthPx = decodeMaxWidthPx,
-                                        aspectRatio = knownRatio ?: 0.7f,
-                                        onAspectRatioKnown = { ratio ->
-                                            if (ratio > 0f && aspectRatios[ratioKey] == null) {
-                                                aspectRatios[ratioKey] = ratio
-                                                if (index < 3 && !userAdjustedSlider && !webtoonDetected &&
-                                                    (1f / ratio) > WEBTOON_ASPECT_THRESHOLD
+                                Text(
+                                    text = errorMessage.orEmpty(),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                TextButton(onClick = { retryToken++ }) {
+                                    Text(stringResource(MR.strings.action_retry))
+                                }
+                            }
+                            activeChapter != null -> {
+                                val loaded = activeChapter!!
+                                ChapterPullContainer(
+                                    previousLabel = previousChapter?.let {
+                                        stringResource(KMR.strings.chapter_pull_previous, it.name)
+                                    },
+                                    nextLabel = nextChapter?.let {
+                                        stringResource(KMR.strings.chapter_pull_next, it.name)
+                                    },
+                                    releasePreviousLabel = previousChapter?.let {
+                                        stringResource(KMR.strings.chapter_pull_release, it.name)
+                                    },
+                                    releaseNextLabel = nextChapter?.let {
+                                        stringResource(KMR.strings.chapter_pull_release, it.name)
+                                    },
+                                    onTriggerPrevious = {
+                                        val prev = previousChapter ?: return@ChapterPullContainer
+                                        val m = manga ?: return@ChapterPullContainer
+                                        val s = source ?: return@ChapterPullContainer
+                                        switchToChapter(prev, m, s, mergedRefs, mergedMangaMap)
+                                    },
+                                    onTriggerNext = {
+                                        val nxt = nextChapter ?: return@ChapterPullContainer
+                                        val m = manga ?: return@ChapterPullContainer
+                                        val s = source ?: return@ChapterPullContainer
+                                        switchToChapter(nxt, m, s, mergedRefs, mergedMangaMap)
+                                    },
+                                    enabled = !isSwitchingChapter,
+                                    bottomRevealPadding = 16.dp,
+                                ) {
+                                    LazyVerticalGrid(
+                                        columns = GridCells.Fixed(columns),
+                                        state = gridState,
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentPadding = PaddingValues(
+                                            start = if (isSingleColumn) 0.dp else 4.dp,
+                                            end = if (isSingleColumn) 0.dp else 4.dp,
+                                            top = if (isSingleColumn) 0.dp else 4.dp,
+                                            bottom = 16.dp,
+                                        ),
+                                        verticalArrangement = Arrangement.spacedBy(spacingDp),
+                                        horizontalArrangement = Arrangement.spacedBy(spacingDp),
+                                    ) {
+                                        items(
+                                            count = loaded.pages.size,
+                                            key = { index -> "page:${loaded.chapter.id}:$index" },
+                                        ) { index ->
+                                            val page = loaded.pages[index]
+                                            val ratioKey = "${loaded.chapter.id}:${page.index}"
+                                            val knownRatio = aspectRatios[ratioKey]
+                                            PreviewPageTile(
+                                                chapterId = loaded.chapter.id,
+                                                page = page,
+                                                loader = loaded.loader,
+                                                bitmapCache = bitmapCache,
+                                                isSingleColumn = isSingleColumn,
+                                                showPageBadge = true,
+                                                maxDecodeWidthPx = decodeMaxWidthPx,
+                                                aspectRatio = knownRatio ?: 0.7f,
+                                                onAspectRatioKnown = { ratio ->
+                                                    if (ratio > 0f && aspectRatios[ratioKey] == null) {
+                                                        aspectRatios[ratioKey] = ratio
+                                                        if (index < 3 && !userAdjustedSlider && !webtoonDetected &&
+                                                            (1f / ratio) > WEBTOON_ASPECT_THRESHOLD
+                                                        ) {
+                                                            webtoonDetected = true
+                                                        }
+                                                    }
+                                                },
+                                                onClick = {
+                                                    inspectedPage = InspectedPreviewPage(loaded.chapter, page)
+                                                },
+                                            )
+                                        }
+
+                                        nextChapter?.let { nxt ->
+                                            item(
+                                                key = "footer-hint:${nxt.id}",
+                                                span = { GridItemSpan(maxLineSpan) },
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(vertical = 20.dp),
+                                                    contentAlignment = Alignment.Center,
                                                 ) {
-                                                    webtoonDetected = true
+                                                    Text(
+                                                        text = stringResource(KMR.strings.chapter_pull_next, nxt.name),
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
                                                 }
                                             }
-                                        },
-                                        onClick = {
-                                            inspectedPage = InspectedPreviewPage(loaded.chapter, page)
-                                        },
-                                    )
-                                }
-
-                                nextChapter?.let { nxt ->
-                                    item(
-                                        key = "footer-hint:${nxt.id}",
-                                        span = { GridItemSpan(maxLineSpan) },
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(vertical = 20.dp),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Text(
-                                                text = stringResource(KMR.strings.chapter_pull_next, nxt.name),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
                                         }
                                     }
                                 }
-                            }
-                        }
 
-                        if (isSwitchingChapter) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(Color.Black.copy(alpha = 0.25f)),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                CircularProgressIndicator()
-                            }
-                        }
-
-                        // Floating bottom pill (Option A) with equally spaced column slider + prev/next chapter.
-                        AnimatedVisibility(
-                            visible = showBottomPill && !isUnsupportedEntry,
-                            enter = slideInVertically { it } + fadeIn(),
-                            exit = slideOutVertically { it } + fadeOut(),
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .navigationBarsPadding()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                tonalElevation = 6.dp,
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    IconButton(
-                                        onClick = {
-                                            val prev = previousChapter ?: return@IconButton
-                                            val m = manga ?: return@IconButton
-                                            val s = source ?: return@IconButton
-                                            switchToChapter(prev, m, s, mergedRefs, mergedMangaMap)
-                                        },
-                                        enabled = previousChapter != null && !isSwitchingChapter,
-                                        modifier = Modifier.size(36.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.ChevronLeft,
-                                            contentDescription = previousChapter?.name,
-                                        )
-                                    }
-                                    Text(
-                                        text = "$columns×",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.width(24.dp),
-                                    )
-                                    Slider(
-                                        value = columns,
-                                        onValueChange = { newCols ->
-                                            userAdjustedSlider = true
-                                            selectedColumns = newCols
-                                        },
-                                        valueRange = MIN_COLUMNS..MAX_COLUMNS,
+                                if (isSwitchingChapter) {
+                                    Box(
                                         modifier = Modifier
-                                            .weight(1f)
-                                            .height(32.dp),
-                                    )
-                                    IconButton(
-                                        onClick = {
-                                            val nxt = nextChapter ?: return@IconButton
-                                            val m = manga ?: return@IconButton
-                                            val s = source ?: return@IconButton
-                                            switchToChapter(nxt, m, s, mergedRefs, mergedMangaMap)
-                                        },
-                                        enabled = nextChapter != null && !isSwitchingChapter,
-                                        modifier = Modifier.size(36.dp),
+                                            .fillMaxSize()
+                                            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.28f)),
+                                        contentAlignment = Alignment.Center,
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.ChevronRight,
-                                            contentDescription = nextChapter?.name,
-                                        )
+                                        CircularProgressIndicator()
                                     }
                                 }
                             }
                         }
                     }
                 }
+            }
+
+            // Detached Slider Dock bottom bar outside the floating sheet
+            if (!isUnsupportedEntry && activeChapter != null) {
+                val loaded = activeChapter!!
+                ChapterPreviewBottomBar(
+                    columns = columns,
+                    previousChapterName = previousChapter?.name,
+                    nextChapterName = nextChapter?.name,
+                    previousEnabled = previousChapter != null && !isSwitchingChapter,
+                    nextEnabled = nextChapter != null && !isSwitchingChapter,
+                    onPrevious = {
+                        val prev = previousChapter ?: return@ChapterPreviewBottomBar
+                        val m = manga ?: return@ChapterPreviewBottomBar
+                        val s = source ?: return@ChapterPreviewBottomBar
+                        switchToChapter(prev, m, s, mergedRefs, mergedMangaMap)
+                    },
+                    onNext = {
+                        val nxt = nextChapter ?: return@ChapterPreviewBottomBar
+                        val m = manga ?: return@ChapterPreviewBottomBar
+                        val s = source ?: return@ChapterPreviewBottomBar
+                        switchToChapter(nxt, m, s, mergedRefs, mergedMangaMap)
+                    },
+                    onColumnsChange = { newCols ->
+                        userAdjustedSlider = true
+                        selectedColumns = newCols
+                    },
+                    onRead = {
+                        context.startActivity(
+                            ReaderActivity.newIntent(
+                                context = context,
+                                mangaId = mangaId,
+                                chapterId = loaded.chapter.id,
+                                page = firstVisiblePageIndex,
+                            ),
+                        )
+                    },
+                )
             }
         }
     }
@@ -669,6 +609,90 @@ fun ChapterPreviewScreen(
                     )
                 },
             )
+        }
+    }
+}
+
+@Composable
+fun ChapterPreviewBottomBar(
+    columns: Int,
+    previousChapterName: String?,
+    nextChapterName: String?,
+    previousEnabled: Boolean,
+    nextEnabled: Boolean,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onColumnsChange: (Int) -> Unit,
+    onRead: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        tonalElevation = 3.dp,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            IconButton(
+                onClick = onPrevious,
+                enabled = previousEnabled,
+                modifier = Modifier.size(36.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.ChevronLeft,
+                    contentDescription = previousChapterName,
+                )
+            }
+            Text(
+                text = "$columns×",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.width(24.dp),
+            )
+            Slider(
+                value = columns,
+                onValueChange = onColumnsChange,
+                valueRange = MIN_COLUMNS..MAX_COLUMNS,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(32.dp),
+            )
+            IconButton(
+                onClick = onNext,
+                enabled = nextEnabled,
+                modifier = Modifier.size(36.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.ChevronRight,
+                    contentDescription = nextChapterName,
+                )
+            }
+            Spacer(modifier = Modifier.width(2.dp))
+            Button(
+                onClick = onRead,
+                shape = RoundedCornerShape(percent = 50),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                modifier = Modifier.height(36.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.MenuBook,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = stringResource(KMR.strings.chapter_preview_read),
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }

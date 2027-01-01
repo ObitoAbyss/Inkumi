@@ -1111,4 +1111,6 @@
   <string name="set_categories_ok_count">OK (%1$d)</string>
   <string name="action_duplicate_subcategory">Duplicate subcategory</string>
   <string name="category_manager_duplicated_snackbar">Duplicated %1$s</string>
+  <string name="chapter_preview_title">Chapter Preview</string>
+  <string name="chapter_preview_read">Read</string>
 </resources>
