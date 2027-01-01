@@ -1,5 +1,6 @@
 package eu.kanade.presentation.category.components
 
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -54,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -117,6 +119,10 @@ fun ReorderableCollectionItemScope.CategoryListItem(
     val cardScale by animateFloatAsState(
         targetValue = if (isDragging) 1.02f else 1f,
         label = "CategoryCardDragScale",
+    )
+    val dragElevation by animateDpAsState(
+        targetValue = if (isDragging) 8.dp else 0.dp,
+        label = "category_drag_elevation",
     )
     val cardShape = remember(isTopLevel) {
         RoundedCornerShape(if (isTopLevel) 16.dp else 14.dp)
@@ -223,6 +229,7 @@ fun ReorderableCollectionItemScope.CategoryListItem(
         SwipeableActionsBox(
             modifier = Modifier
                 .weight(1f)
+                .shadow(elevation = dragElevation, shape = cardShape, clip = false)
                 .clip(cardShape),
             startActions = listOfNotNull(swipeHideAction),
             swipeThreshold = 96.dp,
@@ -234,7 +241,6 @@ fun ReorderableCollectionItemScope.CategoryListItem(
                 color = containerColor,
                 contentColor = contentColor,
                 border = border,
-                shadowElevation = if (isDragging) 8.dp else 0.dp,
             ) {
                 Row(
                     modifier = Modifier
