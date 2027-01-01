@@ -1,8 +1,15 @@
 package eu.kanade.presentation.category.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,6 +68,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,7 +78,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -89,6 +99,7 @@ import eu.kanade.tachiyomi.ui.category.categorySortOrderOf
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import tachiyomi.core.common.preference.CheckboxState
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.category.model.CategorySortOrder
@@ -780,6 +791,19 @@ private fun FloatingCategorySheet(
     maxHeight: Dp,
     content: @Composable () -> Unit,
 ) {
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val offsetY = remember { Animatable(0f) }
+    val dismissThresholdPx = remember(density) { with(density) { 110.dp.toPx() } }
+    val dismissTargetPx = remember(density, maxHeight) {
+        with(density) { maxHeight.toPx() } + dismissThresholdPx
+    }
+    val dragState = rememberDraggableState { delta ->
+        scope.launch {
+            offsetY.snapTo((offsetY.value + delta).coerceAtLeast(0f))
+        }
+    }
+
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -803,7 +827,8 @@ private fun FloatingCategorySheet(
                     .navigationBarsPadding()
                     .imePadding()
                     .padding(horizontal = 12.dp, vertical = 16.dp)
-                    .heightIn(max = maxHeight),
+                    .heightIn(max = maxHeight)
+                    .graphicsLayer { translationY = offsetY.value },
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 tonalElevation = 3.dp,
@@ -814,7 +839,32 @@ private fun FloatingCategorySheet(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 8.dp, bottom = 2.dp),
+                            .height(24.dp)
+                            .draggable(
+                                state = dragState,
+                                orientation = Orientation.Vertical,
+                                onDragStopped = { velocity ->
+                                    if (offsetY.value >= dismissThresholdPx || velocity >= 900f) {
+                                        scope.launch {
+                                            offsetY.animateTo(
+                                                targetValue = dismissTargetPx,
+                                                animationSpec = tween(durationMillis = 180),
+                                            )
+                                            onDismissRequest()
+                                        }
+                                    } else {
+                                        scope.launch {
+                                            offsetY.animateTo(
+                                                targetValue = 0f,
+                                                animationSpec = spring(
+                                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                                    stiffness = Spring.StiffnessMedium,
+                                                ),
+                                            )
+                                        }
+                                    }
+                                },
+                            ),
                         contentAlignment = Alignment.Center,
                     ) {
                         Surface(
