@@ -541,7 +541,25 @@ internal data class SetCategoryRow(
     val isTopLevel: Boolean,
     val subCount: Int = 0,
     val collapsed: Boolean = false,
+    val isLastSub: Boolean = false,
 )
+
+/**
+ * Returns unchecked (or [CheckboxState.TriState.None]) parent category ids that will be
+ * auto-included via [withAncestorChain] because at least one of their descendants is
+ * checked or included.
+ */
+internal fun computeAutoIncludedParentIds(selection: List<CheckboxState<Category>>): Set<Long> {
+    if (selection.isEmpty()) return emptySet()
+    val parentIdById = selection.associate { it.value.id to it.value.parentId }
+    val allIncluded = selection
+        .filter { it is CheckboxState.State.Checked || it is CheckboxState.TriState.Include }
+        .flatMapTo(mutableSetOf()) { it.value.id.withAncestorChain(parentIdById) }
+    val uncheckedIds = selection
+        .filter { it is CheckboxState.State.None || it is CheckboxState.TriState.None }
+        .mapTo(mutableSetOf()) { it.value.id }
+    return allIncluded.intersect(uncheckedIds)
+}
 
 /**
  * Flattens [selection] into dialog rows: every root followed by its subcategories, both
@@ -576,7 +594,15 @@ internal fun buildSetCategoryRows(
                 val collapsed = parent.id in collapsedIds && subs.isNotEmpty()
                 add(SetCategoryRow(byId.getValue(parent.id), isTopLevel = true, subCount = subs.size, collapsed = collapsed))
                 if (!collapsed) {
-                    subs.forEach { add(SetCategoryRow(byId.getValue(it.id), isTopLevel = false)) }
+                    subs.forEachIndexed { index, sub ->
+                        add(
+                            SetCategoryRow(
+                                state = byId.getValue(sub.id),
+                                isTopLevel = false,
+                                isLastSub = index == subs.lastIndex,
+                            ),
+                        )
+                    }
                 }
             } else {
                 // A root name match keeps the whole subtree visible for context; otherwise
@@ -585,8 +611,15 @@ internal fun buildSetCategoryRows(
                 val matching = subs.filter { it.name.contains(query, ignoreCase = true) }
                 if (parentMatches || matching.isNotEmpty()) {
                     add(SetCategoryRow(byId.getValue(parent.id), isTopLevel = true, subCount = subs.size))
-                    (if (parentMatches) subs else matching).forEach {
-                        add(SetCategoryRow(byId.getValue(it.id), isTopLevel = false))
+                    val visibleSubs = if (parentMatches) subs else matching
+                    visibleSubs.forEachIndexed { index, sub ->
+                        add(
+                            SetCategoryRow(
+                                state = byId.getValue(sub.id),
+                                isTopLevel = false,
+                                isLastSub = index == visibleSubs.lastIndex,
+                            ),
+                        )
                     }
                 }
             }

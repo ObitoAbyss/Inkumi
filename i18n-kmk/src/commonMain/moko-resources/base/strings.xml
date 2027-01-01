@@ -1103,4 +1103,10 @@
   <string name="category_manager_no_search_results">No matching categories</string>
   <string name="category_manager_select_visible">Select visible</string>
   <string name="category_manager_not_set">Not set</string>
+  <string name="set_categories_uncategorized">Uncategorized</string>
+  <string name="set_categories_mixed_count">%1$d mixed</string>
+  <string name="set_categories_selected_mixed">%1$d selected · %2$d mixed</string>
+  <string name="set_categories_auto_badge">Auto</string>
+  <string name="set_categories_mixed_badge">Mixed</string>
+  <string name="set_categories_ok_count">OK (%1$d)</string>
 </resources>
