@@ -691,8 +691,8 @@ fun RadioSelectorSearchable(
     selected: Int?,
     onSelectOption: (Int) -> Unit = {},
 ) {
-    BackHandler(enabled = !queryString.isNullOrBlank()) {
-        onChangeSearchQuery?.invoke("")
+    BackHandler(enabled = queryString != null) {
+        onChangeSearchQuery?.invoke(null)
     }
 
     Column(Modifier.verticalScroll(rememberScrollState())) {

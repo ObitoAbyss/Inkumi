@@ -29,13 +29,14 @@ data class TwoPaneSettingsScene<T : Any>(
     override val previousEntries: List<NavEntry<T>>,
     val firstEntry: NavEntry<T>,
     val secondEntry: NavEntry<T>,
+    val showDetailBackButton: Boolean = false,
 ) : Scene<T> {
     override val entries: List<NavEntry<T>> = listOf(firstEntry, secondEntry)
     override val content: @Composable (() -> Unit) = {
         TwoPanelBox(
             startContent = { firstEntry.Content() },
             endContent = {
-                CompositionLocalProvider(LocalBackButtonVisibility provides false) {
+                CompositionLocalProvider(LocalBackButtonVisibility provides showDetailBackButton) {
                     val slideDistance = rememberSlideDistance()
                     AnimatedContent(
                         targetState = secondEntry,
@@ -116,6 +117,7 @@ class TwoPaneSettingsSceneStrategy<T : Any>(val isTabletUi: Boolean) : SceneStra
             previousEntries = previousEntries,
             firstEntry = listEntry,
             secondEntry = detailEntry,
+            showDetailBackButton = listEntryIndex != entries.size - 2,
         )
     }
 }

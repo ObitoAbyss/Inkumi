@@ -124,8 +124,8 @@ private fun MigrateSourceList(
     var filterObsoleteSource by rememberSaveable { mutableStateOf(false) }
     val isHentaiEnabled = remember { globalAppGraph.exhPreferences.isHentaiEnabled().get() }
 
-    BackHandler(enabled = !state.searchQuery.isNullOrBlank()) {
-        onChangeSearchQuery("")
+    BackHandler(enabled = state.searchQuery != null) {
+        onChangeSearchQuery(null)
     }
 
     val layoutDirection = LocalLayoutDirection.current

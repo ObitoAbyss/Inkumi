@@ -79,8 +79,8 @@ fun SourcesScreen(
     // KMK -->
     val lazyListState = rememberLazyListState()
 
-    BackHandler(enabled = !state.searchQuery.isNullOrBlank()) {
-        onChangeSearchQuery("")
+    BackHandler(enabled = state.searchQuery != null) {
+        onChangeSearchQuery(null)
     }
     // KMK <--
 

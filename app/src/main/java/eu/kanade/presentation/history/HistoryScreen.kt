@@ -63,7 +63,13 @@ fun HistoryScreen(
     // KMK <--
 ) {
     // KMK -->
-    BackHandler(enabled = state.selectionMode, onBack = toggleSelectionMode)
+    BackHandler(enabled = state.selectionMode || state.searchQuery != null) {
+        if (state.selectionMode) {
+            toggleSelectionMode()
+        } else {
+            onSearchQueryChange(null)
+        }
+    }
     // KMK <--
 
     Scaffold(

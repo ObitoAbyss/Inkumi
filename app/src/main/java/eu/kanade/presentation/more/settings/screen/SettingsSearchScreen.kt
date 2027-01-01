@@ -1,5 +1,6 @@
 package eu.kanade.presentation.more.settings.screen
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -86,12 +87,15 @@ fun SettingsSearchScreen() {
     }
 
     val textFieldState = rememberTextFieldState()
+    BackHandler(enabled = textFieldState.text.isNotEmpty()) {
+        textFieldState.clearText()
+    }
     Scaffold(
         topBar = {
             Column {
                 TopAppBar(
                     navigationIcon = {
-                        val canPop = remember { backStack.size > 1 }
+                        val canPop = remember(backStack.size) { backStack.size > 1 }
                         if (canPop) {
                             IconButton(onClick = backStack::removeLastOrNull) {
                                 UpIcon()

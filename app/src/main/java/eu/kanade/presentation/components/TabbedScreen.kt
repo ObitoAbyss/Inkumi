@@ -15,8 +15,10 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -34,6 +36,8 @@ import kotlinx.coroutines.launch
 import tachiyomi.presentation.core.components.material.Scaffold
 import tachiyomi.presentation.core.components.material.TabText
 import tachiyomi.presentation.core.i18n.stringResource
+
+val LocalIsCurrentTab = compositionLocalOf { true }
 
 @Composable
 fun TabbedScreen(
@@ -147,10 +151,12 @@ fun TabbedScreen(
                 state = state,
                 verticalAlignment = Alignment.Top,
             ) { page ->
-                tabs[page].content(
-                    bottomOnlyPadding,
-                    snackbarHostState,
-                )
+                CompositionLocalProvider(LocalIsCurrentTab provides (state.currentPage == page)) {
+                    tabs[page].content(
+                        bottomOnlyPadding,
+                        snackbarHostState,
+                    )
+                }
             }
         }
     }

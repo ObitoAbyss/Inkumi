@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import eu.kanade.presentation.browse.ExtensionScreen
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.components.LocalIsCurrentTab
 import eu.kanade.presentation.components.TabContent
 import eu.kanade.tachiyomi.extension.model.Extension
 import eu.kanade.tachiyomi.util.system.isPackageInstalled
@@ -67,7 +68,7 @@ fun extensionsTab(
             ),
         ),
         content = { contentPadding, _ ->
-            BackHandler(enabled = state.searchQuery != null) {
+            BackHandler(enabled = LocalIsCurrentTab.current && state.searchQuery != null) {
                 extensionsScreenModel.search(null)
             }
             ExtensionScreen(
