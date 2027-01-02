@@ -134,8 +134,7 @@ enum class MangaCover(val ratio: Float) {
             .clip(shape)
             // KMK -->
             .alpha(if (succeed) alpha else 1f)
-            // Keep placeholder neutral until decoded so dominantCoverColors never flash solid before the image paints.
-            .background(if (succeed) (bgColor ?: CoverPlaceholderColor) else CoverPlaceholderColor)
+            .background(bgColor ?: CoverPlaceholderColor)
             // KMK <--
             .then(
                 if (onClick != null) {

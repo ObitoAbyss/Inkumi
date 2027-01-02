@@ -57,6 +57,7 @@ object MangaCoverMetadata {
         )
         MangaCover.coverRatioMap = loadedRatios
         MangaCover.dominantCoverColorMap = loadedColors
+        MangaCover.notifyCoverColorsUpdated()
         // Seeded from what was just restored so the first savePrefs() after a load is a no-op.
         // Left null instead, the very first ON_PAUSE would rewrite both prefs byte-for-byte with
         // the values load() only just read.

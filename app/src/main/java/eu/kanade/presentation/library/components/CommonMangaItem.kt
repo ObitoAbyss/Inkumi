@@ -118,8 +118,9 @@ fun MangaCompactGridItem(
     val displayTitle = if (shouldCensor && title != null) stringResource(KMR.strings.censored_title) else title
     val colorRevision by DomainMangaCover.coverColorRevision.collectFlowAsState()
     val dominantColors = remember(coverData.mangaId, colorRevision) { coverData.dominantCoverColors }
-    val bgColor = dominantColors?.first?.let { Color(it) }.takeIf { libraryColored && !shouldCensor }
-    val onBgColor = dominantColors?.second.takeIf { libraryColored && !shouldCensor }
+    val preloadLibraryColor by globalAppGraph.uiPreferences.preloadLibraryColor().collectAsState()
+    val bgColor = dominantColors?.first?.let { Color(it) }.takeIf { libraryColored && preloadLibraryColor && !shouldCensor }
+    val onBgColor = dominantColors?.second.takeIf { libraryColored && preloadLibraryColor && !shouldCensor }
     val showCoverSpinner by globalAppGraph.uiPreferences.mangaInfoCoverLoadingSpinner().collectAsState()
     // KMK <--
     GridItemSelectable(
@@ -282,8 +283,9 @@ fun MangaComfortableGridItem(
     val coverIsWide = coverRatio.floatValue <= RatioSwitchToPanorama
     val colorRevision by DomainMangaCover.coverColorRevision.collectFlowAsState()
     val dominantColors = remember(coverData.mangaId, colorRevision) { coverData.dominantCoverColors }
-    val bgColor = dominantColors?.first?.let { Color(it) }.takeIf { libraryColored && !shouldCensor }
-    val onBgColor = dominantColors?.second.takeIf { libraryColored && !shouldCensor }
+    val preloadLibraryColor by globalAppGraph.uiPreferences.preloadLibraryColor().collectAsState()
+    val bgColor = dominantColors?.first?.let { Color(it) }.takeIf { libraryColored && preloadLibraryColor && !shouldCensor }
+    val onBgColor = dominantColors?.second.takeIf { libraryColored && preloadLibraryColor && !shouldCensor }
     val showCoverSpinner by globalAppGraph.uiPreferences.mangaInfoCoverLoadingSpinner().collectAsState()
     GridItemSelectable(
         isSelected = isSelected,
@@ -515,8 +517,9 @@ fun MangaListItem(
     val displayTitle = if (shouldCensor) stringResource(KMR.strings.censored_title) else title
     val colorRevision by DomainMangaCover.coverColorRevision.collectFlowAsState()
     val dominantColors = remember(coverData.mangaId, colorRevision) { coverData.dominantCoverColors }
-    val bgColor = dominantColors?.first?.let { Color(it) }.takeIf { libraryColored && !shouldCensor }
-    val onBgColor = dominantColors?.second.takeIf { libraryColored && !shouldCensor }
+    val preloadLibraryColor by globalAppGraph.uiPreferences.preloadLibraryColor().collectAsState()
+    val bgColor = dominantColors?.first?.let { Color(it) }.takeIf { libraryColored && preloadLibraryColor && !shouldCensor }
+    val onBgColor = dominantColors?.second.takeIf { libraryColored && preloadLibraryColor && !shouldCensor }
     val showCoverSpinner by globalAppGraph.uiPreferences.mangaInfoCoverLoadingSpinner().collectAsState()
     Row(
         modifier = modifier
