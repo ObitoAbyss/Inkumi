@@ -1,6 +1,16 @@
 // AM (DISCORD) -->
 package eu.kanade.presentation.more.settings.screen
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.PowerSettingsNew
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.SmartButton
+import androidx.compose.material.icons.outlined.Title
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.WebStories
 import eu.kanade.domain.connections.service.DiscordSettingKeys
 import eu.kanade.presentation.more.settings.PreferenceDependency
 import eu.kanade.presentation.more.settings.framework.SettingDefinition
@@ -33,18 +43,21 @@ object DiscordSettingsHost : SettingHost {
     val enableSwitch: SettingDefinition<Boolean> = switchSetting(
         key = DiscordSettingKeys.ENABLE,
         titleRes = KMR.strings.pref_enable_discord_rpc,
+        icon = Icons.Outlined.PowerSettingsNew,
     )
 
     val incognitoSwitch: SettingDefinition<Boolean> = switchSetting(
         key = DiscordSettingKeys.INCOGNITO,
         titleRes = KMR.strings.pref_discord_incognito,
         subtitleRes = KMR.strings.pref_discord_incognito_summary,
+        icon = Icons.Outlined.VisibilityOff,
     )
 
     val progressSwitch: SettingDefinition<Boolean> = switchSetting(
         key = DiscordSettingKeys.SHOW_PROGRESS,
         titleRes = KMR.strings.pref_discord_show_progress,
         subtitleRes = KMR.strings.pref_discord_show_progress_summary,
+        icon = Icons.AutoMirrored.Outlined.TrendingUp,
     )
 
     // KMK -->
@@ -53,6 +66,7 @@ object DiscordSettingsHost : SettingHost {
         titleRes = KMR.strings.pref_discord_show_page_progress,
         subtitleRes = KMR.strings.pref_discord_show_page_progress_summary,
         dependsOn = PreferenceDependency(showProgress),
+        icon = Icons.Outlined.WebStories,
     )
     // KMK <--
 
@@ -61,18 +75,21 @@ object DiscordSettingsHost : SettingHost {
         titleRes = KMR.strings.show_chapters_titles_title,
         subtitleRes = KMR.strings.show_chapters_titles_subtitle,
         dependsOn = PreferenceDependency(showProgress),
+        icon = Icons.Outlined.Title,
     )
 
     val timestampSwitch: SettingDefinition<Boolean> = switchSetting(
         key = DiscordSettingKeys.SHOW_TIMESTAMP,
         titleRes = KMR.strings.pref_discord_show_timestamp,
         subtitleRes = KMR.strings.pref_discord_show_timestamp_summary,
+        icon = Icons.Outlined.Schedule,
     )
 
     val buttonsSwitch: SettingDefinition<Boolean> = switchSetting(
         key = DiscordSettingKeys.SHOW_BUTTONS,
         titleRes = KMR.strings.pref_discord_show_buttons,
         subtitleRes = KMR.strings.pref_discord_show_buttons_summary,
+        icon = Icons.Outlined.SmartButton,
     )
 
     fun downloadButtonSwitch(showButtons: Preference<Boolean>): SettingDefinition<Boolean> = switchSetting(
@@ -80,6 +97,7 @@ object DiscordSettingsHost : SettingHost {
         titleRes = KMR.strings.pref_discord_show_download_button,
         subtitleRes = KMR.strings.pref_discord_show_download_button_summary,
         dependsOn = PreferenceDependency(showButtons),
+        icon = Icons.Outlined.Download,
     )
 
     fun discordButtonSwitch(showButtons: Preference<Boolean>): SettingDefinition<Boolean> = switchSetting(
@@ -87,6 +105,7 @@ object DiscordSettingsHost : SettingHost {
         titleRes = KMR.strings.pref_discord_show_discord_button,
         subtitleRes = KMR.strings.pref_discord_show_discord_button_summary,
         dependsOn = PreferenceDependency(showButtons),
+        icon = Icons.Outlined.Forum,
     )
 }
 // <-- AM (DISCORD)

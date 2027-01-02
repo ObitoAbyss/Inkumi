@@ -6,6 +6,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Javascript
+import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -105,21 +109,25 @@ data object SettingsNovelPluginsRoute : NavKey, SearchableRoute {
         val items = mutableListOf<Preference>()
         items += Preference.PreferenceItem.InfoPreference(
             title = stringResource(KMR.strings.pref_novel_plugins_summary),
+            icon = Icons.Outlined.Info,
         )
         items += Preference.PreferenceItem.TextPreference(
             title = stringResource(KMR.strings.novel_plugins_import),
             subtitle = stringResource(KMR.strings.novel_plugins_import_summary),
+            icon = Icons.Outlined.UploadFile,
             onClick = { importLauncher.launch("*/*") },
         )
         if (plugins.isEmpty()) {
             items += Preference.PreferenceItem.InfoPreference(
                 title = stringResource(KMR.strings.novel_plugins_empty),
+                icon = Icons.Outlined.Extension,
             )
         } else {
             plugins.forEach { plugin ->
                 items += Preference.PreferenceItem.TextPreference(
                     title = plugin.name,
                     subtitle = "${plugin.lang} · ${plugin.id} · v${plugin.version}",
+                    icon = Icons.Outlined.Javascript,
                     onClick = { pendingDelete = plugin },
                 )
             }

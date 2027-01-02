@@ -4,13 +4,23 @@ import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.NewReleases
+import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.RocketLaunch
+import androidx.compose.material.icons.outlined.SystemUpdateAlt
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,6 +33,8 @@ import androidx.compose.ui.unit.dp
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.presentation.components.AppBar
 import eu.kanade.presentation.more.LogoHeader
+import eu.kanade.presentation.more.settings.LocalPreferenceItemPosition
+import eu.kanade.presentation.more.settings.PreferenceItemPosition
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.tachiyomi.BuildConfig
 import eu.kanade.tachiyomi.data.updater.AppUpdateChecker
@@ -89,119 +101,144 @@ fun AboutScreen() {
                 LogoHeader()
             }
 
-            item {
-                TextPreferenceWidget(
-                    title = versionTitle,
-                    subtitle = getVersionName(withBuildDate = true),
-                    onPreferenceClick = {
-                        // KMK --> Copies the full device info block (the same one crash reports
-                        // lead with), not just the version line - bug reports kept arriving
-                        // without a device to reproduce on. Falls back to the version line when
-                        // the info cannot be built.
-                        val copied = try {
-                            globalAppGraph.crashLogUtil.getDebugInfo()
-                        } catch (_: Exception) {
-                            null
-                        } ?: getVersionName(withBuildDate = true)
-                        context.copyToClipboard(versionTitle, copied)
-                        // KMK <--
-                        val now = System.currentTimeMillis()
-                        val pruned = (versionTapTimes.filter { now - it < 60_000 } + now)
-                        versionTapTimes = pruned
-                        if (pruned.size >= 10) {
-                            // KMK --> The easter egg clears WebGpuHealth's dead-device strikes, so
-                            // a device that auto-fell-back to the legacy viewer has a way back
-                            // without reinstalling.
-                            val webgpuReset = eu.kanade.tachiyomi.ui.reader.viewer.webgpu.WebGpuHealth
-                                .resetStrikes(context)
-                            if (webgpuReset) {
-                                context.toast("WebGPU fallback reset")
-                            }
-                            // KMK <--
-                        }
-                    },
-                )
-            }
-
-            if (updaterEnabled) {
-                item {
+            val aboutItems = buildList<@Composable () -> Unit> {
+                add {
                     TextPreferenceWidget(
-                        title = stringResource(MR.strings.check_for_updates),
-                        widget = {
-                            AnimatedVisibility(visible = isCheckingUpdates) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(28.dp),
-                                    strokeWidth = 3.dp,
-                                )
+                        title = versionTitle,
+                        subtitle = getVersionName(withBuildDate = true),
+                        icon = Icons.Outlined.Info,
+                        onPreferenceClick = {
+                            // KMK --> Copies the full device info block (the same one crash reports
+                            // lead with), not just the version line - bug reports kept arriving
+                            // without a device to reproduce on. Falls back to the version line when
+                            // the info cannot be built.
+                            val copied = try {
+                                globalAppGraph.crashLogUtil.getDebugInfo()
+                            } catch (_: Exception) {
+                                null
+                            } ?: getVersionName(withBuildDate = true)
+                            context.copyToClipboard(versionTitle, copied)
+                            // KMK <--
+                            val now = System.currentTimeMillis()
+                            val pruned = (versionTapTimes.filter { now - it < 60_000 } + now)
+                            versionTapTimes = pruned
+                            if (pruned.size >= 10) {
+                                // KMK --> The easter egg clears WebGpuHealth's dead-device strikes, so
+                                // a device that auto-fell-back to the legacy viewer has a way back
+                                // without reinstalling.
+                                val webgpuReset = eu.kanade.tachiyomi.ui.reader.viewer.webgpu.WebGpuHealth
+                                    .resetStrikes(context)
+                                if (webgpuReset) {
+                                    context.toast("WebGPU fallback reset")
+                                }
+                                // KMK <--
                             }
                         },
-                        onPreferenceClick = {
-                            if (!isCheckingUpdates) {
-                                scope.launch {
-                                    isCheckingUpdates = true
+                    )
+                }
 
-                                    checkVersion(
-                                        context = context,
-                                        onAvailableUpdate = { result ->
-                                            val updateScreen = NewUpdateRoute(
-                                                versionName = result.release.version,
-                                                changelogInfo = result.release.info,
-                                                releaseLink = result.release.releaseLink,
-                                                downloadLink = result.release.downloadLink,
-                                            )
-                                            backStack.add(updateScreen)
-                                        },
-                                        onFinish = {
-                                            isCheckingUpdates = false
-                                        },
+                if (updaterEnabled) {
+                    add {
+                        TextPreferenceWidget(
+                            title = stringResource(MR.strings.check_for_updates),
+                            icon = Icons.Outlined.SystemUpdateAlt,
+                            widget = {
+                                AnimatedVisibility(visible = isCheckingUpdates) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(28.dp),
+                                        strokeWidth = 3.dp,
                                     )
                                 }
-                            }
-                        },
-                    )
+                            },
+                            onPreferenceClick = {
+                                if (!isCheckingUpdates) {
+                                    scope.launch {
+                                        isCheckingUpdates = true
+
+                                        checkVersion(
+                                            context = context,
+                                            onAvailableUpdate = { result ->
+                                                val updateScreen = NewUpdateRoute(
+                                                    versionName = result.release.version,
+                                                    changelogInfo = result.release.info,
+                                                    releaseLink = result.release.releaseLink,
+                                                    downloadLink = result.release.downloadLink,
+                                                )
+                                                backStack.add(updateScreen)
+                                            },
+                                            onFinish = {
+                                                isCheckingUpdates = false
+                                            },
+                                        )
+                                    }
+                                }
+                            },
+                        )
+                    }
                 }
-            }
 
-            item {
-                TextPreferenceWidget(
-                    title = stringResource(MR.strings.whats_new),
-                    onPreferenceClick = { uriHandler.openUri(RELEASE_URL) },
-                )
-            }
-
-            if (isReleaseBuildType || isDebugBuildType) {
-                item {
+                add {
                     TextPreferenceWidget(
-                        title = stringResource(KMR.strings.whats_coming),
-                        onPreferenceClick = {
-                            backStack.add(RoadmapRoute)
-                        },
+                        title = stringResource(MR.strings.whats_new),
+                        icon = Icons.Outlined.NewReleases,
+                        onPreferenceClick = { uriHandler.openUri(RELEASE_URL) },
+                    )
+                }
+
+                if (isReleaseBuildType || isDebugBuildType) {
+                    add {
+                        TextPreferenceWidget(
+                            title = stringResource(KMR.strings.whats_coming),
+                            icon = Icons.Outlined.RocketLaunch,
+                            onPreferenceClick = {
+                                backStack.add(RoadmapRoute)
+                            },
+                        )
+                    }
+                }
+
+                add {
+                    TextPreferenceWidget(
+                        title = stringResource(MR.strings.help_translate),
+                        icon = Icons.Outlined.Translate,
+                        // INKUMI: Keep UI ready until an Inkumi translation project URL is configured.
+                        onPreferenceClick = {},
+                    )
+                }
+
+                add {
+                    TextPreferenceWidget(
+                        title = stringResource(MR.strings.licenses),
+                        icon = Icons.Outlined.Description,
+                        onPreferenceClick = { backStack.add(OpenSourceLicensesRoute) },
+                    )
+                }
+
+                add {
+                    TextPreferenceWidget(
+                        title = stringResource(MR.strings.privacy_policy),
+                        icon = Icons.Outlined.PrivacyTip,
+                        // INKUMI: Keep UI ready until an Inkumi privacy policy URL is configured.
+                        onPreferenceClick = {},
                     )
                 }
             }
-            // KMK <--
 
-            item {
-                TextPreferenceWidget(
-                    title = stringResource(MR.strings.help_translate),
-                    // INKUMI: Keep UI ready until an Inkumi translation project URL is configured.
-                    onPreferenceClick = {},
-                )
-            }
-
-            item {
-                TextPreferenceWidget(
-                    title = stringResource(MR.strings.licenses),
-                    onPreferenceClick = { backStack.add(OpenSourceLicensesRoute) },
-                )
-            }
-
-            item {
-                TextPreferenceWidget(
-                    title = stringResource(MR.strings.privacy_policy),
-                    // INKUMI: Keep UI ready until an Inkumi privacy policy URL is configured.
-                    onPreferenceClick = {},
-                )
+            aboutItems.forEachIndexed { index, row ->
+                val position = when {
+                    aboutItems.size == 1 -> PreferenceItemPosition.Single
+                    index == 0 -> PreferenceItemPosition.First
+                    index == aboutItems.lastIndex -> PreferenceItemPosition.Last
+                    else -> PreferenceItemPosition.Middle
+                }
+                item {
+                    CompositionLocalProvider(LocalPreferenceItemPosition provides position) {
+                        row()
+                    }
+                    if (index != aboutItems.lastIndex) {
+                        Spacer(modifier = Modifier.height(3.dp))
+                    }
+                }
             }
 
             item {

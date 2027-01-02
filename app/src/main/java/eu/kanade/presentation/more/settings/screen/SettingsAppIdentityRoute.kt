@@ -2,6 +2,7 @@ package eu.kanade.presentation.more.settings.screen
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +28,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
@@ -73,34 +76,62 @@ data object SettingsAppIdentityRoute : NavKey, SearchableRoute {
                     Preference.PreferenceItem.CustomPreference(
                         title = stringResource(KMR.strings.pref_app_icon_section),
                         content = {
-                            Column(
+                            Surface(
+                                shape = RoundedCornerShape(24.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = PrefsHorizontalPadding, vertical = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                    .padding(horizontal = PrefsHorizontalPadding, vertical = 4.dp),
                             ) {
-                                Text(
-                                    text = stringResource(KMR.strings.pref_app_icon_summary),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                IconChoiceGrid(
-                                    icons = manager.builtInIcons,
-                                    selectedIconId = activeIcon.id,
-                                    onIconClick = { icon ->
-                                        scope.launch {
-                                            val applied = withContext(Dispatchers.IO) {
-                                                manager.apply(icon)
-                                            }
-                                            if (applied) {
-                                                iconTick++
-                                                context.toast(KMR.strings.pref_app_icon_applied)
-                                            } else {
-                                                context.toast(KMR.strings.pref_app_icon_failed)
-                                            }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(40.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(MaterialTheme.colorScheme.primaryContainer),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Apps,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.size(22.dp),
+                                            )
                                         }
-                                    },
-                                )
+                                        Text(
+                                            text = stringResource(KMR.strings.pref_app_icon_summary),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                    IconChoiceGrid(
+                                        icons = manager.builtInIcons,
+                                        selectedIconId = activeIcon.id,
+                                        onIconClick = { icon ->
+                                            scope.launch {
+                                                val applied = withContext(Dispatchers.IO) {
+                                                    manager.apply(icon)
+                                                }
+                                                if (applied) {
+                                                    iconTick++
+                                                    context.toast(KMR.strings.pref_app_icon_applied)
+                                                } else {
+                                                    context.toast(KMR.strings.pref_app_icon_failed)
+                                                }
+                                            }
+                                        },
+                                    )
+                                }
                             }
                         },
                     ),
@@ -153,14 +184,16 @@ private fun IconChoice(
         }.getOrNull()
     }
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         color = if (selected) {
             MaterialTheme.colorScheme.primaryContainer
         } else {
-            MaterialTheme.colorScheme.surfaceVariant
+            MaterialTheme.colorScheme.surfaceContainerHigh
         },
         border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-        modifier = modifier.clickable(onClick = onClick),
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick),
     ) {
         Column(
             modifier = Modifier.padding(vertical = 12.dp, horizontal = 8.dp),

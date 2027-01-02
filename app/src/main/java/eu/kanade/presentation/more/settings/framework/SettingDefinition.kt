@@ -3,6 +3,7 @@ package eu.kanade.presentation.more.settings.framework
 // KMK -->
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.vector.ImageVector
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.PreferenceDependency
@@ -76,6 +77,7 @@ fun switchSetting(
     // KMK -->
     dependsOn: PreferenceDependency? = null,
     grayOut: Boolean = false,
+    icon: ImageVector? = null,
     // KMK <--
 ): SettingDefinition<Boolean> {
     return SettingDefinition(
@@ -92,6 +94,7 @@ fun switchSetting(
                 // KMK -->
                 dependsOn = dependsOn,
                 grayOut = grayOut,
+                icon = icon,
                 // KMK <--
             )
         },
@@ -108,6 +111,7 @@ fun editTextSetting(
     // KMK -->
     dependsOn: PreferenceDependency? = null,
     grayOut: Boolean = false,
+    icon: ImageVector? = null,
     // KMK <--
 ): SettingDefinition<String> {
     return SettingDefinition(
@@ -126,6 +130,7 @@ fun editTextSetting(
                 // KMK -->
                 dependsOn = dependsOn,
                 grayOut = grayOut,
+                icon = icon,
                 // KMK <--
             )
         },

@@ -11,7 +11,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.DoneAll
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.SyncAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -162,10 +169,12 @@ data object SettingsTrackingRoute : NavKey, SearchableRoute {
             Preference.PreferenceItem.SwitchPreference(
                 preference = trackPreferences.trackOnAddingToLibrary(),
                 title = stringResource(KMR.strings.pref_track_on_add_library),
+                icon = Icons.Outlined.BookmarkAdd,
             ),
             Preference.PreferenceItem.SwitchPreference(
                 preference = trackPreferences.autoUpdateTrack(),
                 title = stringResource(MR.strings.pref_auto_update_manga_sync),
+                icon = Icons.Outlined.Sync,
             ),
             Preference.PreferenceItem.ListPreference(
                 preference = trackPreferences.autoUpdateTrackOnMarkRead(),
@@ -173,16 +182,19 @@ data object SettingsTrackingRoute : NavKey, SearchableRoute {
                     .associateWith { stringResource(it.titleRes) }
                     .toPersistentMap(),
                 title = stringResource(MR.strings.pref_auto_update_manga_on_mark_read),
+                icon = Icons.Outlined.DoneAll,
             ),
             // KMK -->
             Preference.PreferenceItem.SwitchPreference(
                 preference = trackPreferences.autoSyncProgressFromTrackers(),
                 title = stringResource(KMR.strings.pref_auto_sync_progress_from_trackers),
+                icon = Icons.Outlined.SyncAlt,
             ),
             Preference.PreferenceItem.SwitchPreference(
                 preference = trackPreferences.deleteTrackRecordsOnLogout(),
                 title = stringResource(KMR.strings.pref_delete_track_records_on_logout),
                 subtitle = stringResource(KMR.strings.pref_delete_track_records_on_logout_summary),
+                icon = Icons.Outlined.DeleteSweep,
             ),
             // KMK <--
             // SY -->
@@ -190,6 +202,7 @@ data object SettingsTrackingRoute : NavKey, SearchableRoute {
                 preference = trackPreferences.resolveUsingSourceMetadata(),
                 title = stringResource(SYMR.strings.pref_tracker_resolve_using_source_metadata),
                 subtitle = stringResource(SYMR.strings.pref_tracker_resolve_using_source_metadata_summary),
+                icon = Icons.Outlined.AutoAwesome,
             ),
             // SY <--
             Preference.PreferenceGroup(
@@ -272,7 +285,12 @@ data object SettingsTrackingRoute : NavKey, SearchableRoute {
                                 },
                                 // KMK <--
                             )
-                        } + listOf(Preference.PreferenceItem.InfoPreference(stringResource(MR.strings.tracking_info)))
+                        } + listOf(
+                            Preference.PreferenceItem.InfoPreference(
+                                title = stringResource(MR.strings.tracking_info),
+                                icon = Icons.Outlined.Info,
+                            ),
+                        )
                     ).toImmutableList(),
             ),
             Preference.PreferenceGroup(
@@ -293,7 +311,12 @@ data object SettingsTrackingRoute : NavKey, SearchableRoute {
                                 },
                                 // KMK <--
                             )
-                        } + listOf(Preference.PreferenceItem.InfoPreference(enhancedTrackerInfo))
+                        } + listOf(
+                            Preference.PreferenceItem.InfoPreference(
+                                title = enhancedTrackerInfo,
+                                icon = Icons.Outlined.Info,
+                            ),
+                        )
                     ).toImmutableList(),
             ),
         )

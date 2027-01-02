@@ -1,6 +1,16 @@
 package eu.kanade.presentation.more.settings.screen.debug
 
 import android.os.Build
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Android
+import androidx.compose.material.icons.outlined.Backup
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.WorkHistory
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
@@ -36,10 +46,12 @@ fun DebugInfoScreen() {
             listOf(
                 Preference.PreferenceItem.TextPreference(
                     title = WorkerInfoRoute.TITLE,
+                    icon = Icons.Outlined.WorkHistory,
                     onClick = { backStack.add(WorkerInfoRoute) },
                 ),
                 Preference.PreferenceItem.TextPreference(
                     title = BackupSchemaRoute.TITLE,
+                    icon = Icons.Outlined.Backup,
                     onClick = { backStack.add(BackupSchemaRoute) },
                 ),
                 getAppInfoGroup(),
@@ -57,15 +69,18 @@ private fun getAppInfoGroup(): Preference.PreferenceGroup {
             Preference.PreferenceItem.TextPreference(
                 title = "Version",
                 subtitle = getVersionName(false),
+                icon = Icons.Outlined.Info,
             ),
             Preference.PreferenceItem.TextPreference(
                 title = "Build time",
                 subtitle = getFormattedBuildTime(),
+                icon = Icons.Outlined.Schedule,
             ),
             getProfileVerifierPreference(),
             Preference.PreferenceItem.TextPreference(
                 title = "WebView version",
                 subtitle = getWebViewVersion(),
+                icon = Icons.Outlined.Language,
             ),
         ),
     )
@@ -99,6 +114,7 @@ private fun getProfileVerifierPreference(): Preference.PreferenceItem.TextPrefer
     return Preference.PreferenceItem.TextPreference(
         title = "Profile compilation status",
         subtitle = status,
+        icon = Icons.Outlined.Speed,
     )
 }
 
@@ -108,6 +124,7 @@ private fun getDeviceInfoGroup(): Preference.PreferenceGroup {
             Preference.PreferenceItem.TextPreference(
                 title = "Model",
                 subtitle = "${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE})",
+                icon = Icons.Outlined.PhoneAndroid,
             ),
         )
 
@@ -116,6 +133,7 @@ private fun getDeviceInfoGroup(): Preference.PreferenceGroup {
                 Preference.PreferenceItem.TextPreference(
                     title = "OneUI version",
                     subtitle = "${DeviceUtil.oneUiVersion}",
+                    icon = Icons.Outlined.Build,
                 ),
             )
         } else if (DeviceUtil.miuiMajorVersion != null) {
@@ -123,6 +141,7 @@ private fun getDeviceInfoGroup(): Preference.PreferenceGroup {
                 Preference.PreferenceItem.TextPreference(
                     title = "MIUI version",
                     subtitle = "${DeviceUtil.miuiMajorVersion}",
+                    icon = Icons.Outlined.Build,
                 ),
             )
         }
@@ -138,6 +157,7 @@ private fun getDeviceInfoGroup(): Preference.PreferenceGroup {
             Preference.PreferenceItem.TextPreference(
                 title = "Android version",
                 subtitle = "$androidVersion (${Build.DISPLAY})",
+                icon = Icons.Outlined.Android,
             ),
         )
     }

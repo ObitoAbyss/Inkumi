@@ -2,6 +2,31 @@ package eu.kanade.presentation.more.settings.screen
 
 import android.webkit.WebStorage
 import android.webkit.WebView
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.AltRoute
+import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.Campaign
+import androidx.compose.material.icons.outlined.CleaningServices
+import androidx.compose.material.icons.outlined.Cookie
+import androidx.compose.material.icons.outlined.DataSaverOn
+import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.FilterBAndW
+import androidx.compose.material.icons.outlined.GifBox
+import androidx.compose.material.icons.outlined.HighQuality
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.MonitorHeart
+import androidx.compose.material.icons.outlined.NetworkCheck
+import androidx.compose.material.icons.outlined.RestartAlt
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.outlined.Transform
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.WebAssetOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -74,6 +99,7 @@ internal fun getNetworkGroup(
         preferenceItems = persistentListOf(
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(MR.strings.pref_clear_cookies),
+                icon = Icons.Outlined.Cookie,
                 onClick = {
                     networkHelper.cookieJar.removeAll()
                     context.toast(MR.strings.cookies_cleared)
@@ -81,6 +107,7 @@ internal fun getNetworkGroup(
             ),
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(MR.strings.pref_clear_webview_data),
+                icon = Icons.Outlined.WebAssetOff,
                 onClick = {
                     try {
                         WebView(context).run {
@@ -118,6 +145,7 @@ internal fun getNetworkGroup(
                     PREF_DOH_SHECAN to "Shecan",
                 ),
                 title = stringResource(MR.strings.pref_dns_over_https),
+                icon = Icons.Outlined.Dns,
                 onValueChanged = {
                     context.toast(MR.strings.requires_app_restart)
                     true
@@ -137,10 +165,12 @@ internal fun getNetworkGroup(
                     }
                     true
                 },
+                icon = Icons.Outlined.Badge,
             ),
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(MR.strings.pref_reset_user_agent_string),
                 enabled = remember(userAgent) { userAgent != userAgentPref.defaultValue() },
+                icon = Icons.Outlined.RestartAlt,
                 onClick = {
                     userAgentPref.delete()
                     context.toast(MR.strings.requires_app_restart)
@@ -151,6 +181,7 @@ internal fun getNetworkGroup(
                 preference = enableFlareSolverrPref,
                 title = stringResource(KMR.strings.pref_enable_flare_solverr),
                 subtitle = stringResource(KMR.strings.pref_enable_flare_solverr_summary),
+                icon = Icons.Outlined.Security,
             ),
             Preference.PreferenceItem.EditTextPreference(
                 preference = flareSolverrUrlPref,
@@ -158,11 +189,13 @@ internal fun getNetworkGroup(
                 enabled = enableFlareSolverr,
                 subtitle = stringResource(KMR.strings.pref_flare_solverr_url_summary),
                 onValueChanged = { it.trim().toHttpUrlOrNull() != null },
+                icon = Icons.Outlined.Link,
             ),
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(KMR.strings.pref_test_flare_solverr_and_update_user_agent),
                 enabled = enableFlareSolverr,
                 subtitle = stringResource(KMR.strings.pref_test_flare_solverr_and_update_user_agent_summary),
+                icon = Icons.Outlined.NetworkCheck,
                 onClick = {
                     scope.launch {
                         testFlareSolverrAndUpdateUserAgent(userAgentPref, context)
@@ -174,6 +207,7 @@ internal fun getNetworkGroup(
                 preference = networkPreferences.showCloudflareBypassBanner,
                 title = stringResource(KMR.strings.pref_cloudflare_bypass_banner),
                 subtitle = stringResource(KMR.strings.pref_cloudflare_bypass_banner_summary),
+                icon = Icons.Outlined.Campaign,
             ),
             // KMK <--
         ),
@@ -221,6 +255,7 @@ internal fun getDataSaverGroup(): Preference.PreferenceGroup {
                 ),
                 title = stringResource(SYMR.strings.data_saver),
                 subtitle = stringResource(SYMR.strings.data_saver_summary),
+                icon = Icons.Outlined.DataSaverOn,
             ),
             Preference.PreferenceItem.EditTextPreference(
                 preference = sourcePreferences.dataSaverServer(),
@@ -230,6 +265,7 @@ internal fun getDataSaverGroup(): Preference.PreferenceGroup {
                     sourcePreferences.dataSaver(),
                     expected = DataSaver.BANDWIDTH_HERO,
                 ),
+                icon = Icons.Outlined.Link,
             ),
             Preference.PreferenceItem.SwitchPreference(
                 preference = sourcePreferences.dataSaverDownloader(),
@@ -239,6 +275,7 @@ internal fun getDataSaverGroup(): Preference.PreferenceGroup {
                     expected = DataSaver.NONE,
                     invert = true,
                 ),
+                icon = Icons.Outlined.Download,
             ),
             Preference.PreferenceItem.SwitchPreference(
                 preference = sourcePreferences.dataSaverIgnoreJpeg(),
@@ -248,6 +285,7 @@ internal fun getDataSaverGroup(): Preference.PreferenceGroup {
                     expected = DataSaver.NONE,
                     invert = true,
                 ),
+                icon = Icons.Outlined.Image,
             ),
             Preference.PreferenceItem.SwitchPreference(
                 preference = sourcePreferences.dataSaverIgnoreGif(),
@@ -257,6 +295,7 @@ internal fun getDataSaverGroup(): Preference.PreferenceGroup {
                     expected = DataSaver.NONE,
                     invert = true,
                 ),
+                icon = Icons.Outlined.GifBox,
             ),
             Preference.PreferenceItem.ListPreference(
                 preference = sourcePreferences.dataSaverImageQuality(),
@@ -272,6 +311,7 @@ internal fun getDataSaverGroup(): Preference.PreferenceGroup {
                 ).associateBy { it.trimEnd('%').toInt() }.toImmutableMap(),
                 title = stringResource(SYMR.strings.data_saver_image_quality),
                 subtitle = stringResource(SYMR.strings.data_saver_image_quality_summary),
+                icon = Icons.Outlined.HighQuality,
                 dependsOn = PreferenceDependency(
                     sourcePreferences.dataSaver(),
                     expected = DataSaver.NONE,
@@ -294,6 +334,7 @@ internal fun getDataSaverGroup(): Preference.PreferenceGroup {
                         expected = DataSaver.NONE,
                         invert = true,
                     ),
+                    icon = Icons.Outlined.Transform,
                 )
             },
             Preference.PreferenceItem.SwitchPreference(
@@ -303,6 +344,7 @@ internal fun getDataSaverGroup(): Preference.PreferenceGroup {
                     sourcePreferences.dataSaver(),
                     expected = DataSaver.BANDWIDTH_HERO,
                 ),
+                icon = Icons.Outlined.FilterBAndW,
             ),
         ),
     )
@@ -327,6 +369,7 @@ internal fun getDeveloperToolsGroup(): Preference.PreferenceGroup {
                 onValueChanged = {
                     true
                 },
+                icon = Icons.Outlined.VisibilityOff,
             ),
             Preference.PreferenceItem.SwitchPreference(
                 preference = sourcePreferences.enableSourceBlacklist(),
@@ -335,17 +378,20 @@ internal fun getDeveloperToolsGroup(): Preference.PreferenceGroup {
                     SYMR.strings.enable_source_blacklist_summary,
                     stringResource(MR.strings.app_name),
                 ),
+                icon = Icons.Outlined.Block,
             ),
             // KMK -->
             Preference.PreferenceItem.SwitchPreference(
                 preference = sourcePreferences.extensionWatchdogEnabled(),
                 title = stringResource(KMR.strings.ext_watchdog_enabled),
                 subtitle = stringResource(KMR.strings.ext_watchdog_enabled_summary),
+                icon = Icons.Outlined.MonitorHeart,
             ),
             Preference.PreferenceItem.SwitchPreference(
                 preference = sourcePreferences.extensionErrorTextEnabled(),
                 title = stringResource(KMR.strings.ext_error_text_enabled),
                 subtitle = stringResource(KMR.strings.ext_error_text_enabled_summary),
+                icon = Icons.Outlined.ErrorOutline,
             ),
             Preference.PreferenceItem.SwitchPreference(
                 // KMK --> The switch the app was left without after the delegated sources were
@@ -363,6 +409,7 @@ internal fun getDeveloperToolsGroup(): Preference.PreferenceGroup {
                     context.toast(MR.strings.requires_app_restart)
                     true
                 },
+                icon = Icons.AutoMirrored.Outlined.AltRoute,
             ),
             // KMK <--
             Preference.PreferenceItem.ListPreference(
@@ -376,6 +423,7 @@ internal fun getDeveloperToolsGroup(): Preference.PreferenceGroup {
                 }.toMap().toImmutableMap(),
                 title = stringResource(SYMR.strings.log_level),
                 subtitle = stringResource(SYMR.strings.log_level_summary),
+                icon = Icons.Outlined.BugReport,
             ),
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(SYMR.strings.open_debug_menu),
@@ -385,6 +433,7 @@ internal fun getDeveloperToolsGroup(): Preference.PreferenceGroup {
                         HtmlCompat.FROM_HTML_MODE_COMPACT,
                     ).toAnnotatedString()
                 },
+                icon = Icons.Outlined.Terminal,
                 onClick = { backStack.add(SettingsDebugRoute) },
             ),
         ),

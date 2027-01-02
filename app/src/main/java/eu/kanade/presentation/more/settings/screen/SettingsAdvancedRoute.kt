@@ -4,6 +4,18 @@ import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Article
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.BatteryAlert
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.HealthAndSafety
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.RestartAlt
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
@@ -56,6 +68,7 @@ data object SettingsAdvancedRoute : NavKey, SearchableRoute {
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(MR.strings.pref_dump_crash_logs),
                         subtitle = stringResource(MR.strings.pref_dump_crash_logs_summary),
+                        icon = Icons.Outlined.Share,
                         onClick = {
                             scope.launch {
                                 CrashLogUtil(context).dumpLogs()
@@ -64,12 +77,14 @@ data object SettingsAdvancedRoute : NavKey, SearchableRoute {
                     ),
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(MR.strings.pref_debug_info),
+                        icon = Icons.Outlined.Info,
                         onClick = { backStack.add(DebugInfoRoute) },
                     ),
                     // KMK --> Local-only source/extensions health (#98)
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(KMR.strings.pref_source_health),
                         subtitle = stringResource(KMR.strings.pref_source_health_summary),
+                        icon = Icons.Outlined.HealthAndSafety,
                         onClick = { backStack.add(SettingsSourceHealthRoute) },
                     ),
                     // KMK <--
@@ -77,10 +92,12 @@ data object SettingsAdvancedRoute : NavKey, SearchableRoute {
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(KMR.strings.pref_log_viewer),
                         subtitle = stringResource(KMR.strings.pref_log_viewer_summary),
+                        icon = Icons.AutoMirrored.Outlined.Article,
                         onClick = { backStack.add(LogViewerRoute) },
                     ),
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(KMR.strings.pref_clear_logs),
+                        icon = Icons.Outlined.DeleteSweep,
                         onClick = {
                             scope.launch {
                                 // Disk I/O + logcat -c: keep it off the main thread.
@@ -94,6 +111,7 @@ data object SettingsAdvancedRoute : NavKey, SearchableRoute {
                     // KMK <--
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(MR.strings.pref_onboarding_guide),
+                        icon = Icons.AutoMirrored.Outlined.HelpOutline,
                         onClick = { backStack.add(OnboardingRoute) },
                     ),
                 ),
@@ -119,6 +137,7 @@ data object SettingsAdvancedRoute : NavKey, SearchableRoute {
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.pref_disable_battery_optimization),
                     subtitle = stringResource(MR.strings.pref_disable_battery_optimization_summary),
+                    icon = Icons.Outlined.BatteryAlert,
                     onClick = {
                         val packageName: String = context.packageName
                         if (!context.powerManager.isIgnoringBatteryOptimizations(packageName)) {
@@ -141,6 +160,7 @@ data object SettingsAdvancedRoute : NavKey, SearchableRoute {
                 Preference.PreferenceItem.TextPreference(
                     title = "Don't kill my app!",
                     subtitle = stringResource(MR.strings.about_dont_kill_my_app),
+                    icon = Icons.Outlined.BugReport,
                     onClick = { uriHandler.openUri("https://dontkillmyapp.com/") },
                 ),
             ),
@@ -159,11 +179,13 @@ data object SettingsAdvancedRoute : NavKey, SearchableRoute {
             preferenceItems = persistentListOf(
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.pref_refresh_library_covers),
+                    icon = Icons.Outlined.Refresh,
                     onClick = { MetadataUpdateJob.startNow(context) },
                 ),
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.pref_reset_viewer_flags),
                     subtitle = stringResource(MR.strings.pref_reset_viewer_flags_summary),
+                    icon = Icons.Outlined.RestartAlt,
                     onClick = {
                         scope.launchNonCancellable {
                             val success = globalAppGraph.resetViewerFlags.await()
@@ -182,6 +204,7 @@ data object SettingsAdvancedRoute : NavKey, SearchableRoute {
                     preference = libraryPreferences.disallowNonAsciiFilenames(),
                     title = stringResource(MR.strings.pref_disallow_non_ascii_filenames),
                     subtitle = stringResource(MR.strings.pref_disallow_non_ascii_filenames_details),
+                    icon = Icons.Outlined.TextFields,
                 ),
             ),
         )

@@ -1,5 +1,7 @@
 package eu.kanade.presentation.more.settings.screen
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.VerifiedUser
 import eu.kanade.presentation.more.settings.framework.SettingDefinition
 import eu.kanade.presentation.more.settings.framework.switchSetting
 import eu.kanade.tachiyomi.network.CloudflareSettingKeys
@@ -20,6 +22,7 @@ object CloudflareSettingsHost : SettingHost {
         key = CloudflareSettingKeys.SHOW_SOLVE_POPUP,
         titleRes = KMR.strings.pref_cloudflare_solve_popup,
         subtitleRes = KMR.strings.pref_cloudflare_solve_popup_summary,
+        icon = Icons.Outlined.VerifiedUser,
     )
 
     val items: List<SettingDefinition<*>> = listOf(cloudflareSolvePopup)

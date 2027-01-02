@@ -5,6 +5,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Circle
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.ManageAccounts
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -137,6 +142,7 @@ data object SettingsDiscordRoute : NavKey, SearchableRoute {
         return listOf(
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(KMR.strings.discord_accounts),
+                icon = Icons.Outlined.ManageAccounts,
                 onClick = { backStack.add(DiscordAccountsRoute) },
             ),
             Preference.PreferenceGroup(
@@ -146,6 +152,7 @@ data object SettingsDiscordRoute : NavKey, SearchableRoute {
                     Preference.PreferenceItem.ListPreference(
                         preference = connectionsPreferences.discordRPCStatus(),
                         title = stringResource(KMR.strings.pref_discord_status),
+                        icon = Icons.Outlined.Circle,
                         entries = persistentMapOf(
                             -1 to stringResource(KMR.strings.pref_discord_dnd),
                             0 to stringResource(KMR.strings.pref_discord_idle),
@@ -166,6 +173,7 @@ data object SettingsDiscordRoute : NavKey, SearchableRoute {
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(KMR.strings.pref_discord_custom_message),
                         subtitle = stringResource(KMR.strings.pref_discord_custom_message_summary),
+                        icon = Icons.Outlined.ChatBubbleOutline,
                         onClick = { showCustomMessageDialog = true },
                     ),
                     *buildList {
@@ -223,9 +231,11 @@ data object SettingsDiscordRoute : NavKey, SearchableRoute {
                         .toImmutableMap(),
                     // KMK <--
                     title = stringResource(MR.strings.categories),
+                    icon = Icons.Outlined.Category,
                 ),
                 Preference.PreferenceItem.InfoPreference(
-                    stringResource(KMR.strings.pref_discord_incognito_categories_details),
+                    title = stringResource(KMR.strings.pref_discord_incognito_categories_details),
+                    icon = Icons.Outlined.Info,
                 ),
             ),
             dependsOn = PreferenceDependency(connectionsPreferences.enableDiscordRPC()),

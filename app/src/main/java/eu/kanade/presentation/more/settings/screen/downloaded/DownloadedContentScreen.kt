@@ -1,23 +1,29 @@
 package eu.kanade.presentation.more.settings.screen.downloaded
 
 import android.text.format.Formatter
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,10 +39,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -49,6 +54,8 @@ import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.more.settings.PreferenceItemPosition
+import eu.kanade.presentation.more.settings.toCardShape
 import eu.kanade.tachiyomi.data.cache.ChapterCacheInfo
 import eu.kanade.tachiyomi.data.cache.ChapterCacheRetention
 import eu.kanade.tachiyomi.data.download.DownloadManager
@@ -141,7 +148,7 @@ fun DownloadedContentScreen() {
                             if (s.entries.isNotEmpty()) {
                                 IconButton(onClick = { showDeleteAllConfirmation = true }) {
                                     Icon(
-                                        imageVector = Icons.Outlined.Delete,
+                                        imageVector = Icons.Outlined.DeleteOutline,
                                         contentDescription = stringResource(KMR.strings.downloaded_content_delete_all),
                                     )
                                 }
@@ -159,26 +166,41 @@ fun DownloadedContentScreen() {
                 } else {
                     val grouped = remember(s.entries) { s.entries.groupBy { it.sourceName } }
                     LazyColumn(
-                        modifier = Modifier.padding(contentPadding),
-                        verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = contentPadding.calculateTopPadding() + 8.dp,
+                            bottom = contentPadding.calculateBottomPadding() + 16.dp,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
                         grouped.forEach { (sourceName, entries) ->
                             item(key = "header-$sourceName") {
                                 Text(
                                     text = sourceName,
-                                    style = MaterialTheme.typography.titleMedium,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(
-                                            top = MaterialTheme.padding.small,
-                                            start = MaterialTheme.padding.medium,
-                                            end = MaterialTheme.padding.medium,
+                                            top = 14.dp,
+                                            bottom = 6.dp,
+                                            start = 8.dp,
+                                            end = 8.dp,
                                         ),
                                 )
                             }
-                            items(entries, key = { it.key }) { entry ->
+                            itemsIndexed(entries, key = { _, it -> it.key }) { index, entry ->
+                                val position = when {
+                                    entries.size == 1 -> PreferenceItemPosition.Single
+                                    index == 0 -> PreferenceItemPosition.First
+                                    index == entries.lastIndex -> PreferenceItemPosition.Last
+                                    else -> PreferenceItemPosition.Middle
+                                }
                                 DownloadedContentEntryRow(
                                     entry = entry,
+                                    position = position,
                                     retentionMs = retentionHours * 3_600_000L,
                                     nowMs = nowMs,
                                     onDeleteEntry = { model.deleteEntry(entry, onDeleted) },
@@ -218,6 +240,7 @@ fun DownloadedContentScreen() {
 @Composable
 private fun DownloadedContentEntryRow(
     entry: DownloadedContentViewModel.Entry,
+    position: PreferenceItemPosition,
     retentionMs: Long,
     nowMs: Long,
     onDeleteEntry: () -> Unit,
@@ -252,32 +275,39 @@ private fun DownloadedContentEntryRow(
         )
     }
 
-    Column {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(position.toCardShape())
+            .background(MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable { expanded = !expanded }
-                .padding(
-                    start = MaterialTheme.padding.medium,
-                    end = MaterialTheme.padding.small,
-                )
-                .height(64.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .heightIn(min = 56.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.medium),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            AsyncImage(
-                model = entry.cover,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                placeholder = ColorPainter(Color(0x1F888888)),
+            Box(
                 modifier = Modifier
                     .size(48.dp)
-                    .clip(MaterialTheme.shapes.extraSmall),
-            )
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            ) {
+                AsyncImage(
+                    model = entry.cover,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(48.dp),
+                )
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = entry.title,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -311,9 +341,16 @@ private fun DownloadedContentEntryRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            IconButton(onClick = { showDeleteConfirmation = true }) {
+            FilledTonalIconButton(
+                onClick = { showDeleteConfirmation = true },
+                shape = RoundedCornerShape(14.dp),
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                ),
+            ) {
                 Icon(
-                    imageVector = Icons.Outlined.Delete,
+                    imageVector = Icons.Outlined.DeleteOutline,
                     contentDescription = stringResource(KMR.strings.downloaded_content_delete_all),
                 )
             }
@@ -381,7 +418,7 @@ private fun DownloadedContentEntryRow(
                         )
                         IconButton(onClick = { onDeleteCachedChapter(cached) }) {
                             Icon(
-                                imageVector = Icons.Outlined.Delete,
+                                imageVector = Icons.Outlined.DeleteOutline,
                                 contentDescription = stringResource(KMR.strings.downloaded_content_delete_cached_chapter),
                             )
                         }
@@ -453,7 +490,7 @@ private fun ChapterDirRow(
         )
         IconButton(onClick = onDelete) {
             Icon(
-                imageVector = Icons.Outlined.Delete,
+                imageVector = Icons.Outlined.DeleteOutline,
                 contentDescription = stringResource(MR.strings.action_delete),
             )
         }

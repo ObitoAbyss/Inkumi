@@ -10,6 +10,19 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.EnhancedEncryption
+import androidx.compose.material.icons.outlined.Fingerprint
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockClock
+import androidx.compose.material.icons.outlined.NotificationsOff
+import androidx.compose.material.icons.outlined.Password
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.ScreenLockPortrait
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -110,6 +123,7 @@ data object SettingsSecurityRoute : NavKey, SearchableRoute {
                             title = context.stringResource(MR.strings.lock_with_biometrics),
                         )
                     },
+                    icon = Icons.Outlined.Fingerprint,
                 ),
                 Preference.PreferenceItem.ListPreference(
                     preference = securityPreferences.lockAppAfter(),
@@ -129,11 +143,13 @@ data object SettingsSecurityRoute : NavKey, SearchableRoute {
                             title = context.stringResource(MR.strings.lock_when_idle),
                         )
                     },
+                    icon = Icons.Outlined.LockClock,
                 ),
 
                 Preference.PreferenceItem.SwitchPreference(
                     preference = securityPreferences.hideNotificationContent(),
                     title = stringResource(MR.strings.hide_notification_content),
+                    icon = Icons.Outlined.NotificationsOff,
                 ),
                 Preference.PreferenceItem.ListPreference(
                     preference = securityPreferences.secureScreen(),
@@ -141,6 +157,7 @@ data object SettingsSecurityRoute : NavKey, SearchableRoute {
                         .associateWith { stringResource(it.titleRes) }
                         .toImmutableMap(),
                     title = stringResource(MR.strings.secure_screen),
+                    icon = Icons.Outlined.ScreenLockPortrait,
                 ),
                 // SY -->
                 Preference.PreferenceItem.SwitchPreference(
@@ -148,6 +165,7 @@ data object SettingsSecurityRoute : NavKey, SearchableRoute {
                     title = stringResource(SYMR.strings.password_protect_downloads),
                     subtitle = stringResource(SYMR.strings.password_protect_downloads_summary),
                     enabled = isCbzPasswordSet,
+                    icon = Icons.Outlined.Lock,
                 ),
                 Preference.PreferenceItem.ListPreference(
                     preference = securityPreferences.encryptionType(),
@@ -156,7 +174,7 @@ data object SettingsSecurityRoute : NavKey, SearchableRoute {
                         .toImmutableMap(),
                     title = stringResource(SYMR.strings.encryption_type),
                     enabled = passwordProtectDownloads,
-
+                    icon = Icons.Outlined.EnhancedEncryption,
                 ),
                 run {
                     var dialogOpen by remember { mutableStateOf(false) }
@@ -173,6 +191,7 @@ data object SettingsSecurityRoute : NavKey, SearchableRoute {
                     }
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(SYMR.strings.set_cbz_zip_password),
+                        icon = Icons.Outlined.Password,
                         onClick = {
                             dialogOpen = true
                         },
@@ -181,6 +200,7 @@ data object SettingsSecurityRoute : NavKey, SearchableRoute {
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(SYMR.strings.delete_cbz_archive_password),
                     enabled = isCbzPasswordSet,
+                    icon = Icons.Outlined.DeleteOutline,
                     onClick = {
                         CbzCrypto.deleteKeyCbz()
                         securityPreferences.cbzPassword().set("")
@@ -233,6 +253,7 @@ data object SettingsSecurityRoute : NavKey, SearchableRoute {
                                 true
                             }
                         },
+                        icon = Icons.Outlined.Key,
                     )
                 },
                 run {
@@ -246,6 +267,7 @@ data object SettingsSecurityRoute : NavKey, SearchableRoute {
                             count.size,
                         ),
                         enabled = useAuth,
+                        icon = Icons.Outlined.Schedule,
                         onClick = {
                             backStack.add(BiometricTimesRoute)
                         },
@@ -268,11 +290,15 @@ data object SettingsSecurityRoute : NavKey, SearchableRoute {
                         title = stringResource(SYMR.strings.biometric_lock_days),
                         subtitle = stringResource(SYMR.strings.biometric_lock_days_summary),
                         enabled = useAuth,
+                        icon = Icons.Outlined.CalendarMonth,
                         onClick = { dialogOpen = true },
                     )
                 },
                 // SY <--
-                Preference.PreferenceItem.InfoPreference(stringResource(MR.strings.secure_screen_summary)),
+                Preference.PreferenceItem.InfoPreference(
+                    title = stringResource(MR.strings.secure_screen_summary),
+                    icon = Icons.Outlined.Info,
+                ),
             ),
         )
     }
@@ -288,6 +314,7 @@ data object SettingsSecurityRoute : NavKey, SearchableRoute {
                     preference = privacyPreferences.crashlytics(),
                     title = stringResource(MR.strings.onboarding_permission_crashlytics),
                     subtitle = stringResource(MR.strings.onboarding_permission_crashlytics_description),
+                    icon = Icons.Outlined.BugReport,
                 ),
                 /*
                 Preference.PreferenceItem.SwitchPreference(
@@ -296,7 +323,10 @@ data object SettingsSecurityRoute : NavKey, SearchableRoute {
                     subtitle = stringResource(MR.strings.onboarding_permission_analytics_description),
                 ),
                  */
-                Preference.PreferenceItem.InfoPreference(stringResource(MR.strings.firebase_summary)),
+                Preference.PreferenceItem.InfoPreference(
+                    title = stringResource(MR.strings.firebase_summary),
+                    icon = Icons.Outlined.Info,
+                ),
             ),
         )
     }

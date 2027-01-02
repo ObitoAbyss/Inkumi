@@ -1,10 +1,16 @@
 package eu.kanade.presentation.more.settings.screen.debug
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -53,13 +59,27 @@ fun BackupSchemaScreen() {
             )
         },
     ) { contentPadding ->
-        Text(
-            text = schema,
+        Box(
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
                 .padding(contentPadding)
                 .padding(16.dp),
-            fontFamily = FontFamily.Monospace,
-        )
+        ) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                ),
+            ) {
+                Text(
+                    text = schema,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
+        }
     }
 }

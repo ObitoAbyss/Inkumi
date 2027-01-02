@@ -1,6 +1,8 @@
 package eu.kanade.presentation.more.settings.screen
 
 import android.content.Context
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,16 +13,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -43,6 +51,8 @@ import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import eu.kanade.domain.connections.service.ConnectionsPreferences
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.more.settings.PreferenceItemPosition
+import eu.kanade.presentation.more.settings.toCardShape
 import eu.kanade.tachiyomi.data.connections.ConnectionsManager
 import eu.kanade.tachiyomi.data.connections.discord.DiscordAccount
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
@@ -129,12 +139,19 @@ private fun DiscordAccountsScreenContent() {
                 else -> {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
                         contentPadding = PaddingValues(16.dp),
                     ) {
-                        items(accounts) { account ->
+                        itemsIndexed(accounts) { index, account ->
+                            val position = when {
+                                accounts.size == 1 -> PreferenceItemPosition.Single
+                                index == 0 -> PreferenceItemPosition.First
+                                index == accounts.lastIndex -> PreferenceItemPosition.Last
+                                else -> PreferenceItemPosition.Middle
+                            }
                             DiscordAccountItem(
                                 account = account,
+                                position = position,
                                 onRemove = { screenModel.removeAccount(account.id, context) },
                                 onSetActive = { screenModel.setActiveAccount(account.id, context) },
                             )
@@ -251,12 +268,18 @@ class DiscordAccountsViewModel(
 @Composable
 private fun DiscordAccountItem(
     account: DiscordAccount,
+    position: PreferenceItemPosition,
     onRemove: () -> Unit,
     onSetActive: () -> Unit,
 ) {
     Card(
         onClick = onSetActive,
         modifier = Modifier.fillMaxWidth(),
+        shape = position.toCardShape(),
+        border = if (account.isActive) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
     ) {
         Row(
             modifier = Modifier
@@ -264,35 +287,58 @@ private fun DiscordAccountItem(
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AsyncImage(
-                model = account.avatarUrl,
-                contentDescription = null,
-                modifier = Modifier.size(40.dp),
-            )
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                AsyncImage(
+                    model = account.avatarUrl,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(14.dp)),
+                )
+            }
 
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
                     text = account.username,
                     style = MaterialTheme.typography.titleMedium,
                 )
                 if (account.isActive) {
-                    Text(
-                        text = stringResource(KMR.strings.active_account),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ) {
+                        Text(
+                            text = stringResource(KMR.strings.active_account),
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
                 }
             }
 
-            IconButton(onClick = onRemove) {
+            FilledTonalIconButton(
+                onClick = onRemove,
+                shape = RoundedCornerShape(14.dp),
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                ),
+            ) {
                 Icon(
-                    imageVector = Icons.Default.Delete,
+                    imageVector = Icons.Outlined.DeleteOutline,
                     contentDescription = stringResource(MR.strings.action_delete),
-                    tint = MaterialTheme.colorScheme.error,
                 )
             }
         }

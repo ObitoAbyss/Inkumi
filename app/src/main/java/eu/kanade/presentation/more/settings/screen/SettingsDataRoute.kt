@@ -18,6 +18,25 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.AutoDelete
+import androidx.compose.material.icons.outlined.Cached
+import androidx.compose.material.icons.outlined.CleaningServices
+import androidx.compose.material.icons.outlined.Dataset
+import androidx.compose.material.icons.outlined.DeleteForever
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.DownloadForOffline
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.PieChart
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
@@ -134,11 +153,15 @@ data object SettingsDataRoute : NavKey, SearchableRoute {
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(KMR.strings.storage_overview),
                 subtitle = stringResource(KMR.strings.storage_overview_summary),
+                icon = Icons.Outlined.PieChart,
                 onClick = { backStack.add(StorageOverviewRoute) },
             ),
             // KMK <--
             getStorageLocationPref(storagePreferences = storagePreferences),
-            Preference.PreferenceItem.InfoPreference(stringResource(MR.strings.pref_storage_location_info)),
+            Preference.PreferenceItem.InfoPreference(
+                title = stringResource(MR.strings.pref_storage_location_info),
+                icon = Icons.Outlined.Info,
+            ),
 
             getBackupAndRestoreGroup(backupPreferences = backupPreferences),
             getDataGroup(),
@@ -230,6 +253,7 @@ data object SettingsDataRoute : NavKey, SearchableRoute {
         return Preference.PreferenceItem.TextPreference(
             title = stringResource(MR.strings.pref_storage_location),
             subtitle = storageLocationText(/* KMK --> */storagePref/* KMK <-- */),
+            icon = Icons.Outlined.Folder,
             onClick = {
                 try {
                     // KMK -->
@@ -328,19 +352,22 @@ data object SettingsDataRoute : NavKey, SearchableRoute {
                         168 to stringResource(MR.strings.update_weekly),
                     ),
                     title = stringResource(MR.strings.pref_backup_interval),
+                    icon = Icons.Outlined.Schedule,
                     onValueChanged = {
                         BackupCreateJob.setupTask(context, it)
                         true
                     },
                 ),
                 Preference.PreferenceItem.InfoPreference(
-                    stringResource(MR.strings.backup_info) + "\n\n" +
+                    title = stringResource(MR.strings.backup_info) + "\n\n" +
                         stringResource(MR.strings.last_auto_backup_info, relativeTimeSpanString(lastAutoBackup)),
+                    icon = Icons.Outlined.Info,
                 ),
                 // KMK -->
                 Preference.PreferenceItem.SwitchPreference(
                     preference = backupPreferences.showRestoringProgressBanner(),
                     title = stringResource(KMR.strings.pref_show_restoring_progress_banner),
+                    icon = Icons.Outlined.Inventory2,
                 ),
                 // KMK <--
             ),
@@ -463,6 +490,7 @@ data object SettingsDataRoute : NavKey, SearchableRoute {
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.pref_clear_chapter_cache),
                     subtitle = stringResource(MR.strings.used_cache, cacheReadableSize),
+                    icon = Icons.Outlined.CleaningServices,
                     onClick = {
                         scope.launchNonCancellable {
                             try {
@@ -482,6 +510,7 @@ data object SettingsDataRoute : NavKey, SearchableRoute {
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(SYMR.strings.pref_clear_page_preview_cache),
                     subtitle = stringResource(MR.strings.used_cache, pagePreviewReadableSize),
+                    icon = Icons.Outlined.Cached,
                     onClick = {
                         scope.launchNonCancellable {
                             try {
@@ -501,6 +530,7 @@ data object SettingsDataRoute : NavKey, SearchableRoute {
                 Preference.PreferenceItem.SwitchPreference(
                     preference = libraryPreferences.autoClearChapterCache(),
                     title = stringResource(MR.strings.pref_auto_clear_chapter_cache),
+                    icon = Icons.Outlined.AutoDelete,
                 ),
                 // KMK -->
                 Preference.PreferenceItem.ListPreference(
@@ -514,23 +544,28 @@ data object SettingsDataRoute : NavKey, SearchableRoute {
                         720 to stringResource(KMR.strings.chapter_cache_retention_30d),
                     ),
                     title = stringResource(KMR.strings.chapter_cache_retention_title),
+                    icon = Icons.Outlined.History,
                 ),
                 Preference.PreferenceItem.InfoPreference(
-                    stringResource(KMR.strings.chapter_cache_retention_support),
+                    title = stringResource(KMR.strings.chapter_cache_retention_support),
+                    icon = Icons.Outlined.Info,
                 ),
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(KMR.strings.pref_downloaded_content),
                     subtitle = stringResource(KMR.strings.pref_downloaded_content_support),
+                    icon = Icons.Outlined.DownloadForOffline,
                     onClick = { backStack.add(DownloadedContentRoute) },
                 ),
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(KMR.strings.pref_delete_not_in_library_downloads),
                     subtitle = stringResource(KMR.strings.pref_delete_not_in_library_downloads_summary),
+                    icon = Icons.Outlined.DeleteOutline,
                     onClick = { bulkDeleteScope = BulkDeleteScope.NotInLibrary },
                 ),
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(KMR.strings.pref_delete_all_downloads),
                     subtitle = stringResource(KMR.strings.pref_delete_all_downloads_summary),
+                    icon = Icons.Outlined.DeleteForever,
                     onClick = { bulkDeleteScope = BulkDeleteScope.All },
                 ),
                 // KMK <--
@@ -540,6 +575,7 @@ data object SettingsDataRoute : NavKey, SearchableRoute {
                     preference = uiPreferences.removedCoverRetention(),
                     title = stringResource(KMR.strings.pref_removed_cover_retention),
                     subtitle = stringResource(KMR.strings.pref_removed_cover_retention_summary),
+                    icon = Icons.Outlined.Schedule,
                     entries = RemovedCoverRetention.entries.associateWith { retention ->
                         stringResource(
                             when (retention) {
@@ -557,6 +593,7 @@ data object SettingsDataRoute : NavKey, SearchableRoute {
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.pref_invalidate_download_cache),
                     subtitle = stringResource(MR.strings.pref_invalidate_download_cache_summary),
+                    icon = Icons.Outlined.Refresh,
                     onClick = {
                         globalAppGraph.downloadCache.invalidateCache()
                         context.toast(MR.strings.download_cache_invalidated)
@@ -565,6 +602,7 @@ data object SettingsDataRoute : NavKey, SearchableRoute {
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.pref_clear_database),
                     subtitle = stringResource(MR.strings.pref_clear_database_summary),
+                    icon = Icons.Outlined.DeleteSweep,
                     onClick = { backStack.add(ClearDatabaseRoute) },
                 ),
             ),
@@ -672,6 +710,7 @@ data object SettingsDataRoute : NavKey, SearchableRoute {
             preferenceItems = persistentListOf(
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(MR.strings.library_list),
+                    icon = Icons.Outlined.TableChart,
                     onClick = { showDialog = true },
                 ),
                 // KMK --> Snapshot export: DatabaseExporter checkpoints the WAL on the live
@@ -680,6 +719,7 @@ data object SettingsDataRoute : NavKey, SearchableRoute {
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(KMR.strings.pref_export_database),
                     subtitle = stringResource(KMR.strings.pref_export_database_summary),
+                    icon = Icons.Outlined.Dataset,
                     onClick = { exportDbLauncher.launch(databaseExporter.suggestedFileName) },
                 ),
                 // KMK <--
@@ -698,6 +738,7 @@ data object SettingsDataRoute : NavKey, SearchableRoute {
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(KMR.strings.library_import_add),
                     subtitle = stringResource(KMR.strings.library_import_add_summary),
+                    icon = Icons.Outlined.FileDownload,
                     onClick = { backStack.add(ImportSessionsRoute) },
                 ),
             ),
@@ -749,16 +790,19 @@ data object SettingsDataRoute : NavKey, SearchableRoute {
                     preference = backupPreferences.libraryInterop(),
                     title = stringResource(KMR.strings.library_interop),
                     subtitle = stringResource(KMR.strings.library_interop_summary),
+                    icon = Icons.Outlined.SwapHoriz,
                 ),
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(KMR.strings.library_interop_export_kototoro),
                     subtitle = if (enabled) stringResource(KMR.strings.library_interop_export_summary) else null,
+                    icon = Icons.Outlined.FileUpload,
                     enabled = enabled,
                     onClick = { kototoroExport.launch(LibraryInteropFormat.Target.KOTOTORO.fileName) },
                 ),
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(KMR.strings.library_interop_export_usagi),
                     subtitle = if (enabled) stringResource(KMR.strings.library_interop_export_summary) else null,
+                    icon = Icons.Outlined.FileUpload,
                     enabled = enabled,
                     onClick = { usagiExport.launch(LibraryInteropFormat.Target.USAGI.fileName) },
                 ),

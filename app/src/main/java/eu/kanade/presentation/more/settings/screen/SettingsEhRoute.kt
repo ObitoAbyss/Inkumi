@@ -8,7 +8,30 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Login
+import androidx.compose.material.icons.outlined.Analytics
+import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Error
+import androidx.compose.material.icons.outlined.FilterAlt
+import androidx.compose.material.icons.outlined.HighQuality
+import androidx.compose.material.icons.outlined.HomeWork
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.Preview
+import androidx.compose.material.icons.outlined.RestartAlt
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.SyncDisabled
+import androidx.compose.material.icons.outlined.SyncProblem
+import androidx.compose.material.icons.outlined.Title
+import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.outlined.UploadFile
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -216,6 +239,7 @@ data object SettingsEhRoute : NavKey, SearchableRoute {
             preference = ehIncognito,
             title = stringResource(MR.strings.pref_incognito_mode),
             subtitle = stringResource(MR.strings.pref_incognito_mode_summary),
+            icon = Icons.Outlined.VisibilityOff,
         )
     }
     // KMK <--
@@ -251,6 +275,7 @@ data object SettingsEhRoute : NavKey, SearchableRoute {
                     false
                 }
             },
+            icon = Icons.AutoMirrored.Outlined.Login,
         )
     }
 
@@ -266,6 +291,7 @@ data object SettingsEhRoute : NavKey, SearchableRoute {
             ),
             title = stringResource(SYMR.strings.use_hentai_at_home),
             subtitle = stringResource(SYMR.strings.use_hentai_at_home_summary),
+            icon = Icons.Outlined.HomeWork,
             dependsOn = PreferenceDependency(exhPreferences.enableExhentai()),
         )
     }
@@ -284,6 +310,7 @@ data object SettingsEhRoute : NavKey, SearchableRoute {
                 stringResource(SYMR.strings.show_japanese_titles_option_2)
             },
             dependsOn = PreferenceDependency(exhPreferences.enableExhentai()),
+            icon = Icons.Outlined.Title,
         )
     }
 
@@ -301,6 +328,7 @@ data object SettingsEhRoute : NavKey, SearchableRoute {
                 stringResource(SYMR.strings.use_original_images_off)
             },
             dependsOn = PreferenceDependency(exhPreferences.enableExhentai()),
+            icon = Icons.Outlined.Image,
         )
     }
 
@@ -310,6 +338,7 @@ data object SettingsEhRoute : NavKey, SearchableRoute {
         return Preference.PreferenceItem.TextPreference(
             title = stringResource(SYMR.strings.watched_tags),
             subtitle = stringResource(SYMR.strings.watched_tags_summary),
+            icon = Icons.Outlined.BookmarkBorder,
             dependsOn = PreferenceDependency(exhPreferences.enableExhentai()),
             onClick = {
                 context.startActivity(
@@ -329,6 +358,7 @@ data object SettingsEhRoute : NavKey, SearchableRoute {
             preference = exhPreferences.ehTagTranslationsEnabled(),
             title = stringResource(KMR.strings.pref_eh_tag_translations),
             subtitle = stringResource(KMR.strings.pref_eh_tag_translations_summary),
+            icon = Icons.Outlined.Translate,
         )
     }
 
@@ -365,6 +395,7 @@ data object SettingsEhRoute : NavKey, SearchableRoute {
                 stringResource(KMR.strings.pref_eh_tag_translation_import_summary, snapshot.translations.size)
             },
             enabled = !importing,
+            icon = Icons.Outlined.UploadFile,
             onClick = {
                 picker.launch(arrayOf("text/markdown", "text/plain", "application/octet-stream"))
             },
@@ -383,6 +414,7 @@ data object SettingsEhRoute : NavKey, SearchableRoute {
             title = stringResource(KMR.strings.pref_eh_tag_translation_clear),
             subtitle = stringResource(KMR.strings.pref_eh_tag_translation_clear_summary),
             enabled = snapshot.translations.isNotEmpty(),
+            icon = Icons.Outlined.DeleteOutline,
             onClick = {
                 scope.launchNonCancellable {
                     store.clear()
@@ -477,6 +509,7 @@ data object SettingsEhRoute : NavKey, SearchableRoute {
         return Preference.PreferenceItem.TextPreference(
             title = stringResource(SYMR.strings.tag_filtering_threshold),
             subtitle = stringResource(SYMR.strings.tag_filtering_threshhold_summary, value),
+            icon = Icons.Outlined.FilterAlt,
             dependsOn = PreferenceDependency(exhPreferences.enableExhentai()),
             onClick = {
                 dialogOpen = true
@@ -506,6 +539,7 @@ data object SettingsEhRoute : NavKey, SearchableRoute {
         return Preference.PreferenceItem.TextPreference(
             title = stringResource(SYMR.strings.tag_watching_threshhold),
             subtitle = stringResource(SYMR.strings.tag_watching_threshhold_summary, value),
+            icon = Icons.Outlined.NotificationsActive,
             dependsOn = PreferenceDependency(exhPreferences.enableExhentai()),
             onClick = {
                 dialogOpen = true
@@ -532,6 +566,7 @@ data object SettingsEhRoute : NavKey, SearchableRoute {
         return Preference.PreferenceItem.TextPreference(
             title = stringResource(SYMR.strings.language_filtering),
             subtitle = stringResource(SYMR.strings.language_filtering_summary),
+            icon = Icons.Outlined.Language,
             dependsOn = PreferenceDependency(exhPreferences.enableExhentai()),
             onClick = {
                 dialogOpen = true
@@ -558,6 +593,7 @@ data object SettingsEhRoute : NavKey, SearchableRoute {
         return Preference.PreferenceItem.TextPreference(
             title = stringResource(SYMR.strings.frong_page_categories),
             subtitle = stringResource(SYMR.strings.fromt_page_categories_summary),
+            icon = Icons.Outlined.Category,
             dependsOn = PreferenceDependency(exhPreferences.enableExhentai()),
             onClick = {
                 dialogOpen = true
@@ -574,6 +610,7 @@ data object SettingsEhRoute : NavKey, SearchableRoute {
             title = stringResource(SYMR.strings.watched_list_default),
             subtitle = stringResource(SYMR.strings.watched_list_state_summary),
             dependsOn = PreferenceDependency(exhPreferences.enableExhentai()),
+            icon = Icons.Outlined.Shield,
         )
     }
 
@@ -593,6 +630,7 @@ data object SettingsEhRoute : NavKey, SearchableRoute {
             ),
             title = stringResource(SYMR.strings.eh_image_quality_summary),
             subtitle = stringResource(SYMR.strings.eh_image_quality),
+            icon = Icons.Outlined.HighQuality,
             dependsOn = PreferenceDependency(exhPreferences.enableExhentai()),
         )
     }
@@ -603,6 +641,7 @@ data object SettingsEhRoute : NavKey, SearchableRoute {
             preference = exhPreferences.enhancedEHentaiView(),
             title = stringResource(SYMR.strings.pref_enhanced_e_hentai_view),
             subtitle = stringResource(SYMR.strings.pref_enhanced_e_hentai_view_summary),
+            icon = Icons.Outlined.Preview,
         )
     }
 
@@ -612,6 +651,7 @@ data object SettingsEhRoute : NavKey, SearchableRoute {
             preference = exhPreferences.exhReadOnlySync(),
             title = stringResource(SYMR.strings.disable_favorites_uploading),
             subtitle = stringResource(SYMR.strings.disable_favorites_uploading_summary),
+            icon = Icons.Outlined.SyncDisabled,
         )
     }
 
@@ -627,6 +667,7 @@ data object SettingsEhRoute : NavKey, SearchableRoute {
         return Preference.PreferenceItem.TextPreference(
             title = stringResource(SYMR.strings.show_favorite_sync_notes),
             subtitle = stringResource(SYMR.strings.show_favorite_sync_notes_summary),
+            icon = Icons.Outlined.WarningAmber,
             onClick = { dialogOpen = true },
         )
     }
@@ -637,6 +678,7 @@ data object SettingsEhRoute : NavKey, SearchableRoute {
             preference = exhPreferences.exhLenientSync(),
             title = stringResource(SYMR.strings.ignore_sync_errors),
             subtitle = stringResource(SYMR.strings.ignore_sync_errors_summary),
+            icon = Icons.Outlined.SyncProblem,
         )
     }
 
@@ -666,6 +708,7 @@ data object SettingsEhRoute : NavKey, SearchableRoute {
         return Preference.PreferenceItem.TextPreference(
             title = stringResource(SYMR.strings.force_sync_state_reset),
             subtitle = stringResource(SYMR.strings.force_sync_state_reset_summary),
+            icon = Icons.Outlined.RestartAlt,
             onClick = {
                 dialogOpen = true
             },
@@ -705,6 +748,7 @@ data object SettingsEhRoute : NavKey, SearchableRoute {
                 EHentaiUpdateWorker.scheduleBackground(context, prefInterval = interval)
                 true
             },
+            icon = Icons.Outlined.Schedule,
         )
     }
 
@@ -742,6 +786,7 @@ data object SettingsEhRoute : NavKey, SearchableRoute {
                 EHentaiUpdateWorker.scheduleBackground(context, prefRestrictions = restrictions)
                 true
             },
+            icon = Icons.Outlined.BatteryChargingFull,
         )
     }
 
@@ -814,6 +859,7 @@ data object SettingsEhRoute : NavKey, SearchableRoute {
         }
         return Preference.PreferenceItem.TextPreference(
             title = stringResource(SYMR.strings.show_updater_statistics),
+            icon = Icons.Outlined.Analytics,
             onClick = {
                 dialogOpen = true
             },

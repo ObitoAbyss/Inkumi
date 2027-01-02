@@ -9,6 +9,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.DeleteForever
+import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -159,6 +164,7 @@ data object SettingsAchievementsRoute : NavKey, SearchableRoute {
                             KMR.strings.achievements_disabled_summary
                         },
                     ),
+                    icon = Icons.Outlined.EmojiEvents,
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = prefs.achievementToastsEnabled(),
@@ -171,6 +177,7 @@ data object SettingsAchievementsRoute : NavKey, SearchableRoute {
                         },
                     ),
                     enabled = enabled,
+                    icon = Icons.Outlined.NotificationsActive,
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = prefs.achievementSoundsEnabled(),
@@ -183,10 +190,12 @@ data object SettingsAchievementsRoute : NavKey, SearchableRoute {
                         },
                     ),
                     enabled = enabled,
+                    icon = Icons.AutoMirrored.Outlined.VolumeUp,
                 ),
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(KMR.strings.achievements_wipe_data),
                     subtitle = stringResource(KMR.strings.achievements_wipe_data_summary),
+                    icon = Icons.Outlined.DeleteForever,
                     onClick = { showWipeFirst = true },
                     enabled = enabled,
                 ),
@@ -267,9 +276,9 @@ data object SettingsAchievementsRoute : NavKey, SearchableRoute {
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -341,9 +350,15 @@ data object SettingsAchievementsRoute : NavKey, SearchableRoute {
             .then(animatedModifier)
         androidx.compose.material3.Card(
             modifier = cardModifier,
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = if (animatedModifier != Modifier) MaterialTheme.colorScheme.surface.copy(alpha = 0.85f) else MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(defaultElevation = if (isUnlocked) 2.dp else 0.dp),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = if (animatedModifier != Modifier) {
+                    MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.85f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                },
+            ),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         ) {
             androidx.compose.foundation.layout.Box {
                 Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

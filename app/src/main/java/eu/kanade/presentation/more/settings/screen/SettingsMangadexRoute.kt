@@ -8,7 +8,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.PeopleAlt
+import androidx.compose.material.icons.outlined.Source
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -33,7 +36,6 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.domain.track.service.TrackPreferences
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.widget.BasePreferenceWidget
-import eu.kanade.presentation.more.settings.widget.PrefsHorizontalPadding
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
 import eu.kanade.tachiyomi.source.online.all.MangaDex
@@ -53,7 +55,6 @@ import tachiyomi.i18n.sy.SYMR
 import tachiyomi.presentation.core.components.material.padding
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
-import tachiyomi.presentation.core.util.secondaryItemAlpha
 
 @Serializable
 data object SettingsMangadexRoute : NavKey, SearchableRoute {
@@ -145,19 +146,21 @@ data object SettingsMangadexRoute : NavKey, SearchableRoute {
             content = {
                 BasePreferenceWidget(
                     title = mdex.name + " Login",
-                    widget = {
+                    icon = {
                         Icon(
                             imageVector = Icons.Outlined.PeopleAlt,
                             contentDescription = null,
-                            modifier = Modifier
-                                .padding(start = 12.dp, end = PrefsHorizontalPadding)
-                                .secondaryItemAlpha(),
-                            tint = if (loggedIn.isNotEmpty()) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurface
-                            },
                         )
+                    },
+                    iconContainerColor = if (loggedIn.isNotEmpty()) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                    iconContentColor = if (loggedIn.isNotEmpty()) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
                     },
                     subcomponent = null,
                     onClick = if (loggedIn.isNotEmpty()) {
@@ -190,6 +193,7 @@ data object SettingsMangadexRoute : NavKey, SearchableRoute {
                 .toImmutableMap(),
             title = stringResource(SYMR.strings.mangadex_preffered_source),
             subtitle = stringResource(SYMR.strings.mangadex_preffered_source_summary),
+            icon = Icons.Outlined.Source,
         )
     }
 
@@ -288,6 +292,7 @@ data object SettingsMangadexRoute : NavKey, SearchableRoute {
         return Preference.PreferenceItem.TextPreference(
             title = stringResource(SYMR.strings.mangadex_sync_follows_to_library),
             subtitle = stringResource(SYMR.strings.mangadex_sync_follows_to_library_summary),
+            icon = Icons.Outlined.CloudDownload,
             onClick = { dialogOpen = true },
         )
     }
@@ -298,6 +303,7 @@ data object SettingsMangadexRoute : NavKey, SearchableRoute {
         return Preference.PreferenceItem.TextPreference(
             title = stringResource(SYMR.strings.mangadex_push_favorites_to_mangadex),
             subtitle = stringResource(SYMR.strings.mangadex_push_favorites_to_mangadex_summary),
+            icon = Icons.Outlined.CloudUpload,
             onClick = {
                 LibraryUpdateJob.startNow(
                     context,

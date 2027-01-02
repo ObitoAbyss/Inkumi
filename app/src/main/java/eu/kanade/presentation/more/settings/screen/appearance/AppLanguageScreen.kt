@@ -2,16 +2,24 @@ package eu.kanade.presentation.more.settings.screen.appearance
 
 import android.content.Context
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,7 +28,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -28,6 +38,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
 import eu.kanade.domain.extension.interactor.GetExtensionLanguages.Companion.getLanguageIconID
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.more.settings.PreferenceItemPosition
+import eu.kanade.presentation.more.settings.toCardShape
 import eu.kanade.tachiyomi.R
 import eu.kanade.tachiyomi.util.system.LocaleHelper
 import kotlinx.collections.immutable.ImmutableList
@@ -68,22 +80,54 @@ fun AppLanguageScreen() {
         },
     ) { contentPadding ->
         LazyColumn(
-            modifier = Modifier.padding(contentPadding),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = contentPadding.calculateTopPadding() + 12.dp,
+                bottom = contentPadding.calculateBottomPadding() + 16.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            items(langs) {
+            itemsIndexed(langs) { index, it ->
+                val isSelected = currentLanguage == it.langTag
+                val position = when {
+                    langs.size == 1 -> PreferenceItemPosition.Single
+                    index == 0 -> PreferenceItemPosition.First
+                    index == langs.lastIndex -> PreferenceItemPosition.Last
+                    else -> PreferenceItemPosition.Middle
+                }
                 ListItem(
-                    modifier = Modifier.clickable {
-                        // KMK --> Counted only when the tag actually changes. The effect
-                        // below re-runs on recomposition, so counting there would count
-                        // every recompose rather than every language the user picked.
-                        if (currentLanguage != it.langTag) {
-                            runCatching {
-                                mihon.app.di.globalAppGraph.achievementManager
-                                    .incrementCounter("language_changes")
+                    modifier = Modifier
+                        .clip(position.toCardShape())
+                        .clickable {
+                            // KMK --> Counted only when the tag actually changes. The effect
+                            // below re-runs on recomposition, so counting there would count
+                            // every recompose rather than every language the user picked.
+                            if (currentLanguage != it.langTag) {
+                                runCatching {
+                                    mihon.app.di.globalAppGraph.achievementManager
+                                        .incrementCounter("language_changes")
+                                }
                             }
-                        }
-                        currentLanguage = it.langTag
-                    },
+                            currentLanguage = it.langTag
+                        },
+                    colors = ListItemDefaults.colors(
+                        containerColor = if (isSelected) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerLow
+                        },
+                        headlineColor = if (isSelected) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        supportingColor = if (isSelected) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    ),
                     headlineContent = { Text(it.displayName) },
                     supportingContent = {
                         it.localizedDisplayName?.let {
@@ -92,24 +136,61 @@ fun AppLanguageScreen() {
                     },
                     // KMK -->
                     leadingContent = {
-                        val iconResId = getLanguageIconID(it.langTag) ?: R.drawable.globe
-                        Icon(
-                            painter = painterResource(id = iconResId),
-                            tint = Color.Unspecified,
-                            contentDescription = it.langTag,
-                            modifier = Modifier
-                                .width(48.dp)
-                                .height(32.dp),
-                        )
+                        if (it.langTag.isEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        if (isSelected) {
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainerHigh
+                                        },
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Language,
+                                    contentDescription = it.langTag,
+                                    tint = if (isSelected) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                        } else {
+                            val iconResId = getLanguageIconID(it.langTag) ?: R.drawable.globe
+                            Icon(
+                                painter = painterResource(id = iconResId),
+                                tint = Color.Unspecified,
+                                contentDescription = it.langTag,
+                                modifier = Modifier
+                                    .width(40.dp)
+                                    .height(28.dp)
+                                    .clip(RoundedCornerShape(8.dp)),
+                            )
+                        }
                     },
                     // KMK <--
                     trailingContent = {
-                        if (currentLanguage == it.langTag) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
+                        if (isSelected) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
                     },
                 )

@@ -1,6 +1,18 @@
 package eu.kanade.presentation.more.settings.screen
 
 import android.content.Intent
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.HealthAndSafety
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
@@ -66,32 +78,44 @@ data object SettingsSourceHealthRoute : NavKey, SearchableRoute {
         val items = mutableListOf<Preference>()
         items += Preference.PreferenceItem.InfoPreference(
             title = stringResource(KMR.strings.pref_source_health_summary),
+            icon = Icons.Outlined.HealthAndSafety,
         )
         if (!online) {
             items += Preference.PreferenceItem.InfoPreference(
                 title = stringResource(KMR.strings.source_health_offline),
+                icon = Icons.Outlined.WifiOff,
             )
         }
         if (rows.isEmpty()) {
             items += Preference.PreferenceItem.InfoPreference(
                 title = stringResource(KMR.strings.source_health_no_records),
+                icon = Icons.Outlined.Info,
             )
         } else {
             rows.forEach { (name, record, status) ->
                 items += Preference.PreferenceItem.TextPreference(
                     title = "$name · ${statusLabel(status)}",
                     subtitle = recordSubtitle(record, status),
+                    icon = when (status) {
+                        SourceHealthStatus.HEALTHY -> Icons.Outlined.CheckCircle
+                        SourceHealthStatus.DEGRADED -> Icons.Outlined.WarningAmber
+                        SourceHealthStatus.BLOCKED -> Icons.Outlined.Block
+                        SourceHealthStatus.SUSPECTED_DEAD -> Icons.Outlined.ErrorOutline
+                        SourceHealthStatus.UNKNOWN -> Icons.AutoMirrored.Outlined.HelpOutline
+                    },
                     enabled = false,
                 )
             }
         }
         items += Preference.PreferenceItem.TextPreference(
             title = stringResource(KMR.strings.source_health_refresh),
+            icon = Icons.Outlined.Refresh,
             onClick = { refresh++ },
         )
         items += Preference.PreferenceItem.TextPreference(
             title = stringResource(KMR.strings.source_health_export),
             subtitle = stringResource(KMR.strings.source_health_export_summary),
+            icon = Icons.Outlined.Share,
             onClick = {
                 runCatching {
                     val intent = Intent(Intent.ACTION_SEND).apply {
@@ -105,6 +129,7 @@ data object SettingsSourceHealthRoute : NavKey, SearchableRoute {
         items += Preference.PreferenceItem.TextPreference(
             title = stringResource(KMR.strings.source_health_clear),
             subtitle = stringResource(KMR.strings.source_health_clear_summary),
+            icon = Icons.Outlined.DeleteOutline,
             onClick = {
                 store.clear()
                 refresh++

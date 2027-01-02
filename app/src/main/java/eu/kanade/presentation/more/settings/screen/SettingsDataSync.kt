@@ -5,7 +5,22 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.automirrored.outlined.Login
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.CloudSync
+import androidx.compose.material.icons.outlined.DeleteForever
+import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Password
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Upgrade
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,6 +82,7 @@ internal fun getSyncPreferences(syncPreferences: SyncPreferences, syncService: I
                         // KMK <--
                     ),
                     title = stringResource(SYMR.strings.pref_sync_service),
+                    icon = Icons.Outlined.CloudSync,
                     onValueChanged = {
                         // KMK -->
                         if (it != SyncManager.SyncService.NONE.value) {
@@ -114,6 +130,7 @@ private fun getBasePreferences(
     return if (syncServiceType != SyncManager.SyncService.NONE) {
         preferences + Preference.PreferenceItem.TextPreference(
             title = stringResource(SYMR.strings.pref_choose_what_to_sync),
+            icon = Icons.Outlined.Checklist,
             onClick = {
                 backStack.add(SyncSettingsSelectorRoute)
             },
@@ -132,6 +149,7 @@ internal fun getAdditionalPreferences(syncPreferences: SyncPreferences): List<Pr
         Preference.PreferenceItem.SwitchPreference(
             preference = syncPreferences.showSyncingProgressBanner(),
             title = stringResource(KMR.strings.pref_show_syncing_progress_banner),
+            icon = Icons.Outlined.Notifications,
         ),
         // KMK <--
     )
@@ -144,6 +162,7 @@ internal fun getGoogleDrivePreferences(): List<Preference> {
     return listOf(
         Preference.PreferenceItem.TextPreference(
             title = stringResource(SYMR.strings.pref_google_drive_sign_in),
+            icon = Icons.AutoMirrored.Outlined.Login,
             onClick = {
                 // KMK --> a build without the client_secrets.json asset (CI injects it)
                 // used to crash the screen; surface it as a toast instead.
@@ -215,6 +234,7 @@ internal fun getGoogleDrivePurge(): Preference.PreferenceItem.TextPreference {
 
     return Preference.PreferenceItem.TextPreference(
         title = stringResource(SYMR.strings.pref_google_drive_purge_sync_data),
+        icon = Icons.Outlined.DeleteForever,
         onClick = { showPurgeDialog = true },
     )
 }
@@ -265,6 +285,7 @@ internal fun getSelfHostPreferences(syncPreferences: SyncPreferences): List<Pref
             preference = syncPreferences.clientHost(),
             title = stringResource(SYMR.strings.pref_sync_host),
             subtitle = stringResource(SYMR.strings.pref_sync_host_summ),
+            icon = Icons.Outlined.Dns,
             onValueChanged = { newValue ->
                 scope.launch {
                     // Trim spaces at the beginning and end, then remove trailing slash if present
@@ -281,6 +302,7 @@ internal fun getSelfHostPreferences(syncPreferences: SyncPreferences): List<Pref
             preference = syncPreferences.useProtocolV2(),
             title = stringResource(SYMR.strings.pref_sync_protocol_v2),
             subtitle = stringResource(SYMR.strings.pref_sync_protocol_v2_summ),
+            icon = Icons.Outlined.Upgrade,
             onValueChanged = { enabled ->
                 // Re-probe (or forget) on the next sync so the cached answer cannot stick.
                 syncPreferences.v2ProbedHost().set("")
@@ -303,7 +325,7 @@ internal fun getSelfHostPreferences(syncPreferences: SyncPreferences): List<Pref
                     }
                     true
                 },
-                icon = null,
+                icon = Icons.Outlined.Key,
                 value = values,
                 widget = {
                     IconButton(
@@ -311,7 +333,7 @@ internal fun getSelfHostPreferences(syncPreferences: SyncPreferences): List<Pref
                         modifier = Modifier.padding(start = TrailingWidgetBuffer),
                     ) {
                         Icon(
-                            Icons.Filled.QrCodeScanner,
+                            Icons.Outlined.QrCodeScanner,
                             contentDescription = stringResource(SYMR.strings.scan_qr_code),
                         )
                     }
@@ -331,6 +353,7 @@ internal fun getWebDavPreferences(syncPreferences: SyncPreferences): List<Prefer
             preference = syncPreferences.webDavUrl(),
             title = stringResource(KMR.strings.pref_webdav_url),
             subtitle = stringResource(KMR.strings.pref_webdav_url_summ),
+            icon = Icons.Outlined.Dns,
             onValueChanged = { newValue ->
                 scope.launch {
                     syncPreferences.webDavUrl().set(newValue.trim())
@@ -342,6 +365,7 @@ internal fun getWebDavPreferences(syncPreferences: SyncPreferences): List<Prefer
             preference = syncPreferences.webDavUsername(),
             title = stringResource(KMR.strings.pref_webdav_username),
             subtitle = stringResource(KMR.strings.pref_webdav_username_summ),
+            icon = Icons.Outlined.Person,
             onValueChanged = { newValue ->
                 scope.launch {
                     syncPreferences.webDavUsername().set(newValue.trim())
@@ -366,6 +390,7 @@ internal fun getWebDavPreferences(syncPreferences: SyncPreferences): List<Prefer
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(KMR.strings.pref_webdav_password),
                 subtitle = stringResource(KMR.strings.pref_webdav_password_summ),
+                icon = Icons.Outlined.Password,
                 onClick = {
                     dialogOpen = true
                 },
@@ -375,6 +400,7 @@ internal fun getWebDavPreferences(syncPreferences: SyncPreferences): List<Prefer
             preference = syncPreferences.webDavFolder(),
             title = stringResource(KMR.strings.pref_webdav_folder),
             subtitle = stringResource(KMR.strings.pref_webdav_folder_summ),
+            icon = Icons.Outlined.Folder,
             onValueChanged = { newValue ->
                 scope.launch {
                     syncPreferences.webDavFolder().set(newValue.trim())
@@ -396,6 +422,7 @@ internal fun getSyncNowPref(): Preference.PreferenceGroup {
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(SYMR.strings.pref_sync_now),
                 subtitle = stringResource(SYMR.strings.pref_sync_now_subtitle),
+                icon = Icons.Outlined.Sync,
                 onClick = {
                     if (!SyncDataJob.isRunning(context)) {
                         SyncDataJob.startNow(context, manual = true)
@@ -414,6 +441,7 @@ internal fun getSyncOptionsPref(): Preference.PreferenceItem.TextPreference {
     return Preference.PreferenceItem.TextPreference(
         title = stringResource(SYMR.strings.pref_sync_options),
         subtitle = stringResource(SYMR.strings.pref_sync_options_summ),
+        icon = Icons.Outlined.Tune,
         onClick = { backStack.add(SyncTriggerOptionsRoute) },
     )
 }
@@ -441,13 +469,15 @@ internal fun getAutomaticSyncGroup(syncPreferences: SyncPreferences): Preference
                     10080 to stringResource(MR.strings.update_weekly),
                 ),
                 title = stringResource(SYMR.strings.pref_sync_interval),
+                icon = Icons.Outlined.Schedule,
                 onValueChanged = {
                     SyncDataJob.setupTask(context, prefInterval = it)
                     true
                 },
             ),
             Preference.PreferenceItem.InfoPreference(
-                stringResource(SYMR.strings.last_synchronization, relativeTimeSpanString(lastSync)),
+                title = stringResource(SYMR.strings.last_synchronization, relativeTimeSpanString(lastSync)),
+                icon = Icons.Outlined.Info,
             ),
         ),
     )

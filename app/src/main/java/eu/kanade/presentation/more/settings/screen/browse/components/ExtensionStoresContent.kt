@@ -1,7 +1,9 @@
 package eu.kanade.presentation.more.settings.screen.browse.components
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -10,15 +12,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -29,10 +36,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.browse.components.ExtensionStoreIcon
+import eu.kanade.presentation.more.settings.PreferenceItemPosition
+import eu.kanade.presentation.more.settings.toCardShape
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
 import eu.kanade.tachiyomi.R
 import kotlinx.collections.immutable.persistentListOf
@@ -64,25 +74,30 @@ fun ExtensionStoresContent(
     LazyColumn(
         state = lazyListState,
         contentPadding = paddingValues,
-        verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
         modifier = modifier,
     ) {
-        repos.forEach {
-            item {
-                ExtensionStoresListItem(
-                    modifier = Modifier.animateItem(),
-                    store = it,
-                    onOpenWebsite = { onOpenWebsite(it) },
-                    onOpenDiscord = { onOpenDiscord(it) },
-                    onCopy = { onCopy(it) },
-                    onDelete = { onClickDelete(it) },
-                    // KMK -->
-                    onEnable = { onClickEnable(it) },
-                    onDisable = { onClickDisable(it) },
-                    isDisabled = it.indexUrl in disabledRepos,
-                    // KMK <--
-                )
+        itemsIndexed(repos) { index, repo ->
+            val position = when {
+                repos.size == 1 -> PreferenceItemPosition.Single
+                index == 0 -> PreferenceItemPosition.First
+                index == repos.lastIndex -> PreferenceItemPosition.Last
+                else -> PreferenceItemPosition.Middle
             }
+            ExtensionStoresListItem(
+                modifier = Modifier.animateItem(),
+                store = repo,
+                position = position,
+                onOpenWebsite = { onOpenWebsite(repo) },
+                onOpenDiscord = { onOpenDiscord(repo) },
+                onCopy = { onCopy(repo) },
+                onDelete = { onClickDelete(repo) },
+                // KMK -->
+                onEnable = { onClickEnable(repo) },
+                onDisable = { onClickDisable(repo) },
+                isDisabled = repo.indexUrl in disabledRepos,
+                // KMK <--
+            )
         }
     }
 }
@@ -90,6 +105,7 @@ fun ExtensionStoresContent(
 @Composable
 private fun ExtensionStoresListItem(
     store: ExtensionStore,
+    position: PreferenceItemPosition,
     onOpenWebsite: () -> Unit,
     onOpenDiscord: () -> Unit,
     onCopy: () -> Unit,
@@ -101,32 +117,45 @@ private fun ExtensionStoresListItem(
     onDisable: () -> Unit,
     // KMK <--
 ) {
-    ElevatedCard(
-        modifier = modifier,
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = position.toCardShape(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
     ) {
         // KMK -->
         Row(
             modifier = Modifier
-                .padding(start = MaterialTheme.padding.medium),
+                .fillMaxWidth()
+                .padding(start = MaterialTheme.padding.medium, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             val resId = repoResId(store.signingKey)
             val imageModifier = Modifier
-                .size(48.dp)
-                .clip(MaterialTheme.shapes.extraSmall)
-                .align(Alignment.CenterVertically)
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
                 .alpha(if (isDisabled) 0.4f else 1f)
-            ExtensionStoreIcon(
-                store = store,
-                modifier = imageModifier,
-                fallback = {
-                    Image(
-                        painter = painterResource(id = resId),
-                        contentDescription = null,
-                        modifier = imageModifier,
-                    )
-                },
-            )
-            Column {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                contentAlignment = Alignment.Center,
+            ) {
+                ExtensionStoreIcon(
+                    store = store,
+                    modifier = imageModifier,
+                    fallback = {
+                        Image(
+                            painter = painterResource(id = resId),
+                            contentDescription = null,
+                            modifier = imageModifier,
+                        )
+                    },
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
                 // KMK <--
                 Row(
                     modifier = Modifier
@@ -134,24 +163,25 @@ private fun ExtensionStoresListItem(
                         .padding(
                             start = MaterialTheme.padding.medium,
                             top = MaterialTheme.padding.medium,
-                            end = MaterialTheme.padding.medium,
+                            end = 8.dp,
                         ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = store.name,
-                        // KMK: modifier = Modifier.padding(start = MaterialTheme.padding.medium),
                         style = MaterialTheme.typography.titleMedium,
-                        // KMK -->
+                        fontWeight = FontWeight.Medium,
                         color = LocalContentColor.current.let { if (isDisabled) it.copy(alpha = 0.6f) else it },
                         textDecoration = TextDecoration.LineThrough.takeIf { isDisabled },
-                        // KMK <--
                     )
                 }
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 4.dp),
                     horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = onOpenWebsite) {
                         Icon(
@@ -185,9 +215,16 @@ private fun ExtensionStoresListItem(
                     }
                     // KMK <--
 
-                    IconButton(onClick = onDelete) {
+                    FilledTonalIconButton(
+                        onClick = onDelete,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        ),
+                    ) {
                         Icon(
-                            imageVector = Icons.Outlined.Delete,
+                            imageVector = Icons.Outlined.DeleteOutline,
                             contentDescription = stringResource(MR.strings.action_delete),
                         )
                     }

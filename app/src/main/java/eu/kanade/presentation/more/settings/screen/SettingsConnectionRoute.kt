@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Webhook
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -104,7 +105,8 @@ data object SettingsConnectionRoute : NavKey, SearchableRoute {
                     ),
                     // KMK <--
                     Preference.PreferenceItem.InfoPreference(
-                        stringResource(KMR.strings.connections_discord_info, stringResource(MR.strings.app_name)),
+                        title = stringResource(KMR.strings.connections_discord_info, stringResource(MR.strings.app_name)),
+                        icon = Icons.Outlined.Info,
                     ),
                 ),
             ),

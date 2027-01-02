@@ -1,6 +1,10 @@
 // AM (CONNECTIONS) -->
 package eu.kanade.presentation.more.settings.screen
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
@@ -70,6 +74,7 @@ data object SettingsWebhookRoute : NavKey, SearchableRoute {
                     *WebhookSettingsHost.connectionItems.toItems(store).toTypedArray(),
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(KMR.strings.pref_webhook_test),
+                        icon = Icons.AutoMirrored.Outlined.Send,
                         onClick = {
                             scope.launchUI {
                                 when (val result = webhookNotifier.sendTest()) {
@@ -87,7 +92,8 @@ data object SettingsWebhookRoute : NavKey, SearchableRoute {
                         },
                     ),
                     Preference.PreferenceItem.InfoPreference(
-                        stringResource(KMR.strings.webhook_info),
+                        title = stringResource(KMR.strings.webhook_info),
+                        icon = Icons.Outlined.Info,
                     ),
                 ),
             ),
@@ -103,9 +109,11 @@ data object SettingsWebhookRoute : NavKey, SearchableRoute {
                         preference = webhookPreferences.excludedCategories(),
                         entries = categoryEntries,
                         title = stringResource(KMR.strings.pref_webhook_excluded_categories),
+                        icon = Icons.Outlined.FilterList,
                     ),
                     Preference.PreferenceItem.InfoPreference(
-                        stringResource(KMR.strings.pref_webhook_excluded_categories_summary),
+                        title = stringResource(KMR.strings.pref_webhook_excluded_categories_summary),
+                        icon = Icons.Outlined.Info,
                     ),
                 ),
             ),

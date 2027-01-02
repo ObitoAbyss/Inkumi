@@ -14,13 +14,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -28,9 +27,11 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -55,6 +56,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.navigation3.runtime.NavKey
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.more.settings.PreferenceItemPosition
+import eu.kanade.presentation.more.settings.toCardShape
 import eu.kanade.tachiyomi.data.track.MultiAccountTracker
 import eu.kanade.tachiyomi.data.track.TrackerAccountSummary
 import eu.kanade.tachiyomi.data.track.core.TrackerLoginMode
@@ -250,12 +253,19 @@ fun MultiAccountTrackerScreen(trackerId: Long) {
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
                     contentPadding = PaddingValues(16.dp),
                 ) {
-                    items(accounts, key = { it.id }) { account ->
+                    itemsIndexed(accounts, key = { _, it -> it.id }) { index, account ->
+                        val position = when {
+                            accounts.size == 1 -> PreferenceItemPosition.Single
+                            index == 0 -> PreferenceItemPosition.First
+                            index == accounts.lastIndex -> PreferenceItemPosition.Last
+                            else -> PreferenceItemPosition.Middle
+                        }
                         TrackerAccountCard(
                             account = account,
+                            position = position,
                             onSetDefault = {
                                 if (!account.isDefault) {
                                     tracker.setDefaultAccount(account.id)
@@ -276,31 +286,28 @@ fun MultiAccountTrackerScreen(trackerId: Long) {
 @Composable
 private fun TrackerAccountCard(
     account: TrackerAccountSummary,
+    position: PreferenceItemPosition,
     onSetDefault: () -> Unit,
     onRelogin: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    val border = if (account.isDefault) {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
-    } else {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    val border = when {
+        account.isExpired -> BorderStroke(1.dp, MaterialTheme.colorScheme.error)
+        account.isDefault -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+        else -> null
     }
 
     Card(
         onClick = onSetDefault,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = position.toCardShape(),
         border = border,
         colors = CardDefaults.cardColors(
-            containerColor = if (account.isExpired) {
-                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f)
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerLow
-            },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
@@ -309,15 +316,25 @@ private fun TrackerAccountCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            if (account.isExpired) {
+                                MaterialTheme.colorScheme.errorContainer
+                            } else {
+                                MaterialTheme.colorScheme.primaryContainer
+                            },
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = account.displayName.take(1).uppercase(),
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        color = if (account.isExpired) {
+                            MaterialTheme.colorScheme.onErrorContainer
+                        } else {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        },
                     )
                 }
 
@@ -370,11 +387,17 @@ private fun TrackerAccountCard(
                     )
                 }
 
-                IconButton(onClick = onRemove) {
+                FilledTonalIconButton(
+                    onClick = onRemove,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    ),
+                ) {
                     Icon(
-                        imageVector = Icons.Default.Delete,
+                        imageVector = Icons.Outlined.DeleteOutline,
                         contentDescription = stringResource(MR.strings.logout),
-                        tint = MaterialTheme.colorScheme.error,
                     )
                 }
             }
