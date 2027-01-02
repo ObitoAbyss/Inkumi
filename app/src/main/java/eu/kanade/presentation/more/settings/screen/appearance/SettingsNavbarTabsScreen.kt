@@ -33,10 +33,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -75,6 +75,42 @@ data object SettingsNavbarTabsRoute : NavKey
 
 private const val NAVBAR_MORE_DIVIDER_KEY = "navbar-more-divider"
 
+private sealed interface NavListEntry {
+    val key: String
+}
+
+private data class TabEntry(val tab: NavTabId) : NavListEntry {
+    override val key: String get() = tab.storageKey
+}
+
+private data object MoreDividerEntry : NavListEntry {
+    override val key: String = NAVBAR_MORE_DIVIDER_KEY
+}
+
+private fun buildNavListEntries(
+    order: List<NavTabId>,
+    overflow: Set<NavTabId>,
+): List<NavListEntry> = buildList {
+    NavTabPolicy.barSectionTabs(order, overflow).forEach { add(TabEntry(it)) }
+    add(MoreDividerEntry)
+    NavTabPolicy.moreSectionTabs(order, overflow).forEach { add(TabEntry(it)) }
+}
+
+private fun List<NavListEntry>.partitionOrderAndOverflow(): Pair<List<NavTabId>, Set<NavTabId>> {
+    val dividerIdx = indexOfFirst { it is MoreDividerEntry }
+    val order = NavTabPolicy.normalizeOrder(filterIsInstance<TabEntry>().map { it.tab })
+    val overflow = if (dividerIdx == -1) {
+        emptySet()
+    } else {
+        drop(dividerIdx + 1)
+            .filterIsInstance<TabEntry>()
+            .map { it.tab }
+            .filterNot { it.lockedVisible }
+            .toSet()
+    }
+    return order to overflow
+}
+
 @Composable
 fun SettingsNavbarTabsScreen() {
     val backStack = LocalBackStack.current
@@ -93,22 +129,22 @@ fun SettingsNavbarTabsScreen() {
     val labelMode by uiPreferences.navBarLabelMode().collectAsState()
     val startTab by uiPreferences.navBarStartTab().collectAsState()
 
-    val liveOrder = remember { orderedTabs.toMutableStateList() }
+    val liveEntries = remember {
+        mutableStateListOf<NavListEntry>().apply {
+            addAll(buildNavListEntries(orderedTabs, overflowTabs))
+        }
+    }
     var liveDisabled by remember { mutableStateOf(disabledTabs) }
-    var liveOverflow by remember { mutableStateOf(overflowTabs) }
     var pendingDrop by remember { mutableStateOf(false) }
-    var lastDividerSwapTab by remember { mutableStateOf<NavTabId?>(null) }
     var awaitingLayoutSync by remember { mutableStateOf<Pair<List<NavTabId>, Set<NavTabId>>?>(null) }
 
     val resetTabsAction: () -> Unit = {
         uiPreferences.resetNavTabsCustomization()
         pendingDrop = false
-        lastDividerSwapTab = null
         awaitingLayoutSync = NavTabId.defaultOrder to emptySet()
-        liveOrder.clear()
-        liveOrder.addAll(NavTabId.defaultOrder)
+        liveEntries.clear()
+        liveEntries.addAll(buildNavListEntries(NavTabId.defaultOrder, emptySet()))
         liveDisabled = emptySet()
-        liveOverflow = emptySet()
         context.toast(KMR.strings.pref_navbar_reset_done)
     }
 
@@ -132,70 +168,27 @@ fun SettingsNavbarTabsScreen() {
         val lazyListState = rememberLazyListState()
         val listPadding = contentPadding + PaddingValues(horizontal = MaterialTheme.padding.medium)
         val reorderableState = rememberReorderableLazyListState(lazyListState, listPadding) { from, to ->
-            val movedTab = liveOrder.firstOrNull { it.storageKey == from.key }
-                ?: return@rememberReorderableLazyListState
-            val currentlyInOverflow = movedTab in liveOverflow
-            val toKey = to.key as? String ?: return@rememberReorderableLazyListState
-
-            if (toKey == NAVBAR_MORE_DIVIDER_KEY) {
-                if (movedTab.lockedVisible || lastDividerSwapTab == movedTab) {
-                    return@rememberReorderableLazyListState
-                }
-                if (currentlyInOverflow) {
-                    liveOverflow = liveOverflow - movedTab
-                    val currentIdx = liveOrder.indexOf(movedTab)
-                    if (currentIdx != -1) {
-                        liveOrder.removeAt(currentIdx)
-                        val lastBarIdx = liveOrder.indexOfLast { it !in liveOverflow }
-                        val insertAt = if (lastBarIdx == -1) liveOrder.size else lastBarIdx + 1
-                        liveOrder.add(insertAt.coerceIn(0, liveOrder.size), movedTab)
-                    }
-                } else {
-                    liveOverflow = liveOverflow + movedTab
-                    val currentIdx = liveOrder.indexOf(movedTab)
-                    if (currentIdx != -1) {
-                        liveOrder.removeAt(currentIdx)
-                        liveOrder.add(0, movedTab)
-                    }
-                }
-                lastDividerSwapTab = movedTab
-                pendingDrop = true
+            val fromIdx = liveEntries.indexOfFirst { it.key == from.key }
+            val toIdx = liveEntries.indexOfFirst { it.key == to.key }
+            if (fromIdx == -1 || toIdx == -1 || fromIdx == toIdx) return@rememberReorderableLazyListState
+            val moved = liveEntries[fromIdx] as? TabEntry ?: return@rememberReorderableLazyListState
+            val dividerIdx = liveEntries.indexOfFirst { it is MoreDividerEntry }
+            if (moved.tab.lockedVisible && dividerIdx != -1 && toIdx >= dividerIdx) {
                 return@rememberReorderableLazyListState
             }
-
-            val targetTab = liveOrder.firstOrNull { it.storageKey == toKey }
-                ?: return@rememberReorderableLazyListState
-            if (movedTab == targetTab) return@rememberReorderableLazyListState
-            lastDividerSwapTab = null
-            val targetInOverflow = targetTab in liveOverflow
-            if (targetInOverflow && movedTab.lockedVisible) return@rememberReorderableLazyListState
-            if (!currentlyInOverflow && targetInOverflow) {
-                liveOverflow = liveOverflow + movedTab
-            } else if (currentlyInOverflow && !targetInOverflow) {
-                liveOverflow = liveOverflow - movedTab
-            }
-            val fromIndex = liveOrder.indexOf(movedTab)
-            val toIndex = liveOrder.indexOf(targetTab)
-            if (fromIndex != -1 && toIndex != -1 && fromIndex != toIndex) {
-                val moved = liveOrder.removeAt(fromIndex)
-                liveOrder.add(toIndex, moved)
-                pendingDrop = true
-            }
+            liveEntries.add(toIdx, liveEntries.removeAt(fromIdx))
+            pendingDrop = true
         }
 
         LaunchedEffect(reorderableState.isAnyItemDragging) {
-            if (!reorderableState.isAnyItemDragging) {
-                lastDividerSwapTab = null
-                if (pendingDrop) {
-                    pendingDrop = false
-                    val committedOrder = NavTabPolicy.normalizeOrder(liveOrder.toList())
-                    val committedOverflow = liveOverflow.filterNotTo(mutableSetOf()) { it.lockedVisible }
-                    awaitingLayoutSync = committedOrder to committedOverflow
-                    uiPreferences.setNavTabLayout(committedOrder, committedOverflow)
-                    val visibleNow = NavTabPolicy.barTabs(committedOrder, liveDisabled, committedOverflow)
-                    if (startTab !in visibleNow) {
-                        uiPreferences.navBarStartTab().set(NavTabPolicy.resolveStartTab(startTab, visibleNow))
-                    }
+            if (!reorderableState.isAnyItemDragging && pendingDrop) {
+                pendingDrop = false
+                val (committedOrder, committedOverflow) = liveEntries.toList().partitionOrderAndOverflow()
+                awaitingLayoutSync = committedOrder to committedOverflow
+                uiPreferences.setNavTabLayout(committedOrder, committedOverflow)
+                val visibleNow = NavTabPolicy.barTabs(committedOrder, liveDisabled, committedOverflow)
+                if (startTab !in visibleNow) {
+                    uiPreferences.navBarStartTab().set(NavTabPolicy.resolveStartTab(startTab, visibleNow))
                 }
             }
         }
@@ -209,9 +202,8 @@ fun SettingsNavbarTabsScreen() {
                 }
                 return@LaunchedEffect
             }
-            liveOrder.clear()
-            liveOrder.addAll(orderedTabs)
-            liveOverflow = overflowTabs
+            liveEntries.clear()
+            liveEntries.addAll(buildNavListEntries(orderedTabs, overflowTabs))
         }
 
         LaunchedEffect(disabledTabs, reorderableState.isAnyItemDragging) {
@@ -220,20 +212,18 @@ fun SettingsNavbarTabsScreen() {
             }
         }
 
-        val liveOrderSnapshot = liveOrder.toList()
-        val livePreviewTabs = remember(liveOrderSnapshot, liveDisabled, liveOverflow) {
-            NavTabPolicy.barTabs(liveOrderSnapshot, liveDisabled, liveOverflow)
+        val liveEntriesSnapshot = liveEntries.toList()
+        val (liveOrderSnapshot, liveOverflowSnapshot) = remember(liveEntriesSnapshot) {
+            liveEntriesSnapshot.partitionOrderAndOverflow()
         }
-        val barSectionTabs = remember(liveOrderSnapshot, liveOverflow) {
-            NavTabPolicy.barSectionTabs(liveOrderSnapshot, liveOverflow)
-        }
-        val moreSectionTabs = remember(liveOrderSnapshot, liveOverflow) {
-            NavTabPolicy.moreSectionTabs(liveOrderSnapshot, liveOverflow)
+        val livePreviewTabs = remember(liveOrderSnapshot, liveDisabled, liveOverflowSnapshot) {
+            NavTabPolicy.barTabs(liveOrderSnapshot, liveDisabled, liveOverflowSnapshot)
         }
         val onToggleTabVisible: (NavTabId, Boolean) -> Unit = { tab, nextVisible ->
             if (uiPreferences.setNavTabVisible(tab, nextVisible)) {
                 liveDisabled = uiPreferences.getHiddenNavTabs()
-                val visibleNow = NavTabPolicy.barTabs(liveOrder.toList(), liveDisabled, liveOverflow)
+                val (currentOrder, currentOverflow) = liveEntries.toList().partitionOrderAndOverflow()
+                val visibleNow = NavTabPolicy.barTabs(currentOrder, liveDisabled, currentOverflow)
                 if (!nextVisible && startTab !in visibleNow) {
                     uiPreferences.navBarStartTab().set(NavTabPolicy.resolveStartTab(startTab, visibleNow))
                 }
@@ -278,73 +268,64 @@ fun SettingsNavbarTabsScreen() {
             }
 
             items(
-                items = barSectionTabs,
-                key = { it.storageKey },
-            ) { tab ->
-                val isEnabled = tab.lockedVisible || tab !in liveDisabled
-                val toggleEnabled = if (tab.lockedVisible) {
-                    false
-                } else {
-                    NavTabPolicy.canSetVisible(tab, visible = !isEnabled, currentHidden = liveDisabled)
-                }
+                items = liveEntries,
+                key = { it.key },
+            ) { entry ->
+                val dividerIndex = liveEntries.indexOfFirst { it is MoreDividerEntry }
+                when (entry) {
+                    is TabEntry -> {
+                        val tab = entry.tab
+                        val entryIndex = liveEntries.indexOf(entry)
+                        val inBarSection = dividerIndex == -1 || entryIndex < dividerIndex
+                        val isEnabled = tab.lockedVisible || tab !in liveDisabled
+                        val toggleEnabled = if (tab.lockedVisible) {
+                            false
+                        } else {
+                            NavTabPolicy.canSetVisible(tab, visible = !isEnabled, currentHidden = liveDisabled)
+                        }
 
-                ReorderableItem(reorderableState, tab.storageKey) {
-                    NavbarTabEditorRow(
-                        modifier = Modifier.animateItem(),
-                        tab = tab,
-                        isVisible = isEnabled,
-                        toggleEnabled = toggleEnabled,
-                        isStartupTab = isEnabled && startTab == tab,
-                        onToggleVisible = { nextVisible -> onToggleTabVisible(tab, nextVisible) },
-                    )
-                }
-            }
-
-            item(key = NAVBAR_MORE_DIVIDER_KEY) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = MaterialTheme.padding.small),
-                    verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
-                ) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = MaterialTheme.padding.extraSmall),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = stringResource(KMR.strings.pref_navbar_section_more),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = stringResource(KMR.strings.pref_navbar_section_more_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        ReorderableItem(reorderableState, key = entry.key) {
+                            NavbarTabEditorRow(
+                                modifier = Modifier.animateItem(),
+                                tab = tab,
+                                isVisible = isEnabled,
+                                toggleEnabled = toggleEnabled,
+                                isStartupTab = inBarSection && isEnabled && startTab == tab,
+                                onToggleVisible = { nextVisible -> onToggleTabVisible(tab, nextVisible) },
+                            )
+                        }
                     }
-                }
-            }
-
-            items(
-                items = moreSectionTabs,
-                key = { it.storageKey },
-            ) { tab ->
-                val isEnabled = tab !in liveDisabled
-                val toggleEnabled = NavTabPolicy.canSetVisible(tab, visible = !isEnabled, currentHidden = liveDisabled)
-
-                ReorderableItem(reorderableState, tab.storageKey) {
-                    NavbarTabEditorRow(
-                        modifier = Modifier.animateItem(),
-                        tab = tab,
-                        isVisible = isEnabled,
-                        toggleEnabled = toggleEnabled,
-                        isStartupTab = false,
-                        onToggleVisible = { nextVisible -> onToggleTabVisible(tab, nextVisible) },
-                    )
+                    MoreDividerEntry -> {
+                        ReorderableItem(reorderableState, key = entry.key, enabled = true) {
+                            Column(
+                                modifier = Modifier
+                                    .animateItem()
+                                    .fillMaxWidth()
+                                    .padding(vertical = MaterialTheme.padding.small),
+                                verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
+                            ) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = MaterialTheme.padding.extraSmall),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = stringResource(KMR.strings.pref_navbar_section_more),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = stringResource(KMR.strings.pref_navbar_section_more_hint),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
