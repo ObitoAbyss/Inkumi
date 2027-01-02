@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.navigation3.runtime.NavKey
 import eu.kanade.domain.ui.model.NavBarStyle
 import eu.kanade.domain.ui.model.NavLabelMode
+import eu.kanade.domain.ui.model.NavLabelPosition
 import eu.kanade.domain.ui.model.NavTabId
 import eu.kanade.domain.ui.model.NavTabPolicy
 import eu.kanade.domain.ui.model.NavigationRailAlignment
@@ -60,6 +61,13 @@ data object SettingsNavigationRoute : NavKey, SearchableRoute {
                         title = stringResource(KMR.strings.pref_navbar_style),
                     ),
                     Preference.PreferenceItem.ListPreference(
+                        preference = uiPreferences.navLabelPosition(),
+                        entries = NavLabelPosition.entries
+                            .associateWith { stringResource(it.titleRes) }
+                            .toImmutableMap(),
+                        title = stringResource(KMR.strings.pref_navbar_label_position),
+                    ),
+                    Preference.PreferenceItem.ListPreference(
                         preference = uiPreferences.navBarLabelMode(),
                         entries = NavLabelMode.entries
                             .associateWith { stringResource(it.titleRes) }
@@ -74,7 +82,7 @@ data object SettingsNavigationRoute : NavKey, SearchableRoute {
                         preference = uiPreferences.navBarAutoHideOnScroll(),
                         title = stringResource(KMR.strings.pref_navbar_auto_hide_scroll),
                         subtitle = stringResource(KMR.strings.pref_navbar_auto_hide_scroll_summary),
-                        dependsOn = PreferenceDependency(uiPreferences.navBarStyle(), NavBarStyle.DOCKED, invert = true),
+                        dependsOn = PreferenceDependency(uiPreferences.navBarStyle(), NavBarStyle.FLOATING),
                         grayOut = true,
                     ),
                     Preference.PreferenceItem.ListPreference(

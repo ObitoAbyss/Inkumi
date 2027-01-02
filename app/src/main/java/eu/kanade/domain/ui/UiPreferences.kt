@@ -9,6 +9,7 @@ import eu.kanade.domain.ui.model.AnimationSpeed
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.domain.ui.model.NavBarStyle
 import eu.kanade.domain.ui.model.NavLabelMode
+import eu.kanade.domain.ui.model.NavLabelPosition
 import eu.kanade.domain.ui.model.NavTabId
 import eu.kanade.domain.ui.model.NavTabPolicy
 import eu.kanade.domain.ui.model.NavigationRailAlignment
@@ -136,7 +137,9 @@ class UiPreferences(
     // SY <--
 
     // INKUMI --> Navigation bar style & customization
-    fun navBarStyle() = preferenceStore.getEnum("pref_navbar_style", NavBarStyle.DOCKED)
+    fun navBarStyle() = preferenceStore.getEnum("pref_navbar_style", NavBarStyle.CLASSIC)
+
+    fun navLabelPosition() = preferenceStore.getEnum("pref_navbar_label_position", NavLabelPosition.BELOW_ICON)
 
     fun navBarLabelMode() = preferenceStore.getEnum("pref_navbar_label_mode", NavLabelMode.ALWAYS)
 
@@ -158,11 +161,25 @@ class UiPreferences(
 
     private fun navTabsLegacyMigrated() = preferenceStore.getBoolean("pref_nav_tabs_legacy_migrated", false)
 
+    private fun ensureNavStyleMigrated() {
+        val raw = preferenceStore.getString("pref_navbar_style", "").get()
+        when (raw) {
+            "FLOATING_PILL" -> {
+                navBarStyle().set(NavBarStyle.FLOATING)
+                navLabelPosition().set(NavLabelPosition.BESIDE_ICON)
+            }
+            "DOCKED" -> {
+                navBarStyle().set(NavBarStyle.CLASSIC)
+            }
+        }
+    }
+
     /**
      * Migrates SY boolean nav toggles into the unified order/visibility/label preferences once.
      * Idempotent and safe to call from any composition or ViewModel init.
      */
     fun ensureNavBarMigrated() {
+        ensureNavStyleMigrated()
         if (navTabsLegacyMigrated().get()) return
         if (!navBarLabelMode().isSet() && !bottomBarLabels().get()) {
             navBarLabelMode().set(NavLabelMode.SELECTED_ONLY)

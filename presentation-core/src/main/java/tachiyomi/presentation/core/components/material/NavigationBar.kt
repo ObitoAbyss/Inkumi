@@ -193,7 +193,7 @@ fun RowScope.FloatingNavigationBarItem(
 }
 
 /**
- * Nekoyomi-style expanding floating pill navigation bar.
+ * Expanding floating pill navigation bar.
  *
  * The selected tab expands smoothly via weight animation and reveals its label beside the icon.
  * Callers should wrap only the icon glyph itself in `BadgedBox` so badges never shift the label.
@@ -251,6 +251,7 @@ fun RowScope.ExpandingFloatingNavigationBarItem(
     modifier: Modifier = Modifier,
     label: (@Composable () -> Unit)? = null,
     showLabel: Boolean = true,
+    verticalPadding: Dp = 6.dp,
 ) {
     val itemWeight by animateFloatAsState(
         targetValue = if (selected) 2.0f else 1f,
@@ -281,7 +282,7 @@ fun RowScope.ExpandingFloatingNavigationBarItem(
         modifier = modifier
             .weight(itemWeight)
             .fillMaxHeight()
-            .padding(horizontal = 2.dp, vertical = 6.dp)
+            .padding(horizontal = 2.dp, vertical = verticalPadding)
             .clip(RoundedCornerShape(percent = 50))
             .background(pillColor)
             .selectable(

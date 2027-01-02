@@ -46,6 +46,7 @@ import androidx.navigation3.runtime.NavKey
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.NavBarStyle
 import eu.kanade.domain.ui.model.NavLabelMode
+import eu.kanade.domain.ui.model.NavLabelPosition
 import eu.kanade.domain.ui.model.NavTabId
 import eu.kanade.domain.ui.model.NavTabPolicy
 import eu.kanade.presentation.components.AppBar
@@ -87,6 +88,7 @@ fun SettingsNavbarTabsScreen() {
     val orderedTabs by uiPreferences.navTabOrderFlow().collectAsState(initial = uiPreferences.getOrderedNavTabs())
     val hiddenTabs by uiPreferences.hiddenNavTabsFlow().collectAsState(initial = uiPreferences.getHiddenNavTabs())
     val navBarStyle by uiPreferences.navBarStyle().collectAsState()
+    val labelPosition by uiPreferences.navLabelPosition().collectAsState()
     val labelMode by uiPreferences.navBarLabelMode().collectAsState()
     val startTab by uiPreferences.navBarStartTab().collectAsState()
 
@@ -227,6 +229,7 @@ fun SettingsNavbarTabsScreen() {
                 NavbarLivePreviewCard(
                     visibleTabs = liveVisibleTabs,
                     navBarStyle = navBarStyle,
+                    labelPosition = labelPosition,
                     labelMode = labelMode,
                     startTab = startTab,
                 )
@@ -331,6 +334,7 @@ fun SettingsNavbarTabsScreen() {
 private fun NavbarLivePreviewCard(
     visibleTabs: List<NavTabId>,
     navBarStyle: NavBarStyle,
+    labelPosition: NavLabelPosition,
     labelMode: NavLabelMode,
     startTab: NavTabId,
 ) {
@@ -360,8 +364,8 @@ private fun NavbarLivePreviewCard(
                     .padding(top = 14.dp),
                 contentAlignment = Alignment.BottomCenter,
             ) {
-                when (navBarStyle) {
-                    NavBarStyle.FLOATING_PILL -> {
+                when {
+                    navBarStyle == NavBarStyle.FLOATING && labelPosition == NavLabelPosition.BESIDE_ICON -> {
                         ExpandingFloatingNavigationBar(
                             windowInsets = WindowInsets(0),
                         ) {
@@ -395,7 +399,7 @@ private fun NavbarLivePreviewCard(
                             }
                         }
                     }
-                    NavBarStyle.FLOATING -> {
+                    navBarStyle == NavBarStyle.FLOATING -> {
                         FloatingNavigationBar(
                             windowInsets = WindowInsets(0),
                             hasLabels = labelMode != NavLabelMode.NEVER,
@@ -435,7 +439,40 @@ private fun NavbarLivePreviewCard(
                             }
                         }
                     }
-                    NavBarStyle.DOCKED -> {
+                    labelPosition == NavLabelPosition.BESIDE_ICON -> {
+                        NavigationBar(windowInsets = WindowInsets(0)) {
+                            visibleTabs.forEach { tab ->
+                                val isSelected = tab == resolvedSelected
+                                ExpandingFloatingNavigationBarItem(
+                                    selected = isSelected,
+                                    onClick = { selectedTab = tab },
+                                    icon = {
+                                        Icon(
+                                            imageVector = tab.icon(),
+                                            contentDescription = stringResource(tab.titleRes),
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    },
+                                    label = if (labelMode == NavLabelMode.NEVER) {
+                                        null
+                                    } else {
+                                        {
+                                            Text(
+                                                text = stringResource(tab.titleRes),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    },
+                                    showLabel = labelMode != NavLabelMode.NEVER,
+                                    verticalPadding = 14.dp,
+                                )
+                            }
+                        }
+                    }
+                    else -> {
                         NavigationBar(windowInsets = WindowInsets(0)) {
                             visibleTabs.forEach { tab ->
                                 val isSelected = tab == resolvedSelected

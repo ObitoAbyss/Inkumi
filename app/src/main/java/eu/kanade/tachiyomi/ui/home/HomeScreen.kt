@@ -58,6 +58,7 @@ import androidx.navigation3.ui.NavDisplay
 import eu.kanade.core.preference.asState
 import eu.kanade.domain.ui.model.NavBarStyle
 import eu.kanade.domain.ui.model.NavLabelMode
+import eu.kanade.domain.ui.model.NavLabelPosition
 import eu.kanade.domain.ui.model.NavTabId
 import eu.kanade.domain.ui.model.NavTabPolicy
 import eu.kanade.domain.ui.model.NavigationRailAlignment
@@ -202,9 +203,15 @@ fun HomeScreen() {
     val layoutDirection = LocalLayoutDirection.current
 
     val uiPreferences = remember { globalAppGraph.uiPreferences }
+    remember(uiPreferences) {
+        uiPreferences.ensureNavBarMigrated()
+    }
     val scope = rememberCoroutineScope()
     val navBarStyle by remember {
         uiPreferences.navBarStyle().asState(scope)
+    }
+    val labelPosition by remember {
+        uiPreferences.navLabelPosition().asState(scope)
     }
     val labelMode by remember {
         uiPreferences.navBarLabelMode().asState(scope)
@@ -230,7 +237,7 @@ fun HomeScreen() {
         bottomNavVisible = it.visible
     }
 
-    val isFloatingPhoneNav = navBarStyle != NavBarStyle.DOCKED && !tabletUi
+    val isFloatingPhoneNav = navBarStyle == NavBarStyle.FLOATING && !tabletUi
     var hiddenByScroll by remember { mutableStateOf(false) }
     LaunchedEffect(topLevelBackStack.topLevelKey, isFloatingPhoneNav, autoHideOnScroll, bottomNavVisible) {
         hiddenByScroll = false
@@ -309,7 +316,7 @@ fun HomeScreen() {
                         enter = InkumiMotion.floatingBarEnter(reducedMotion),
                         exit = InkumiMotion.floatingBarExit(reducedMotion),
                     ) {
-                        if (navBarStyle == NavBarStyle.FLOATING_PILL) {
+                        if (labelPosition == NavLabelPosition.BESIDE_ICON) {
                             ExpandingFloatingNavigationBar(
                                 outerModifier = Modifier.onSizeChanged {
                                     if (it.height > 0) floatingBarHeightPx = it.height
@@ -339,8 +346,18 @@ fun HomeScreen() {
                         exit = InkumiMotion.bottomBarExit(reducedMotion),
                     ) {
                         NavigationBar {
-                            visibleTabs.fastForEach {
-                                HomeNavigationBarItem(it, labelMode)
+                            if (labelPosition == NavLabelPosition.BESIDE_ICON) {
+                                visibleTabs.fastForEach {
+                                    HomeExpandingFloatingNavigationBarItem(
+                                        tab = it,
+                                        labelMode = labelMode,
+                                        verticalPadding = 14.dp,
+                                    )
+                                }
+                            } else {
+                                visibleTabs.fastForEach {
+                                    HomeNavigationBarItem(it, labelMode)
+                                }
                             }
                         }
                     }
@@ -525,6 +542,7 @@ private fun handleNavTabClick(
 private fun RowScope.HomeExpandingFloatingNavigationBarItem(
     tab: TopLevelRoute,
     labelMode: NavLabelMode,
+    verticalPadding: androidx.compose.ui.unit.Dp = 6.dp,
 ) {
     val topLevelBackStack = LocalTopLevelBackStack.current
     val resultEventBus = LocalResultEventBus.current
@@ -548,6 +566,7 @@ private fun RowScope.HomeExpandingFloatingNavigationBarItem(
             }
         },
         showLabel = labelMode != NavLabelMode.NEVER,
+        verticalPadding = verticalPadding,
     )
 }
 
