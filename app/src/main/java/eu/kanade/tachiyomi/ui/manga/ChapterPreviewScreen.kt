@@ -3,15 +3,27 @@
 package eu.kanade.tachiyomi.ui.manga
 
 import android.graphics.BitmapFactory
+import android.os.SystemClock
 import android.util.LruCache
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -56,6 +68,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,15 +76,20 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.domain.chapter.model.toDbChapter
 import eu.kanade.presentation.reader.ChapterPullContainer
+import eu.kanade.presentation.util.LocalSharedElementEnabled
+import eu.kanade.presentation.util.MangaCoverBoundsTransform
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.text.TextSource
@@ -84,6 +102,7 @@ import eu.kanade.tachiyomi.ui.reader.model.ReaderChapter
 import eu.kanade.tachiyomi.ui.reader.model.ReaderPage
 import exh.source.isMergedSourceId
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import mihon.app.di.globalAppGraph
@@ -96,6 +115,7 @@ import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.components.material.Slider
 import tachiyomi.presentation.core.i18n.stringResource
+import tachiyomi.presentation.core.motion.rememberReducedMotion
 
 private const val PREVIEW_CACHE_MAX_BYTES = 24 * 1024 * 1024
 private const val MIN_COLUMNS = 1
@@ -121,15 +141,21 @@ private class LoadedPreviewChapter(
 private data class InspectedPreviewPage(
     val chapter: Chapter,
     val page: ReaderPage,
+    val placeholderBitmap: ImageBitmap?,
+    val aspectRatio: Float,
 )
 
+private fun previewPageSharedKey(chapterId: Long, pageIndex: Int): String =
+    "chapter_preview_page_${chapterId}_$pageIndex"
+
 /**
- * Zero-side-effect Kotatsu-style chapter preview screen.
+ * Zero-side-effect chapter preview screen.
  *
  * Shows one chapter at a time with pull-up / pull-down growing-arrow transitions to switch to the
  * next or previous chapter. Uses [PageLoaderRegistry] so online, downloaded, local, and merged
  * chapters all work without writing reading history, `lastPageRead`, read status, or trackers.
  */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun ChapterPreviewScreen(
     mangaId: Long,
@@ -166,6 +192,14 @@ fun ChapterPreviewScreen(
     var selectedColumns by remember { mutableIntStateOf(DEFAULT_COLUMNS) }
 
     var inspectedPage by remember { mutableStateOf<InspectedPreviewPage?>(null) }
+    var lastInspectedPage by remember { mutableStateOf<InspectedPreviewPage?>(null) }
+    LaunchedEffect(inspectedPage) {
+        if (inspectedPage != null) {
+            lastInspectedPage = inspectedPage
+        }
+    }
+    val sharedElementEnabled = LocalSharedElementEnabled.current && !rememberReducedMotion()
+    val reducedMotion = rememberReducedMotion()
     var retryToken by remember { mutableIntStateOf(0) }
 
     val gridState = rememberLazyGridState()
@@ -315,6 +349,7 @@ fun ChapterPreviewScreen(
         }
     }
 
+    SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -473,6 +508,22 @@ fun ChapterPreviewScreen(
                                             val page = loaded.pages[index]
                                             val ratioKey = "${loaded.chapter.id}:${page.index}"
                                             val knownRatio = aspectRatios[ratioKey]
+                                            val isPageInspected = inspectedPage?.let {
+                                                it.chapter.id == loaded.chapter.id && it.page.index == page.index
+                                            } == true
+                                            val tileShape = RoundedCornerShape(4.dp)
+                                            val sharedModifier = if (sharedElementEnabled) {
+                                                Modifier.sharedElementWithCallerManagedVisibility(
+                                                    sharedContentState = rememberSharedContentState(
+                                                        key = previewPageSharedKey(loaded.chapter.id, page.index),
+                                                    ),
+                                                    visible = !isPageInspected,
+                                                    boundsTransform = MangaCoverBoundsTransform,
+                                                    clipInOverlayDuringTransition = OverlayClip(tileShape),
+                                                )
+                                            } else {
+                                                Modifier
+                                            }
                                             PreviewPageTile(
                                                 chapterId = loaded.chapter.id,
                                                 page = page,
@@ -482,13 +533,19 @@ fun ChapterPreviewScreen(
                                                 showPageBadge = true,
                                                 maxDecodeWidthPx = decodeMaxWidthPx,
                                                 aspectRatio = knownRatio ?: 0.7f,
+                                                imageModifier = sharedModifier,
                                                 onAspectRatioKnown = { ratio ->
                                                     if (ratio > 0f && aspectRatios[ratioKey] == null) {
                                                         aspectRatios[ratioKey] = ratio
                                                     }
                                                 },
-                                                onClick = {
-                                                    inspectedPage = InspectedPreviewPage(loaded.chapter, page)
+                                                onClick = { cachedBitmap, cachedRatio ->
+                                                    inspectedPage = InspectedPreviewPage(
+                                                        chapter = loaded.chapter,
+                                                        page = page,
+                                                        placeholderBitmap = cachedBitmap,
+                                                        aspectRatio = cachedRatio,
+                                                    )
                                                 },
                                             )
                                         }
@@ -550,21 +607,21 @@ fun ChapterPreviewScreen(
         }
     }
 
-    // Close only the image inspection lightbox on Back when open.
-    BackHandler(enabled = inspectedPage != null) {
-        inspectedPage = null
-    }
-
     // Tap-to-inspect overlay prevents accidental launches into ReaderActivity (which would update history).
     AnimatedVisibility(
         visible = inspectedPage != null,
-        enter = fadeIn(),
-        exit = fadeOut(),
+        enter = fadeIn(animationSpec = if (reducedMotion) tween(0) else tween(200)),
+        exit = fadeOut(animationSpec = if (reducedMotion) tween(0) else tween(220)),
     ) {
-        inspectedPage?.let { inspected ->
+        val displayed = inspectedPage ?: lastInspectedPage
+        displayed?.let { inspected ->
             PreviewInspectOverlay(
                 chapter = inspected.chapter,
                 page = inspected.page,
+                placeholderBitmap = inspected.placeholderBitmap,
+                initialAspectRatio = inspected.aspectRatio,
+                isOverlayVisible = inspectedPage != null,
+                sharedElementEnabled = sharedElementEnabled,
                 onDismiss = { inspectedPage = null },
                 onOpenInReader = {
                     inspectedPage = null
@@ -579,6 +636,7 @@ fun ChapterPreviewScreen(
                 },
             )
         }
+    }
     }
 }
 
@@ -676,8 +734,9 @@ private fun PreviewPageTile(
     showPageBadge: Boolean,
     maxDecodeWidthPx: Int,
     aspectRatio: Float,
+    imageModifier: Modifier = Modifier,
     onAspectRatioKnown: (Float) -> Unit,
-    onClick: () -> Unit,
+    onClick: (ImageBitmap?, Float) -> Unit,
 ) {
     val pageStatus by page.statusFlow.collectAsState()
     val cacheKey = "$chapterId:${page.index}:${if (isSingleColumn) "full" else "thumb"}"
@@ -713,7 +772,7 @@ private fun PreviewPageTile(
                 aspectRatio.coerceIn(if (isSingleColumn) 0.08f else 0.35f, 3f),
             )
             .background(Color.Transparent)
-            .clickable(onClick = onClick),
+            .clickable { onClick(decoded?.bitmap, decoded?.aspectRatio ?: aspectRatio) },
         contentAlignment = Alignment.Center,
     ) {
         val currentBitmap = decoded?.bitmap
@@ -722,7 +781,9 @@ private fun PreviewPageTile(
                 bitmap = currentBitmap,
                 contentDescription = stringResource(KMR.strings.chapter_preview_page_label, page.number),
                 contentScale = if (isSingleColumn) ContentScale.FillWidth else ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(imageModifier),
             )
             pageStatus is Page.State.Error || decodeFailed -> Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -775,36 +836,217 @@ private fun PreviewPageTile(
     }
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-private fun PreviewInspectOverlay(
+private fun SharedTransitionScope.PreviewInspectOverlay(
     chapter: Chapter,
     page: ReaderPage,
+    placeholderBitmap: ImageBitmap?,
+    initialAspectRatio: Float,
+    isOverlayVisible: Boolean,
+    sharedElementEnabled: Boolean,
     onDismiss: () -> Unit,
     onOpenInReader: () -> Unit,
 ) {
-    var image by remember(page) { mutableStateOf<ImageBitmap?>(null) }
-    var failed by remember(page) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    var image by remember(chapter.id, page.index) { mutableStateOf(placeholderBitmap) }
+    var imageAspectRatio by remember(chapter.id, page.index) {
+        mutableFloatStateOf(initialAspectRatio.takeIf { it > 0f } ?: 0.7f)
+    }
+    var failed by remember(chapter.id, page.index) { mutableStateOf(false) }
 
-    LaunchedEffect(page) {
+    val scaleAnim = remember(chapter.id, page.index) { Animatable(1f) }
+    val offsetXAnim = remember(chapter.id, page.index) { Animatable(0f) }
+    val offsetYAnim = remember(chapter.id, page.index) { Animatable(0f) }
+    var lastMultiTouchMs by remember(chapter.id, page.index) { mutableLongStateOf(0L) }
+    var isDismissing by remember(chapter.id, page.index) { mutableStateOf(false) }
+
+    val requestClose: () -> Unit = {
+        if (!isDismissing) {
+            isDismissing = true
+            if (scaleAnim.value > 1.01f || offsetXAnim.value != 0f || offsetYAnim.value != 0f) {
+                scope.launch {
+                    coroutineScope {
+                        launch { scaleAnim.animateTo(1f, tween(160)) }
+                        launch { offsetXAnim.animateTo(0f, tween(160)) }
+                        launch { offsetYAnim.animateTo(0f, tween(160)) }
+                    }
+                    onDismiss()
+                }
+            } else {
+                onDismiss()
+            }
+        }
+    }
+
+    BackHandler(enabled = isOverlayVisible) {
+        requestClose()
+    }
+
+    LaunchedEffect(chapter.id, page.index) {
         if (page.status == Page.State.Ready) {
             val decoded = withContext(Dispatchers.IO) {
                 decodePreviewBitmap(page, MAX_INSPECT_DECODE_WIDTH_PX)
             }
-            image = decoded?.bitmap
-            failed = decoded == null
-        } else {
+            if (decoded != null) {
+                image = decoded.bitmap
+                if (decoded.aspectRatio > 0f) {
+                    imageAspectRatio = decoded.aspectRatio
+                }
+                failed = false
+            } else if (image == null) {
+                failed = true
+            }
+        } else if (image == null) {
             failed = true
         }
+    }
+
+    val heroShape = RoundedCornerShape(4.dp)
+    val sharedModifier = if (sharedElementEnabled) {
+        Modifier.sharedElementWithCallerManagedVisibility(
+            sharedContentState = rememberSharedContentState(
+                key = previewPageSharedKey(chapter.id, page.index),
+            ),
+            visible = isOverlayVisible,
+            boundsTransform = MangaCoverBoundsTransform,
+            clipInOverlayDuringTransition = OverlayClip(heroShape),
+        )
+    } else {
+        Modifier
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black.copy(alpha = 0.96f))
-            .clickable(onClick = onDismiss)
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(vertical = 64.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            val viewportW = constraints.maxWidth.toFloat()
+            val viewportH = constraints.maxHeight.toFloat()
+            val displayRatio = imageAspectRatio.coerceIn(0.1f, 3f)
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(chapter.id, page.index, viewportW, viewportH, displayRatio) {
+                        detectTapGestures(
+                            onDoubleTap = { tapOffset ->
+                                scope.launch {
+                                    if (scaleAnim.value > 1.01f) {
+                                        coroutineScope {
+                                            launch { scaleAnim.animateTo(1f, tween(220)) }
+                                            launch { offsetXAnim.animateTo(0f, tween(220)) }
+                                            launch { offsetYAnim.animateTo(0f, tween(220)) }
+                                        }
+                                    } else {
+                                        val targetScale = 2.5f
+                                        val center = Offset(viewportW / 2f, viewportH / 2f)
+                                        val rawOffset = (center - tapOffset) * (targetScale - 1f)
+                                        val clamped = clampPreviewZoomOffset(
+                                            offset = rawOffset,
+                                            scale = targetScale,
+                                            containerWidth = viewportW,
+                                            containerHeight = viewportH,
+                                            aspectRatio = displayRatio,
+                                        )
+                                        coroutineScope {
+                                            launch { scaleAnim.animateTo(targetScale, tween(220)) }
+                                            launch { offsetXAnim.animateTo(clamped.x, tween(220)) }
+                                            launch { offsetYAnim.animateTo(clamped.y, tween(220)) }
+                                        }
+                                    }
+                                }
+                            },
+                            onTap = {
+                                val elapsed = SystemClock.uptimeMillis() - lastMultiTouchMs
+                                if (scaleAnim.value <= 1.01f && elapsed > 300L) {
+                                    requestClose()
+                                }
+                            },
+                        )
+                    }
+                    .pointerInput(chapter.id, page.index, viewportW, viewportH, displayRatio) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            var hadMultiTouch = false
+                            do {
+                                val event = awaitPointerEvent()
+                                val pressedCount = event.changes.count { it.pressed }
+                                if (pressedCount > 1) {
+                                    hadMultiTouch = true
+                                    lastMultiTouchMs = SystemClock.uptimeMillis()
+                                }
+                                if (hadMultiTouch || scaleAnim.value > 1.01f) {
+                                    val zoomChange = event.calculateZoom()
+                                    val panChange = event.calculatePan()
+                                    if (zoomChange != 1f || panChange != Offset.Zero) {
+                                        val prevScale = scaleAnim.value
+                                        val newScale = (prevScale * zoomChange).coerceIn(1f, 5f)
+                                        val scaleFactor = if (prevScale > 0f) newScale / prevScale else 1f
+                                        val centroid = event.calculateCentroid(useCurrent = true)
+                                        val center = Offset(viewportW / 2f, viewportH / 2f)
+                                        val currentOffset = Offset(offsetXAnim.value, offsetYAnim.value)
+                                        val rawOffset = if (centroid != Offset.Unspecified && prevScale > 0f) {
+                                            (currentOffset - (centroid - center)) * scaleFactor +
+                                                (centroid - center) + panChange
+                                        } else {
+                                            currentOffset + panChange
+                                        }
+                                        val clamped = clampPreviewZoomOffset(
+                                            offset = rawOffset,
+                                            scale = newScale,
+                                            containerWidth = viewportW,
+                                            containerHeight = viewportH,
+                                            aspectRatio = displayRatio,
+                                        )
+                                        scope.launch {
+                                            scaleAnim.snapTo(newScale)
+                                            offsetXAnim.snapTo(clamped.x)
+                                            offsetYAnim.snapTo(clamped.y)
+                                        }
+                                        event.changes.forEach { change ->
+                                            if (change.pressed) change.consume()
+                                        }
+                                    }
+                                }
+                            } while (event.changes.any { it.pressed })
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                val bmp = image
+                when {
+                    bmp != null -> Image(
+                        bitmap = bmp,
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .aspectRatio(displayRatio, matchHeightConstraintsFirst = displayRatio < 1f)
+                            .then(sharedModifier)
+                            .graphicsLayer {
+                                scaleX = scaleAnim.value
+                                scaleY = scaleAnim.value
+                                translationX = offsetXAnim.value
+                                translationY = offsetYAnim.value
+                            },
+                    )
+                    failed -> Text(
+                        text = stringResource(KMR.strings.chapter_preview_error),
+                        color = Color.White.copy(alpha = 0.75f),
+                    )
+                    else -> CircularProgressIndicator(color = Color.White)
+                }
+            }
+        }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -812,7 +1054,7 @@ private fun PreviewInspectOverlay(
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onDismiss) {
+            IconButton(onClick = requestClose) {
                 Icon(
                     imageVector = Icons.Outlined.Close,
                     contentDescription = stringResource(MR.strings.action_cancel),
@@ -835,28 +1077,6 @@ private fun PreviewInspectOverlay(
             }
         }
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(vertical = 64.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            val bmp = image
-            when {
-                bmp != null -> Image(
-                    bitmap = bmp,
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                failed -> Text(
-                    text = stringResource(KMR.strings.chapter_preview_error),
-                    color = Color.White.copy(alpha = 0.75f),
-                )
-                else -> CircularProgressIndicator(color = Color.White)
-            }
-        }
-
         Button(
             onClick = onOpenInReader,
             modifier = Modifier
@@ -872,6 +1092,34 @@ private fun PreviewInspectOverlay(
             Text(stringResource(KMR.strings.chapter_preview_open_page, page.number))
         }
     }
+}
+
+private fun clampPreviewZoomOffset(
+    offset: Offset,
+    scale: Float,
+    containerWidth: Float,
+    containerHeight: Float,
+    aspectRatio: Float,
+): Offset {
+    if (scale <= 1f || containerWidth <= 0f || containerHeight <= 0f || aspectRatio <= 0f) {
+        return Offset.Zero
+    }
+    val containerAspect = containerWidth / containerHeight
+    val contentWidth: Float
+    val contentHeight: Float
+    if (aspectRatio > containerAspect) {
+        contentWidth = containerWidth
+        contentHeight = containerWidth / aspectRatio
+    } else {
+        contentHeight = containerHeight
+        contentWidth = containerHeight * aspectRatio
+    }
+    val maxX = ((contentWidth * scale - containerWidth) / 2f).coerceAtLeast(0f)
+    val maxY = ((contentHeight * scale - containerHeight) / 2f).coerceAtLeast(0f)
+    return Offset(
+        x = offset.x.coerceIn(-maxX, maxX),
+        y = offset.y.coerceIn(-maxY, maxY),
+    )
 }
 
 private fun decodePreviewBitmap(page: ReaderPage, maxWidthPx: Int): DecodedPreviewBitmap? {
