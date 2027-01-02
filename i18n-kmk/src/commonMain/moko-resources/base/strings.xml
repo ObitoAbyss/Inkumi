@@ -1124,4 +1124,8 @@
   <string name="edit_manga_tags_count">Tags (%1$d)</string>
   <string name="edit_manga_revert_field">Revert to original</string>
   <string name="edit_manga_description">Description</string>
+  <string name="edit_manga_copy_current_cover_url">Copy current URL</string>
+  <string name="edit_manga_copy_original_cover_url">Copy original URL</string>
+  <string name="edit_manga_copied_current_cover_url">Copied current cover URL</string>
+  <string name="edit_manga_copied_original_cover_url">Copied original cover URL</string>
 </resources>

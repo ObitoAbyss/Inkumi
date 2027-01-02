@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.ui.manga
 
+import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -10,7 +11,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,11 +23,15 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -38,6 +42,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material3.AlertDialog
@@ -88,6 +93,7 @@ import eu.kanade.presentation.track.components.TrackLogoIcon
 import eu.kanade.tachiyomi.data.track.Tracker
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.util.lang.chop
+import eu.kanade.tachiyomi.util.system.copyToClipboard
 import eu.kanade.tachiyomi.util.system.toast
 import exh.util.dropBlank
 import exh.util.trimOrNull
@@ -96,6 +102,7 @@ import logcat.LogPriority
 import mihon.app.di.globalAppGraph
 import tachiyomi.core.common.i18n.stringResource
 import tachiyomi.core.common.util.system.logcat
+import tachiyomi.domain.manga.model.CustomMangaInfoLookup
 import tachiyomi.domain.manga.model.Manga
 import tachiyomi.domain.track.model.Track
 import tachiyomi.i18n.MR
@@ -158,12 +165,16 @@ fun EditMangaDialog(
             if (isLocal) manga.artist.orEmpty() else manga.artist.takeIf { it != manga.ogArtist }.orEmpty(),
         )
     }
+    val customThumbnailUrl = remember(manga.id) {
+        CustomMangaInfoLookup.resolve?.invoke(manga.id)?.thumbnailUrl?.trimOrNull()
+    }
     var thumbnailUrl by remember(manga.id) {
         mutableStateOf(
             if (isLocal) {
                 manga.thumbnailUrl.orEmpty()
             } else {
-                manga.thumbnailUrl.takeIf { it != manga.ogThumbnailUrl }.orEmpty()
+                customThumbnailUrl
+                    ?: manga.thumbnailUrl.takeIf { it != manga.ogThumbnailUrl }.orEmpty()
             },
         )
     }
@@ -370,11 +381,12 @@ fun EditMangaDialog(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .statusBarsPadding()
                     .navigationBarsPadding()
                     .imePadding()
-                    .padding(horizontal = 12.dp)
-                    .padding(bottom = 12.dp)
-                    .fillMaxHeight(0.88f)
+                    .padding(horizontal = 18.dp, vertical = 20.dp)
+                    .fillMaxHeight(0.78f)
+                    .heightIn(max = 640.dp)
                     .graphicsLayer { translationY = offsetY.value },
                 shape = RoundedCornerShape(28.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -431,19 +443,19 @@ fun EditMangaDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 12.dp),
+                            .padding(start = 20.dp, end = 15.dp, top = 4.dp, bottom = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         val previewModel: Any = thumbnailUrl.trim().takeIf { it.isNotBlank() } ?: manga
                         val coverModifier = if (usePanoramaCover) {
                             Modifier
-                                .size(width = 88.dp, height = 54.dp)
+                                .size(width = 72.dp, height = 44.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         } else {
                             Modifier
-                                .size(width = 48.dp, height = 68.dp)
+                                .size(width = 40.dp, height = 54.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         }
@@ -545,7 +557,7 @@ fun EditMangaDialog(
                             .fillMaxWidth()
                             .weight(1f)
                             .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                            .padding(vertical = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         OutlinedTextField(
@@ -573,11 +585,15 @@ fun EditMangaDialog(
                             } else {
                                 null
                             },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp),
                         )
 
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             OutlinedTextField(
@@ -641,14 +657,14 @@ fun EditMangaDialog(
                                 text = stringResource(MR.strings.status),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 20.dp),
                             )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
+                            LazyRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentPadding = PaddingValues(horizontal = 20.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                statusLabels.forEachIndexed { index, labelRes ->
+                                itemsIndexed(statusLabels) { index, labelRes ->
                                     val selected = statusIndex == index
                                     FilterChip(
                                         selected = selected,
@@ -670,46 +686,72 @@ fun EditMangaDialog(
                             }
                         }
 
-                        OutlinedTextField(
-                            value = description,
-                            onValueChange = { description = it },
-                            label = { Text(stringResource(KMR.strings.edit_manga_description)) },
-                            placeholder = {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
                                 Text(
-                                    text = descriptionPlaceholder,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
+                                    text = stringResource(KMR.strings.edit_manga_description),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                            },
-                            minLines = 3,
-                            maxLines = 6,
-                            shape = fieldShape,
-                            trailingIcon = if (description.isNotEmpty()) {
-                                {
-                                    IconButton(onClick = { description = "" }) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.RestartAlt,
-                                            contentDescription = stringResource(KMR.strings.edit_manga_revert_field),
-                                        )
+                                if (description.isNotEmpty()) {
+                                    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                                        TextButton(
+                                            onClick = { description = "" },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                            modifier = Modifier.height(28.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.RestartAlt,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(14.dp),
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = stringResource(MR.strings.action_reset),
+                                                style = MaterialTheme.typography.labelMedium,
+                                            )
+                                        }
                                     }
                                 }
-                            } else {
-                                null
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                            }
+                            OutlinedTextField(
+                                value = description,
+                                onValueChange = { description = it },
+                                placeholder = {
+                                    Text(
+                                        text = descriptionPlaceholder,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                minLines = 3,
+                                maxLines = 6,
+                                shape = fieldShape,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
 
                         // Tags Card
                         Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp),
+                            shape = RoundedCornerShape(18.dp),
                             color = MaterialTheme.colorScheme.surfaceContainer,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         ) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(12.dp),
+                                    .padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 Row(
@@ -763,9 +805,9 @@ fun EditMangaDialog(
                                     FilledTonalButton(
                                         onClick = ::appendTagsFromInput,
                                         enabled = tagInput.isNotBlank(),
-                                        shape = RoundedCornerShape(12.dp),
+                                        shape = fieldShape,
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                                        modifier = Modifier.height(44.dp),
+                                        modifier = Modifier.height(56.dp),
                                     ) {
                                         Icon(
                                             imageVector = Icons.Outlined.Add,
@@ -814,33 +856,111 @@ fun EditMangaDialog(
                             }
                         }
 
-                        OutlinedTextField(
-                            value = thumbnailUrl,
-                            onValueChange = { thumbnailUrl = it },
-                            label = { Text(stringResource(SYMR.strings.thumbnail_url)) },
-                            placeholder = {
-                                Text(
-                                    text = thumbnailPlaceholder,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            singleLine = true,
-                            shape = fieldShape,
-                            trailingIcon = if (thumbnailUrl.isNotEmpty()) {
-                                {
-                                    IconButton(onClick = { thumbnailUrl = "" }) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedTextField(
+                                value = thumbnailUrl,
+                                onValueChange = { thumbnailUrl = it },
+                                label = { Text(stringResource(SYMR.strings.thumbnail_url)) },
+                                placeholder = {
+                                    Text(
+                                        text = thumbnailPlaceholder,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                singleLine = true,
+                                shape = fieldShape,
+                                trailingIcon = if (thumbnailUrl.isNotEmpty()) {
+                                    {
+                                        IconButton(onClick = { thumbnailUrl = "" }) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.RestartAlt,
+                                                contentDescription = stringResource(KMR.strings.edit_manga_revert_field),
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    null
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+
+                            val currentCoverUrl = thumbnailUrl.trimOrNull()
+                                ?: customThumbnailUrl
+                                ?: manga.thumbnailUrl?.trimOrNull()
+                            val originalCoverUrl = manga.ogThumbnailUrl?.trimOrNull()
+                            val copyCurrentLabel = stringResource(KMR.strings.edit_manga_copy_current_cover_url)
+                            val copyOriginalLabel = stringResource(KMR.strings.edit_manga_copy_original_cover_url)
+
+                            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    FilledTonalButton(
+                                        onClick = {
+                                            val url = currentCoverUrl ?: return@FilledTonalButton
+                                            context.copyToClipboard(copyCurrentLabel, url)
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                                context.toast(KMR.strings.edit_manga_copied_current_cover_url)
+                                            }
+                                        },
+                                        enabled = !currentCoverUrl.isNullOrBlank(),
+                                        shape = RoundedCornerShape(percent = 50),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(36.dp),
+                                    ) {
                                         Icon(
-                                            imageVector = Icons.Outlined.RestartAlt,
-                                            contentDescription = stringResource(KMR.strings.edit_manga_revert_field),
+                                            imageVector = Icons.Outlined.ContentCopy,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = copyCurrentLabel,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    FilledTonalButton(
+                                        onClick = {
+                                            val url = originalCoverUrl ?: return@FilledTonalButton
+                                            context.copyToClipboard(copyOriginalLabel, url)
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                                context.toast(KMR.strings.edit_manga_copied_original_cover_url)
+                                            }
+                                        },
+                                        enabled = !originalCoverUrl.isNullOrBlank(),
+                                        shape = RoundedCornerShape(percent = 50),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(36.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.ContentCopy,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = copyOriginalLabel,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 }
-                            } else {
-                                null
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                            }
+                        }
                     }
 
                     // Sticky Bottom Footer
@@ -848,11 +968,14 @@ fun EditMangaDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                            .padding(start = 8.dp, end = 20.dp, top = 10.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        TextButton(onClick = onDismissRequest) {
+                        TextButton(
+                            onClick = onDismissRequest,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        ) {
                             Text(stringResource(MR.strings.action_cancel))
                         }
                         Button(
