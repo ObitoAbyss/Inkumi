@@ -150,8 +150,10 @@ class TachiyomiImageDecoder(private val resources: ImageSource, private val opti
                 ImageUtil.findImageType(stream)
             }
             // SY -->
-            source.peek().inputStream().use { stream ->
-                if (CbzCrypto.detectCoverImageArchive(stream)) return true
+            if (type == null) {
+                source.peek().inputStream().use { stream ->
+                    if (CbzCrypto.detectCoverImageArchive(stream)) return true
+                }
             }
             // SY <--
             return when (type) {

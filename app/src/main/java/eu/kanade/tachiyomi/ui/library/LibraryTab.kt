@@ -98,10 +98,17 @@ import exh.recs.batch.SearchStatus
 import exh.source.isMergedSourceId
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toPersistentList
+import coil3.imageLoader
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import mihon.app.di.globalAppGraph
 import mihon.core.navigation.CategoryRoute
 import mihon.core.navigation.DuplicateMangaRoute
@@ -117,6 +124,7 @@ import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.model.LibraryGroup
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.domain.manga.model.Manga
+import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
@@ -960,6 +968,33 @@ fun LibraryTab() {
 
     LaunchedEffect(state.isLoading) {
         if (!state.isLoading) {
+            val currentState = screenModel.state.value
+            val warmupItems = currentState.activeCategory
+                ?.let { category ->
+                    currentState.getDisplayEntriesForCategory(category)
+                        .asSequence()
+                        .mapNotNull { entry -> (entry as? LibraryDisplayEntry.MangaItem)?.item?.libraryManga?.manga }
+                        .take(18)
+                        .toList()
+                }
+                .orEmpty()
+            if (warmupItems.isNotEmpty()) {
+                val imageLoader = context.imageLoader
+                withTimeoutOrNull(450L) {
+                    coroutineScope {
+                        warmupItems.map { manga ->
+                            launch(Dispatchers.IO) {
+                                val request = ImageRequest.Builder(context)
+                                    .data(manga.asMangaCover())
+                                    .networkCachePolicy(CachePolicy.DISABLED)
+                                    .diskCachePolicy(CachePolicy.ENABLED)
+                                    .build()
+                                imageLoader.execute(request)
+                            }
+                        }.joinAll()
+                    }
+                }
+            }
             (context as? MainActivity)?.ready = true
 
             // AM (DISCORD) -->
