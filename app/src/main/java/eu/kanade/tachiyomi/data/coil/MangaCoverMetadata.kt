@@ -5,6 +5,7 @@ import eu.kanade.tachiyomi.data.coil.MangaCoverMetadata.setRatioAndColors
 import eu.kanade.tachiyomi.ui.manga.MangaViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import mihon.app.di.globalAppGraph
@@ -113,13 +114,13 @@ object MangaCoverMetadata {
         ogFile: File? = null,
         onlyDominantColor: Boolean = true,
         force: Boolean = false,
-    ) {
+    ): Boolean {
         if (!mangaCover.isMangaFavorite) {
             mangaCover.remove()
-            if (mangaCover.vibrantCoverColor != null) return
+            if (mangaCover.vibrantCoverColor != null) return false
         }
 
-        if (mangaCover.isMangaFavorite && onlyDominantColor && mangaCover.dominantCoverColors != null) return
+        if (mangaCover.isMangaFavorite && onlyDominantColor && mangaCover.dominantCoverColors != null) return false
 
         val updateColors =
             (mangaCover.isMangaFavorite && mangaCover.dominantCoverColors == null) ||
@@ -136,7 +137,7 @@ object MangaCoverMetadata {
              */
             // Just trying to update ratio without actually reading the cover - and the ratio is
             // not used before the colours arrive, so the cover is not read at all here.
-            return
+            return false
         }
 
         val file = ogFile
@@ -146,8 +147,9 @@ object MangaCoverMetadata {
         // Measured with the decoder that can read the cover: the platform has no decoder for
         // JXL or JP2, and none for AVIF or HEIF below the API levels that added them, so a
         // cover in any of those used to arrive with no ratio and no colours at all.
-        val decoded = MangaCoverDecoder.decode(file, bufferedSource, SUB_SAMPLE) ?: return
+        val decoded = MangaCoverDecoder.decode(file, bufferedSource, SUB_SAMPLE) ?: return false
         val bitmap = decoded.bitmap
+        var hasColors = false
 
         try {
             // One palette build for both swatches: quantising the cover is the expensive half,
@@ -156,6 +158,7 @@ object MangaCoverMetadata {
             // so it stays worth computing even when the cover itself cannot be sampled.
             val colors = CoverPaletteExtractor.colorsOf(bitmap)
             if (colors != null) {
+                hasColors = true
                 if (mangaCover.isMangaFavorite) {
                     colors.dominant?.let { (rgb, textColor) ->
                         mangaCover.dominantCoverColors = rgb to textColor
@@ -183,6 +186,7 @@ object MangaCoverMetadata {
                 mangaCover.ratio = raw.coerceIn(MangaCover.MIN_COVER_RATIO, MangaCover.MAX_COVER_RATIO)
             }
         }
+        return hasColors
     }
 
     fun getRatio(mangaId: Long): Float? = MangaCover.coverRatioMap[mangaId]
@@ -207,32 +211,38 @@ object MangaCoverMetadata {
      * permission prompt and Home press, not just when the user leaves. Running on a serial IO
      * dispatcher keeps `ON_PAUSE` non-blocking even for libraries with 5,000+ entries.
      */
-    fun savePrefs() {
-        saveScope.launch {
-            val ratioCopy = MangaCover.coverRatioMap.toMap()
-            val colorCopy = MangaCover.dominantCoverColorMap.toMap()
-            if (ratioCopy == lastSavedRatios && colorCopy == lastSavedColors) return@launch
-            val ratios = trimmed(ratioCopy)
-            val colors = trimmed(colorCopy)
-            if (ratios.size < ratioCopy.size) {
-                ratioCopy.keys.forEach { key ->
-                    if (key !in ratios) MangaCover.coverRatioMap.remove(key)
-                }
+    fun savePrefs(): Job = saveScope.launch {
+        persistPrefs()
+    }
+
+    suspend fun savePrefsAndAwait() {
+        savePrefs().join()
+    }
+
+    private fun persistPrefs() {
+        val ratioCopy = MangaCover.coverRatioMap.toMap()
+        val colorCopy = MangaCover.dominantCoverColorMap.toMap()
+        if (ratioCopy == lastSavedRatios && colorCopy == lastSavedColors) return
+        val ratios = trimmed(ratioCopy)
+        val colors = trimmed(colorCopy)
+        if (ratios.size < ratioCopy.size) {
+            ratioCopy.keys.forEach { key ->
+                if (key !in ratios) MangaCover.coverRatioMap.remove(key)
             }
-            if (colors.size < colorCopy.size) {
-                colorCopy.keys.forEach { key ->
-                    if (key !in colors) MangaCover.dominantCoverColorMap.remove(key)
-                }
-            }
-            val ratioSet = HashSet<String>(ratios.size)
-            ratios.forEach { (id, ratio) -> ratioSet.add("$id|$ratio") }
-            val colorSet = HashSet<String>(colors.size)
-            colors.forEach { (id, pair) -> colorSet.add("$id|${pair.first}|${pair.second}") }
-            preferences.coverRatios().set(ratioSet)
-            preferences.coverColors().set(colorSet)
-            lastSavedRatios = ratios
-            lastSavedColors = colors
         }
+        if (colors.size < colorCopy.size) {
+            colorCopy.keys.forEach { key ->
+                if (key !in colors) MangaCover.dominantCoverColorMap.remove(key)
+            }
+        }
+        val ratioSet = HashSet<String>(ratios.size)
+        ratios.forEach { (id, ratio) -> ratioSet.add("$id|$ratio") }
+        val colorSet = HashSet<String>(colors.size)
+        colors.forEach { (id, pair) -> colorSet.add("$id|${pair.first}|${pair.second}") }
+        preferences.coverRatios().set(ratioSet)
+        preferences.coverColors().set(colorSet)
+        lastSavedRatios = ratios
+        lastSavedColors = colors
     }
 
     @Volatile

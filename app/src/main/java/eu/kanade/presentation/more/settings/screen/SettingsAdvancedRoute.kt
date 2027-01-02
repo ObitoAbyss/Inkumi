@@ -293,15 +293,17 @@ data object SettingsAdvancedRoute : NavKey, SearchableRoute {
                                         val file = coverCache.getCustomCoverFile(manga.id).takeIf { it.exists() }
                                             ?: coverCache.getCoverFile(manga.thumbnailUrl)?.takeIf { it.exists() }
                                         if (file != null) {
-                                            MangaCoverMetadata.setRatioAndColors(
+                                            val extracted = MangaCoverMetadata.setRatioAndColors(
                                                 mangaCover = manga.asMangaCover(),
                                                 ogFile = file,
                                                 onlyDominantColor = onlyDominantColor,
                                             )
-                                            count++
+                                            if (extracted) {
+                                                count++
+                                            }
                                         }
                                     }
-                                    MangaCoverMetadata.savePrefs()
+                                    MangaCoverMetadata.savePrefsAndAwait()
                                     count
                                 }
                                 withUIContext {

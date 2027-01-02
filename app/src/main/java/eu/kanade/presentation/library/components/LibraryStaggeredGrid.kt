@@ -21,12 +21,15 @@ import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridS
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState as collectFlowAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,12 +41,15 @@ import eu.kanade.presentation.util.groupFolderSharedElement
 import eu.kanade.presentation.util.mangaCoverSharedElement
 import eu.kanade.tachiyomi.ui.library.LibraryDisplayEntry
 import eu.kanade.tachiyomi.ui.library.LibraryItem
+import exh.util.isLewd
+import mihon.app.di.globalAppGraph
 import mihon.core.navigation.util.LocalBackStack
 import tachiyomi.domain.library.model.LibraryManga
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.motion.rememberReducedMotion
 import tachiyomi.presentation.core.util.LocalCensorEnabled
+import tachiyomi.presentation.core.util.collectAsState
 import tachiyomi.presentation.core.util.selectedBackground
 import tachiyomi.domain.manga.model.MangaCover as MangaCoverModel
 
@@ -267,6 +273,12 @@ private fun LibraryStaggeredGridItem(
     modifier: Modifier = Modifier,
 ) {
     val manga = item.libraryManga.manga
+    val censorEnabled = LocalCensorEnabled.current
+    val shouldCensor = censorEnabled && manga.isLewd()
+    val colorRevision by MangaCoverModel.coverColorRevision.collectFlowAsState()
+    val dominantColors = remember(coverData.mangaId, colorRevision) { coverData.dominantCoverColors }
+    val preloadLibraryColor by remember { globalAppGraph.uiPreferences.preloadLibraryColor() }.collectAsState()
+    val bgColor = dominantColors?.first?.let { Color(it) }.takeIf { preloadLibraryColor && !shouldCensor }
     val chromeModifier = if (chromeAlpha != null) {
         Modifier.graphicsLayer { alpha = chromeAlpha() }
     } else {
@@ -290,7 +302,7 @@ private fun LibraryStaggeredGridItem(
                     instanceKey = sharedElementInstanceKey,
                 )
                 .clip(MaterialTheme.shapes.extraSmall)
-                .background(CoverPlaceholderColor),
+                .background(bgColor ?: CoverPlaceholderColor),
             contentAlignment = Alignment.Center,
         ) {
             AsyncImage(
