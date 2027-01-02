@@ -72,7 +72,7 @@ fun MoreTab() {
         onClickAbout = { backStack.addSettingsRoute(SettingsRoute(SettingsDestination.About), isTabletUi) },
         // SY -->
         onClickBatchAdd = { backStack.add(BatchAddRoute) },
-        onClickNavTab = { tab -> topLevelBackStack.setTopLevel(tab.toTopLevelRoute()) },
+        onClickNavTab = { tab -> topLevelBackStack.pushTopLevel(tab.toTopLevelRoute()) },
         // SY <--
         // KMK -->
         onClickLibraryUpdateErrors = { backStack.add(LibraryUpdateErrorRoute) },

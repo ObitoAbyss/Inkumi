@@ -68,10 +68,23 @@ class TopLevelBackStack(val startKey: NavKey) {
                 backStack.add(key)
             } else {
                 backStack.apply {
+                    while (size > 2) {
+                        removeAt(lastIndex)
+                    }
                     set(1, key)
                 }
             }
         }
+        topLevelKey = key
+    }
+
+    fun pushTopLevel(key: NavKey) {
+        if (backStack.lastOrNull() == key) return
+        if (key == startKey) {
+            setTopLevel(key)
+            return
+        }
+        backStack.add(key)
         topLevelKey = key
     }
 
