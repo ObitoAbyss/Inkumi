@@ -14,10 +14,14 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,13 +29,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.kanade.presentation.more.settings.LocalPreferenceEnabled
 import eu.kanade.presentation.more.settings.LocalPreferenceHighlighted
+import eu.kanade.presentation.more.settings.LocalPreferenceItemPosition
 import eu.kanade.presentation.more.settings.LocalPreferenceMinHeight
+import eu.kanade.presentation.more.settings.toCardShape
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.seconds
 
@@ -43,27 +51,44 @@ internal fun BasePreferenceWidget(
     icon: @Composable (() -> Unit)? = null,
     onClick: (() -> Unit)? = null,
     widget: @Composable (() -> Unit)? = null,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    iconContainerColor: Color = MaterialTheme.colorScheme.primaryContainer,
+    iconContentColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
 ) {
     val highlighted = LocalPreferenceHighlighted.current
     val minHeight = LocalPreferenceMinHeight.current
+    val position = LocalPreferenceItemPosition.current
+    val cardShape = position.toCardShape()
     // KMK -->
     val rowEnabled = LocalPreferenceEnabled.current
     // KMK <--
     Row(
         modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = PrefsHorizontalPadding)
+            .clip(cardShape)
+            .background(containerColor)
             .highlightBackground(highlighted)
             .sizeIn(minHeight = minHeight)
             // KMK --> greyed-out rows keep layout but drop the click target.
-            .clickable(enabled = onClick != null && rowEnabled, onClick = { onClick?.invoke() })
-            // KMK <--
-            .fillMaxWidth(),
+            .clickable(enabled = onClick != null && rowEnabled, onClick = { onClick?.invoke() }),
+        // KMK <--
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
             Box(
-                modifier = Modifier.padding(start = PrefsHorizontalPadding, end = 8.dp),
-                content = { icon() },
-            )
+                modifier = Modifier
+                    .padding(start = PrefsHorizontalPadding)
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(iconContainerColor),
+                contentAlignment = Alignment.Center,
+            ) {
+                CompositionLocalProvider(LocalContentColor provides iconContentColor) {
+                    icon()
+                }
+            }
         }
         Column(
             modifier = Modifier
@@ -76,8 +101,10 @@ internal fun BasePreferenceWidget(
                     text = title,
                     overflow = TextOverflow.Ellipsis,
                     maxLines = 2,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleMedium,
                     fontSize = TitleFontSize,
+                    fontWeight = FontWeight.Medium,
+                    color = contentColor,
                 )
             }
             subcomponent?.invoke(this)
@@ -127,5 +154,5 @@ internal fun Modifier.highlightBackground(highlighted: Boolean): Modifier {
 
 internal val TrailingWidgetBuffer = 16.dp
 internal val PrefsHorizontalPadding = 16.dp
-internal val PrefsVerticalPadding = 16.dp
+internal val PrefsVerticalPadding = 14.dp
 internal val TitleFontSize = 16.sp

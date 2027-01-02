@@ -1,11 +1,14 @@
 package eu.kanade.presentation.more.settings
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -54,6 +57,7 @@ fun PreferenceScreen(
             when (preference) {
                 // Create Preference Group
                 is Preference.PreferenceGroup -> {
+                    val positions = preference.preferenceItems.computeGroupPositions()
                     item {
                         // KMK --> isVisible covers enabled + dependsOn.
                         // Must run inside item{}: this scope is not @Composable so the
@@ -62,28 +66,64 @@ fun PreferenceScreen(
                         // KMK <--
                         PreferenceGroupHeader(title = preference.title)
                     }
-                    items(preference.preferenceItems) { item ->
-                        PreferenceItem(
-                            item = item,
-                            highlightKey = highlightKey,
-                        )
+                    itemsIndexed(preference.preferenceItems) { itemIndex, item ->
+                        val (position, addGapAfter) = positions[itemIndex]
+                        CompositionLocalProvider(LocalPreferenceItemPosition provides position) {
+                            Box(
+                                modifier = if (addGapAfter) Modifier.padding(bottom = 3.dp) else Modifier,
+                            ) {
+                                PreferenceItem(
+                                    item = item,
+                                    highlightKey = highlightKey,
+                                )
+                            }
+                        }
                     }
                     item {
                         if (!preference.isVisible()) return@item
                         if (i < visibleItems.lastIndex) {
-                            Spacer(modifier = Modifier.height(12.dp))
+                            Spacer(modifier = Modifier.height(6.dp))
                         }
                     }
                 }
 
                 // Create Preference Item
                 is Preference.PreferenceItem<*, *> -> item {
-                    PreferenceItem(
-                        item = preference,
-                        highlightKey = highlightKey,
-                    )
+                    val isCard = preference !is Preference.PreferenceItem.InfoPreference
+                    val isNextStandaloneCard = i < visibleItems.lastIndex &&
+                        visibleItems[i + 1] is Preference.PreferenceItem<*, *> &&
+                        visibleItems[i + 1] !is Preference.PreferenceItem.InfoPreference
+                    CompositionLocalProvider(LocalPreferenceItemPosition provides PreferenceItemPosition.Standalone) {
+                        Box(
+                            modifier = if (isCard && isNextStandaloneCard) Modifier.padding(bottom = 3.dp) else Modifier,
+                        ) {
+                            PreferenceItem(
+                                item = preference,
+                                highlightKey = highlightKey,
+                            )
+                        }
+                    }
                 }
             }
+        }
+    }
+}
+
+private fun List<Preference.PreferenceItem<*, *>>.computeGroupPositions(): List<Pair<PreferenceItemPosition, Boolean>> {
+    return indices.map { idx ->
+        val item = this[idx]
+        if (item is Preference.PreferenceItem.InfoPreference) {
+            PreferenceItemPosition.Standalone to false
+        } else {
+            val isPrevCard = idx > 0 && this[idx - 1] !is Preference.PreferenceItem.InfoPreference
+            val isNextCard = idx < lastIndex && this[idx + 1] !is Preference.PreferenceItem.InfoPreference
+            val position = when {
+                !isPrevCard && !isNextCard -> PreferenceItemPosition.Single
+                !isPrevCard && isNextCard -> PreferenceItemPosition.First
+                isPrevCard && isNextCard -> PreferenceItemPosition.Middle
+                else -> PreferenceItemPosition.Last
+            }
+            position to isNextCard
         }
     }
 }

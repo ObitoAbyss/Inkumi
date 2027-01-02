@@ -5,8 +5,14 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -15,8 +21,11 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.structuralEqualityPolicy
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.more.settings.widget.ConnectionPreferenceWidget
 import eu.kanade.presentation.more.settings.widget.EditTextPreferenceWidget
@@ -29,6 +38,7 @@ import eu.kanade.presentation.more.settings.widget.SwitchPreferenceWidget
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import eu.kanade.presentation.more.settings.widget.TitleFontSize
 import eu.kanade.presentation.more.settings.widget.TrackingPreferenceWidget
+import eu.kanade.presentation.more.settings.widget.highlightBackground
 import kotlinx.coroutines.launch
 import tachiyomi.presentation.core.components.BaseSliderItem
 import tachiyomi.presentation.core.util.collectAsState
@@ -41,6 +51,28 @@ val LocalPreferenceMinHeight = compositionLocalOf(structuralEqualityPolicy()) { 
  * Widgets read this to disable their own click targets; [StatusWrapper] dims the row.
  */
 val LocalPreferenceEnabled = compositionLocalOf(structuralEqualityPolicy()) { true }
+enum class PreferenceItemPosition { Single, First, Middle, Last, Standalone }
+val LocalPreferenceItemPosition = compositionLocalOf(structuralEqualityPolicy()) {
+    PreferenceItemPosition.Standalone
+}
+internal fun PreferenceItemPosition.toCardShape(): RoundedCornerShape = when (this) {
+    PreferenceItemPosition.Single,
+    PreferenceItemPosition.Standalone,
+    -> RoundedCornerShape(24.dp)
+    PreferenceItemPosition.First -> RoundedCornerShape(
+        topStart = 24.dp,
+        topEnd = 24.dp,
+        bottomStart = 6.dp,
+        bottomEnd = 6.dp,
+    )
+    PreferenceItemPosition.Middle -> RoundedCornerShape(6.dp)
+    PreferenceItemPosition.Last -> RoundedCornerShape(
+        topStart = 6.dp,
+        topEnd = 6.dp,
+        bottomStart = 24.dp,
+        bottomEnd = 24.dp,
+    )
+}
 private const val SOFT_DISABLED_ALPHA = 0.38f
 // KMK <--
 
@@ -112,28 +144,65 @@ internal fun PreferenceItem(
                 )
             }
             is Preference.PreferenceItem.SliderPreference -> {
-                BaseSliderItem(
-                    value = item.value,
-                    valueRange = item.valueRange,
-                    steps = item.steps,
-                    title = item.title,
-                    subtitle = item.subtitle,
-                    valueString = item.valueString.takeUnless { it.isNullOrEmpty() } ?: item.value.toString(),
-                    onChange = {
-                        // KMK --> BaseSliderItem has no enabled param; guard here.
-                        if (interactive) {
-                            scope.launch {
-                                item.onValueChanged(it)
-                            }
+                val position = LocalPreferenceItemPosition.current
+                val highlighted = LocalPreferenceHighlighted.current
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = PrefsHorizontalPadding)
+                        .clip(position.toCardShape())
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .highlightBackground(highlighted)
+                        .padding(
+                            horizontal = PrefsHorizontalPadding,
+                            vertical = PrefsVerticalPadding,
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (item.icon != null) {
+                        Box(
+                            modifier = Modifier
+                                .padding(end = 16.dp)
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = item.icon,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(22.dp),
+                            )
                         }
-                        // KMK <--
-                    },
-                    titleStyle = MaterialTheme.typography.titleLarge.copy(fontSize = TitleFontSize),
-                    modifier = Modifier.padding(
-                        horizontal = PrefsHorizontalPadding,
-                        vertical = PrefsVerticalPadding,
-                    ),
-                )
+                    }
+                    BaseSliderItem(
+                        value = item.value,
+                        valueRange = item.valueRange,
+                        steps = item.steps,
+                        title = item.title,
+                        subtitle = item.subtitle,
+                        valueString = item.valueString.takeUnless { it.isNullOrEmpty() } ?: item.value.toString(),
+                        onChange = {
+                            // KMK --> BaseSliderItem has no enabled param; guard here.
+                            if (interactive) {
+                                scope.launch {
+                                    item.onValueChanged(it)
+                                }
+                            }
+                            // KMK <--
+                        },
+                        titleStyle = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = TitleFontSize,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        subtitleStyle = MaterialTheme.typography.bodyMedium.copy(
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
             is Preference.PreferenceItem.ListPreference<*> -> {
                 val value by item.preference.collectAsState()

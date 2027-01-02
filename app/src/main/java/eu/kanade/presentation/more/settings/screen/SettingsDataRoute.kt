@@ -112,7 +112,7 @@ data object SettingsDataRoute : NavKey, SearchableRoute {
         IconButton(onClick = { uriHandler.openUri(HELP_URL) }) {
             Icon(
                 imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
-                contentDescription = stringResource(MR.strings.tracking_guide),
+                contentDescription = stringResource(MR.strings.label_help),
             )
         }
     }
@@ -622,7 +622,7 @@ data object SettingsDataRoute : NavKey, SearchableRoute {
                 categories = categories,
                 onConfirm = { options ->
                     exportOptions = options
-                    saveFileLauncher.launch("hyoukan_library.csv")
+                    saveFileLauncher.launch("inkumi_library.csv")
                 },
                 onDismissRequest = { showDialog = false },
             )

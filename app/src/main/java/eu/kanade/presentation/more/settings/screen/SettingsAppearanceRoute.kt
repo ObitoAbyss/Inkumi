@@ -1,7 +1,6 @@
 package eu.kanade.presentation.more.settings.screen
 
 import android.app.Activity
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -229,10 +228,6 @@ data object SettingsAppearanceRoute : NavKey, SearchableRoute {
             UiPreferences.dateFormat(dateFormat).format(now)
         }
 
-        val currentLanguage = remember {
-            AppCompatDelegate.getApplicationLocales().get(0)?.toLanguageTag() ?: ""
-        }
-
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.pref_category_display),
             preferenceItems = persistentListOf(
@@ -244,8 +239,7 @@ data object SettingsAppearanceRoute : NavKey, SearchableRoute {
                 ),
                 // KMK <--
                 Preference.PreferenceItem.TextPreference(
-                    title = stringResource(MR.strings.pref_app_language) +
-                        if (currentLanguage.isNotEmpty() && !currentLanguage.startsWith("en")) " (App Language)" else "",
+                    title = stringResource(MR.strings.pref_app_language),
                     onClick = { backStack.add(AppLanguageRoute) },
                 ),
                 Preference.PreferenceItem.ListPreference(

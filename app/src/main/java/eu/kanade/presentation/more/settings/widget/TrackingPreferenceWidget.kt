@@ -30,11 +30,15 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.more.settings.LocalPreferenceEnabled
 import eu.kanade.presentation.more.settings.LocalPreferenceHighlighted
+import eu.kanade.presentation.more.settings.LocalPreferenceItemPosition
+import eu.kanade.presentation.more.settings.toCardShape
 import eu.kanade.presentation.track.components.TrackLogoIcon
 import eu.kanade.tachiyomi.data.track.Tracker
 import tachiyomi.i18n.MR
@@ -66,6 +70,8 @@ fun TrackingPreferenceWidget(
     // KMK <--
 ) {
     val highlighted = LocalPreferenceHighlighted.current
+    val position = LocalPreferenceItemPosition.current
+    val cardShape = position.toCardShape()
     // KMK -->
     val rowEnabled = LocalPreferenceEnabled.current
     val dismissState = rememberSwipeToDismissBoxState(
@@ -93,7 +99,10 @@ fun TrackingPreferenceWidget(
     // collides with the system back gesture.
     SwipeToDismissBox(
         state = dismissState,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = PrefsHorizontalPadding)
+            .clip(cardShape),
         backgroundContent = { LogoutDismissBackground(dismissState) },
         enableDismissFromStartToEnd = false,
         enableDismissFromEndToStart = onSwipeLogout != null,
@@ -101,6 +110,7 @@ fun TrackingPreferenceWidget(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
                 .highlightBackground(highlighted),
         ) {
             Row(
@@ -113,7 +123,7 @@ fun TrackingPreferenceWidget(
                     )
                     // KMK <--
                     .fillMaxWidth()
-                    .padding(horizontal = PrefsHorizontalPadding, vertical = 8.dp),
+                    .padding(horizontal = PrefsHorizontalPadding, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TrackLogoIcon(tracker)
@@ -126,15 +136,17 @@ fun TrackingPreferenceWidget(
                         text = tracker.name,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleMedium,
                         fontSize = TitleFontSize,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                     if (!subtitle.isNullOrBlank()) {
                         Text(
                             text = subtitle,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }

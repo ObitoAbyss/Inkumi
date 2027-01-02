@@ -1,12 +1,18 @@
 package eu.kanade.tachiyomi.ui.setting
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -14,21 +20,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ChromeReaderMode
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.CollectionsBookmark
+import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.GetApp
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Security
-import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.ViewCarousel
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -40,17 +46,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.ColorUtils
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
-import androidx.navigation3.runtime.result.LocalResultEventBus
 import dev.icerock.moko.resources.StringResource
 import eu.kanade.presentation.components.AppBar
+import eu.kanade.presentation.more.settings.LocalPreferenceItemPosition
+import eu.kanade.presentation.more.settings.PreferenceItemPosition
 import eu.kanade.presentation.more.settings.screen.SearchableSettings
 import eu.kanade.presentation.more.settings.screen.SettingsAchievementsRoute
 import eu.kanade.presentation.more.settings.screen.SettingsAdvancedRoute
@@ -63,10 +70,12 @@ import eu.kanade.presentation.more.settings.screen.SettingsDownloadRoute
 import eu.kanade.presentation.more.settings.screen.SettingsEhRoute
 import eu.kanade.presentation.more.settings.screen.SettingsLibraryRoute
 import eu.kanade.presentation.more.settings.screen.SettingsMangadexRoute
+import eu.kanade.presentation.more.settings.screen.SettingsNavigationRoute
 import eu.kanade.presentation.more.settings.screen.SettingsReaderRoute
 import eu.kanade.presentation.more.settings.screen.SettingsSecurityRoute
 import eu.kanade.presentation.more.settings.screen.SettingsTrackingRoute
 import eu.kanade.presentation.more.settings.screen.about.getVersionName
+import eu.kanade.presentation.more.settings.widget.PreferenceGroupHeader
 import eu.kanade.presentation.more.settings.widget.TextPreferenceWidget
 import exh.assets.EhAssets
 import exh.assets.ehassets.EhLogo
@@ -172,29 +181,52 @@ fun SettingsScreen() {
         containerColor = containerColor,
         content = { contentPadding ->
             val state = rememberLazyListState()
+            val layoutDirection = LocalLayoutDirection.current
             // SY -->
-            val items = items.filter { it.route !is SearchableSettings || (it.route as SearchableSettings).isEnabled() }
+            val visibleSections = sections.mapNotNull { section ->
+                val enabledItems = section.items.filter {
+                    it.route !is SearchableSettings || (it.route as SearchableSettings).isEnabled()
+                }
+                if (enabledItems.isEmpty()) null else section.copy(items = enabledItems)
+            }
             // SY <--
-            val indexSelected = if (isTabletUi) {
-                items.indexOfFirst { it.route == backStack.lastOrNull() }
-                    .takeIf { it > -1 } // Don't trigger if route for right side hasn't been added yet
-                    ?.also {
-                        LaunchedEffect(Unit) {
-                            // +1 for the search row above the sections.
-                            state.animateScrollToItem(it + 1)
-                            if (it > 0) {
-                                // Lift scroll
-                                topBarState.contentOffset = topBarState.heightOffsetLimit
-                            }
+            val selectedRoute = if (isTabletUi) backStack.lastOrNull() else null
+            val selectedScrollIndex = remember(selectedRoute, visibleSections) {
+                if (selectedRoute == null) {
+                    null
+                } else {
+                    var slot = 1 // Slot 0 is the search bar
+                    var found: Int? = null
+                    for (section in visibleSections) {
+                        slot += 1 // Section header
+                        val itemOffset = section.items.indexOfFirst { it.route == selectedRoute }
+                        if (itemOffset >= 0) {
+                            found = slot + itemOffset
+                            break
                         }
+                        slot += section.items.size
                     }
-            } else {
-                null
+                    found
+                }
+            }
+            if (selectedScrollIndex != null) {
+                LaunchedEffect(Unit) {
+                    state.animateScrollToItem(selectedScrollIndex)
+                    if (selectedScrollIndex > 2) {
+                        // Lift scroll
+                        topBarState.contentOffset = topBarState.heightOffsetLimit
+                    }
+                }
             }
 
             LazyColumn(
                 state = state,
-                contentPadding = contentPadding,
+                contentPadding = PaddingValues(
+                    start = contentPadding.calculateStartPadding(layoutDirection),
+                    top = contentPadding.calculateTopPadding(),
+                    end = contentPadding.calculateEndPadding(layoutDirection),
+                    bottom = contentPadding.calculateBottomPadding() + 24.dp,
+                ),
             ) {
                 // KMK --> Search is the fastest way into a deep settings tree; keeping it only in
                 // the app bar made it look like a generic action. A full-width row above the
@@ -202,11 +234,11 @@ fun SettingsScreen() {
                 item(key = "settings-search") {
                     Surface(
                         shape = RoundedCornerShape(28.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        onClick = { backStack.navigate(SettingsSearchRoute, isTabletUi) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                            .clickable { backStack.navigate(SettingsSearchRoute, isTabletUi) },
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
@@ -227,36 +259,86 @@ fun SettingsScreen() {
                     }
                 }
                 // KMK <--
-                itemsIndexed(
-                    items = items,
-                    key = { _, item -> item.route.hashCode() },
-                ) { index, item ->
-                    val selected = indexSelected == index
-                    var modifier: Modifier = Modifier
-                    var contentColor = LocalContentColor.current
-                    if (isTabletUi) {
-                        modifier = Modifier
-                            .padding(horizontal = 8.dp)
-                            .clip(RoundedCornerShape(24.dp))
-                            .then(
-                                if (selected) {
-                                    Modifier.background(MaterialTheme.colorScheme.surfaceVariant)
+                visibleSections.forEachIndexed { sectionIndex, section ->
+                    item(key = "section-header-${section.titleRes.resourceId}") {
+                        PreferenceGroupHeader(title = stringResource(section.titleRes))
+                    }
+                    itemsIndexed(
+                        items = section.items,
+                        key = { _, item -> item.route.hashCode() },
+                    ) { index, item ->
+                        val selected = selectedRoute == item.route
+                        val position = when {
+                            section.items.size == 1 -> PreferenceItemPosition.Single
+                            index == 0 -> PreferenceItemPosition.First
+                            index == section.items.lastIndex -> PreferenceItemPosition.Last
+                            else -> PreferenceItemPosition.Middle
+                        }
+                        val (baseIconBg, baseIconFg) = section.tone.colors()
+                        val cardContainer = if (selected) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerLow
+                        }
+                        val titleColor = if (selected) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        }
+                        val subtitleColor = if (selected) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        val iconContainer = if (selected && section.tone == SectionTone.Secondary) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            baseIconBg
+                        }
+                        val iconContent = if (selected && section.tone == SectionTone.Secondary) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            baseIconFg
+                        }
+                        val chevronTint = if (selected) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        CompositionLocalProvider(LocalPreferenceItemPosition provides position) {
+                            Box(
+                                modifier = if (index < section.items.lastIndex) {
+                                    Modifier.padding(bottom = 3.dp)
                                 } else {
                                     Modifier
                                 },
-                            )
-                        if (selected) {
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            ) {
+                                TextPreferenceWidget(
+                                    title = stringResource(item.titleRes),
+                                    subtitle = item.formatSubtitle(),
+                                    icon = item.icon,
+                                    containerColor = cardContainer,
+                                    contentColor = titleColor,
+                                    subtitleColor = subtitleColor,
+                                    iconContainerColor = iconContainer,
+                                    iconContentColor = iconContent,
+                                    widget = {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                            contentDescription = null,
+                                            tint = chevronTint,
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    },
+                                    onPreferenceClick = { backStack.navigate(item.route, isTabletUi) },
+                                )
+                            }
                         }
                     }
-                    CompositionLocalProvider(LocalContentColor provides contentColor) {
-                        TextPreferenceWidget(
-                            modifier = modifier,
-                            title = stringResource(item.titleRes),
-                            subtitle = item.formatSubtitle(),
-                            icon = item.icon,
-                            onPreferenceClick = { backStack.navigate(item.route, isTabletUi) },
-                        )
+                    if (sectionIndex < visibleSections.lastIndex) {
+                        item(key = "section-spacer-${section.titleRes.resourceId}") {
+                            Spacer(modifier = Modifier.height(6.dp))
+                        }
                     }
                 }
             }
@@ -283,6 +365,28 @@ internal fun getPalerSurface(): Color {
 }
 // KMK <--
 
+private enum class SectionTone {
+    Primary,
+    Secondary,
+    Tertiary,
+}
+
+@Composable
+private fun SectionTone.colors(): Pair<Color, Color> = when (this) {
+    SectionTone.Primary ->
+        MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+    SectionTone.Secondary ->
+        MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+    SectionTone.Tertiary ->
+        MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+}
+
+private data class SettingsSection(
+    val titleRes: StringResource,
+    val tone: SectionTone,
+    val items: List<Item>,
+)
+
 private data class Item(
     val titleRes: StringResource,
     val subtitleRes: StringResource,
@@ -291,125 +395,156 @@ private data class Item(
     val route: NavKey,
 )
 
-private val items = listOf(
-    Item(
-        titleRes = MR.strings.pref_category_appearance,
-        subtitleRes = MR.strings.pref_appearance_summary,
-        icon = Icons.Outlined.Palette,
-        route = SettingsAppearanceRoute,
+private val sections = listOf(
+    SettingsSection(
+        titleRes = KMR.strings.settings_section_look_and_feel,
+        tone = SectionTone.Primary,
+        items = listOf(
+            Item(
+                titleRes = MR.strings.pref_category_appearance,
+                subtitleRes = MR.strings.pref_appearance_summary,
+                icon = Icons.Outlined.Palette,
+                route = SettingsAppearanceRoute,
+            ),
+            Item(
+                titleRes = KMR.strings.pref_navigation_customization,
+                subtitleRes = KMR.strings.pref_navigation_customization_summary,
+                icon = Icons.Outlined.ViewCarousel,
+                route = SettingsNavigationRoute,
+            ),
+            Item(
+                titleRes = KMR.strings.label_achievements,
+                subtitleRes = KMR.strings.achievements_unlocked_count,
+                formatSubtitle = {
+                    val prefs = mihon.app.di.globalAppGraph.achievementPreferences
+                    val unlockedIds by prefs.unlockedAchievements().collectAsState()
+                    val unlocked = remember(unlockedIds) {
+                        if (unlockedIds.isBlank()) {
+                            0
+                        } else {
+                            unlockedIds.split(",")
+                                .map { it.trim() }
+                                .filter { it.isNotBlank() }
+                                .toSet()
+                                .count {
+                                    tachiyomi.domain.achievement.model.Achievements.forId(it)?.countsTowardsProgress == true
+                                }
+                        }
+                    }
+                    val total = tachiyomi.domain.achievement.model.Achievements.countable.size
+                    stringResource(KMR.strings.achievements_unlocked_count, unlocked, total)
+                },
+                icon = Icons.Outlined.EmojiEvents,
+                route = SettingsAchievementsRoute,
+            ),
+        ),
     ),
-    Item(
-        titleRes = MR.strings.pref_category_library,
-        subtitleRes = MR.strings.pref_library_summary,
-        icon = Icons.Outlined.CollectionsBookmark,
-        route = SettingsLibraryRoute,
+    SettingsSection(
+        titleRes = KMR.strings.settings_section_reading,
+        tone = SectionTone.Primary,
+        items = listOf(
+            Item(
+                titleRes = MR.strings.pref_category_reader,
+                subtitleRes = MR.strings.pref_reader_summary,
+                icon = Icons.AutoMirrored.Outlined.ChromeReaderMode,
+                route = SettingsReaderRoute,
+            ),
+            Item(
+                titleRes = KMR.strings.pref_category_book_reading,
+                subtitleRes = KMR.strings.pref_book_reading_summary,
+                icon = Icons.AutoMirrored.Outlined.MenuBook,
+                route = SettingsBookReadingRoute,
+            ),
+        ),
     ),
-    Item(
-        titleRes = MR.strings.pref_category_reader,
-        subtitleRes = MR.strings.pref_reader_summary,
-        icon = Icons.AutoMirrored.Outlined.ChromeReaderMode,
-        route = SettingsReaderRoute,
+    SettingsSection(
+        titleRes = KMR.strings.settings_section_library_discovery,
+        tone = SectionTone.Secondary,
+        items = listOf(
+            Item(
+                titleRes = MR.strings.pref_category_library,
+                subtitleRes = MR.strings.pref_library_summary,
+                icon = Icons.Outlined.CollectionsBookmark,
+                route = SettingsLibraryRoute,
+            ),
+            Item(
+                titleRes = MR.strings.pref_category_downloads,
+                subtitleRes = MR.strings.pref_downloads_summary,
+                icon = Icons.Outlined.GetApp,
+                route = SettingsDownloadRoute,
+            ),
+            Item(
+                titleRes = MR.strings.browse,
+                subtitleRes = MR.strings.pref_browse_summary,
+                icon = Icons.Outlined.Explore,
+                route = SettingsBrowseRoute,
+            ),
+        ),
     ),
-    Item(
-        titleRes = MR.strings.pref_category_downloads,
-        subtitleRes = MR.strings.pref_downloads_summary,
-        icon = Icons.Outlined.GetApp,
-        route = SettingsDownloadRoute,
+    SettingsSection(
+        titleRes = KMR.strings.settings_section_sync_integrations,
+        tone = SectionTone.Tertiary,
+        items = listOf(
+            Item(
+                titleRes = MR.strings.pref_category_tracking,
+                subtitleRes = MR.strings.pref_tracking_summary,
+                icon = Icons.Outlined.Sync,
+                route = SettingsTrackingRoute,
+            ),
+            Item(
+                titleRes = KMR.strings.pref_category_connections,
+                subtitleRes = KMR.strings.pref_connections_summary,
+                icon = Icons.Outlined.Link,
+                route = SettingsConnectionRoute,
+            ),
+            // SY -->
+            Item(
+                titleRes = SYMR.strings.pref_category_eh,
+                subtitleRes = SYMR.strings.pref_ehentai_summary,
+                icon = EhAssets.EhLogo,
+                route = SettingsEhRoute,
+            ),
+            Item(
+                titleRes = SYMR.strings.pref_category_mangadex,
+                subtitleRes = SYMR.strings.pref_mangadex_summary,
+                icon = EhAssets.MangadexLogo,
+                route = SettingsMangadexRoute,
+            ),
+            // SY <--
+        ),
     ),
-    // KMK -->
-    Item(
-        titleRes = KMR.strings.pref_category_book_reading,
-        subtitleRes = KMR.strings.pref_book_reading_summary,
-        icon = Icons.AutoMirrored.Outlined.MenuBook,
-        route = SettingsBookReadingRoute,
+    SettingsSection(
+        titleRes = KMR.strings.settings_section_system_data,
+        tone = SectionTone.Secondary,
+        items = listOf(
+            Item(
+                titleRes = MR.strings.label_data_storage,
+                subtitleRes = MR.strings.pref_backup_summary,
+                icon = Icons.Outlined.Storage,
+                route = SettingsDataRoute,
+            ),
+            Item(
+                titleRes = MR.strings.pref_category_security,
+                subtitleRes = MR.strings.pref_security_summary,
+                icon = Icons.Outlined.Security,
+                route = SettingsSecurityRoute,
+            ),
+            Item(
+                titleRes = MR.strings.pref_category_advanced,
+                subtitleRes = MR.strings.pref_advanced_summary,
+                icon = Icons.Outlined.Tune,
+                route = SettingsAdvancedRoute,
+            ),
+            Item(
+                titleRes = MR.strings.pref_category_about,
+                subtitleRes = StringResource(0),
+                formatSubtitle = {
+                    "${stringResource(MR.strings.app_name)} ${getVersionName(withBuildDate = false)}"
+                },
+                icon = Icons.Outlined.Info,
+                route = AboutRoute,
+            ),
+        ),
     ),
-    // KMK <--
-    Item(
-        titleRes = MR.strings.pref_category_tracking,
-        subtitleRes = MR.strings.pref_tracking_summary,
-        icon = Icons.Outlined.Sync,
-        route = SettingsTrackingRoute,
-    ),
-    // AM (CONNECTIONS) -->
-    Item(
-        titleRes = KMR.strings.pref_category_connections,
-        subtitleRes = KMR.strings.pref_connections_summary,
-        icon = Icons.Outlined.Link,
-        route = SettingsConnectionRoute,
-    ),
-    // <-- AM (CONNECTIONS)
-    Item(
-        titleRes = MR.strings.browse,
-        subtitleRes = MR.strings.pref_browse_summary,
-        icon = Icons.Outlined.Explore,
-        route = SettingsBrowseRoute,
-    ),
-    Item(
-        titleRes = MR.strings.label_data_storage,
-        subtitleRes = MR.strings.pref_backup_summary,
-        icon = Icons.Outlined.Storage,
-        route = SettingsDataRoute,
-    ),
-    Item(
-        titleRes = MR.strings.pref_category_security,
-        subtitleRes = MR.strings.pref_security_summary,
-        icon = Icons.Outlined.Security,
-        route = SettingsSecurityRoute,
-    ),
-    // SY -->
-    Item(
-        titleRes = SYMR.strings.pref_category_eh,
-        subtitleRes = SYMR.strings.pref_ehentai_summary,
-        icon = EhAssets.EhLogo,
-        route = SettingsEhRoute,
-    ),
-    Item(
-        titleRes = SYMR.strings.pref_category_mangadex,
-        subtitleRes = SYMR.strings.pref_mangadex_summary,
-        icon = EhAssets.MangadexLogo,
-        route = SettingsMangadexRoute,
-    ),
-    // SY <--
-    // KMK -->
-    Item(
-        titleRes = KMR.strings.label_achievements,
-        subtitleRes = KMR.strings.achievements_unlocked_count,
-        formatSubtitle = {
-            val prefs = mihon.app.di.globalAppGraph.achievementPreferences
-            val unlockedIds by prefs.unlockedAchievements().collectAsState()
-            val unlocked = remember(unlockedIds) {
-                if (unlockedIds.isBlank()) {
-                    0
-                } else {
-                    unlockedIds.split(",")
-                        .map { it.trim() }
-                        .filter { it.isNotBlank() }
-                        .toSet()
-                        .count { tachiyomi.domain.achievement.model.Achievements.forId(it)?.countsTowardsProgress == true }
-                }
-            }
-            val total = tachiyomi.domain.achievement.model.Achievements.countable.size
-            stringResource(KMR.strings.achievements_unlocked_count, unlocked, total)
-        },
-        icon = Icons.Outlined.Star,
-        route = SettingsAchievementsRoute,
-    ),
-    // KMK <--
-    Item(
-        titleRes = MR.strings.pref_category_advanced,
-        subtitleRes = MR.strings.pref_advanced_summary,
-        icon = Icons.Outlined.Code,
-        route = SettingsAdvancedRoute,
-    ),
-    Item(
-        titleRes = MR.strings.pref_category_about,
-        subtitleRes = StringResource(0),
-        formatSubtitle = {
-            "${stringResource(MR.strings.app_name)} ${getVersionName(withBuildDate = false)}"
-        },
-        icon = Icons.Outlined.Info,
-        route = AboutRoute,
-    ),
-    // KMK -->
 )
 // KMK <--

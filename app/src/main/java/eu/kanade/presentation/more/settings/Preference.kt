@@ -69,10 +69,9 @@ sealed class Preference {
             // KMK -->
             override val dependsOn: PreferenceDependency? = null,
             override val grayOut: Boolean = false,
+            override val icon: ImageVector? = null,
             // KMK <--
-        ) : PreferenceItem<Boolean, Boolean>() {
-            override val icon: ImageVector? = null
-        }
+        ) : PreferenceItem<Boolean, Boolean>()
 
         /**
          * A [PreferenceItem] that provides a slider to select an integer number.
@@ -89,10 +88,9 @@ sealed class Preference {
             // KMK -->
             override val dependsOn: PreferenceDependency? = null,
             override val grayOut: Boolean = false,
+            override val icon: ImageVector? = null,
             // KMK <--
-        ) : PreferenceItem<Int, Unit>() {
-            override val icon: ImageVector? = null
-        }
+        ) : PreferenceItem<Int, Unit>()
 
         /**
          * A [PreferenceItem] that displays a list of entries as a dialog.
@@ -183,10 +181,9 @@ sealed class Preference {
             // KMK -->
             override val dependsOn: PreferenceDependency? = null,
             override val grayOut: Boolean = false,
+            override val icon: ImageVector? = null,
             // KMK <--
-        ) : PreferenceItem<String, Boolean>() {
-            override val icon: ImageVector? = null
-        }
+        ) : PreferenceItem<String, Boolean>()
 
         /**
          * A [PreferenceItem] for individual tracker.
@@ -235,11 +232,11 @@ sealed class Preference {
             // KMK -->
             override val dependsOn: PreferenceDependency? = null,
             override val grayOut: Boolean = false,
+            override val icon: ImageVector? = null,
             // KMK <--
         ) : PreferenceItem<String, Unit>() {
             override val subtitle: String? = null
             override val enabled: Boolean = true
-            override val icon: ImageVector? = null
             override val onValueChanged: suspend (value: String) -> Unit = {}
         }
 

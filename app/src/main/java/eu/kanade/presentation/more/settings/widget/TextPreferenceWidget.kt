@@ -2,9 +2,11 @@ package eu.kanade.presentation.more.settings.widget
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Preview
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -18,8 +20,8 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.PreviewLightDark
+import androidx.compose.ui.unit.dp
 import eu.kanade.presentation.theme.TachiyomiPreviewTheme
-import tachiyomi.presentation.core.util.secondaryItemAlpha
 
 @Composable
 fun TextPreferenceWidget(
@@ -30,9 +32,14 @@ fun TextPreferenceWidget(
     /** Can be either [ImageVector] or [Painter] */
     icon: Any? = null,
     // KMK <--
-    iconTint: Color = MaterialTheme.colorScheme.primary,
+    iconTint: Color = Color.Unspecified,
     widget: @Composable (() -> Unit)? = null,
     onPreferenceClick: (() -> Unit)? = null,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    iconContainerColor: Color = MaterialTheme.colorScheme.primaryContainer,
+    iconContentColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
 ) {
     BasePreferenceWidget(
         modifier = modifier,
@@ -43,20 +50,18 @@ fun TextPreferenceWidget(
                 if (subtitle is AnnotatedString) {
                     Text(
                         text = subtitle,
-                        modifier = Modifier
-                            .padding(horizontal = PrefsHorizontalPadding)
-                            .secondaryItemAlpha(),
-                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = PrefsHorizontalPadding),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = subtitleColor,
                         maxLines = 10,
                     )
                 } else {
                     // SY <--
                     Text(
                         text = subtitle.toString(),
-                        modifier = Modifier
-                            .padding(horizontal = PrefsHorizontalPadding)
-                            .secondaryItemAlpha(),
-                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = PrefsHorizontalPadding),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = subtitleColor,
                         maxLines = 10,
                     )
                 }
@@ -64,25 +69,36 @@ fun TextPreferenceWidget(
         } else {
             null
         },
-        icon = {
-            if (icon != null && icon is ImageVector) {
-                Icon(
-                    imageVector = icon,
-                    tint = iconTint,
-                    contentDescription = null,
-                )
-                // KMK -->
-            } else if (icon != null && icon is Painter) {
-                Icon(
-                    painter = icon,
-                    tint = iconTint,
-                    contentDescription = null,
-                )
-                // KMK <--
+        icon = if (icon is ImageVector || icon is Painter) {
+            {
+                val resolvedTint = if (iconTint == Color.Unspecified) LocalContentColor.current else iconTint
+                if (icon is ImageVector) {
+                    Icon(
+                        imageVector = icon,
+                        tint = resolvedTint,
+                        contentDescription = null,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    // KMK -->
+                } else if (icon is Painter) {
+                    Icon(
+                        painter = icon,
+                        tint = resolvedTint,
+                        contentDescription = null,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    // KMK <--
+                }
             }
+        } else {
+            null
         },
         onClick = onPreferenceClick,
         widget = widget,
+        containerColor = containerColor,
+        contentColor = contentColor,
+        iconContainerColor = iconContainerColor,
+        iconContentColor = iconContentColor,
     )
 }
 

@@ -144,12 +144,15 @@ fun MultiAccountTrackerScreen(trackerId: Long) {
     }
 
     pendingRemove?.let { account ->
+        val deleteByDefault = remember(account) {
+            globalAppGraph.trackPreferences.deleteTrackRecordsOnLogout().get()
+        }
         AlertDialog(
             onDismissRequest = { pendingRemove = null },
             title = { Text(text = "${tracker.name} (${account.displayName})") },
             text = {
                 Text(
-                    text = "Log out of ${account.displayName}? You can keep local tracking rows for later re-login, or delete them now.",
+                    text = stringResource(KMR.strings.tracker_account_logout_message, account.displayName),
                 )
             },
             dismissButton = {
@@ -157,28 +160,53 @@ fun MultiAccountTrackerScreen(trackerId: Long) {
                     TextButton(onClick = { pendingRemove = null }) {
                         Text(text = stringResource(MR.strings.action_cancel))
                     }
-                    TextButton(
+                    if (deleteByDefault) {
+                        TextButton(
+                            onClick = {
+                                tracker.logoutAccount(account.id, deleteTracks = false)
+                                pendingRemove = null
+                            },
+                        ) {
+                            Text(text = stringResource(KMR.strings.tracker_account_logout_keep_rows))
+                        }
+                    } else {
+                        TextButton(
+                            onClick = {
+                                tracker.logoutAccount(account.id, deleteTracks = true)
+                                pendingRemove = null
+                            },
+                            colors = ButtonDefaults.textButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error,
+                            ),
+                        ) {
+                            Text(text = stringResource(KMR.strings.tracker_account_logout_delete_rows))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (deleteByDefault) {
+                    Button(
+                        onClick = {
+                            tracker.logoutAccount(account.id, deleteTracks = true)
+                            pendingRemove = null
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        ),
+                    ) {
+                        Text(text = stringResource(KMR.strings.tracker_account_logout_delete_rows))
+                    }
+                } else {
+                    Button(
                         onClick = {
                             tracker.logoutAccount(account.id, deleteTracks = false)
                             pendingRemove = null
                         },
                     ) {
-                        Text(text = "Keep rows")
+                        Text(text = stringResource(KMR.strings.tracker_account_logout_keep_rows))
                     }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        tracker.logoutAccount(account.id, deleteTracks = true)
-                        pendingRemove = null
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
-                ) {
-                    Text(text = "Delete rows")
                 }
             },
         )

@@ -323,7 +323,7 @@
   <!-- Connections section -->
     <string name="special_services">Special Services</string>
   <string name="pref_category_connections">Connections</string>
-  <string name="pref_connections_summary">Discord, more to come..</string>
+  <string name="pref_connections_summary">Discord &amp; Webhooks</string>
   <string name="pref_discord_configuration">Open to configure Discord RPC</string>
   <string name="connections_discord">Discord</string>
   <string name="connections_discord_info">This Discord Service works through token logging. Use at your own risk. Your token is stored locally and %s does not share it anywhere else</string>
@@ -1138,4 +1138,13 @@
   <string name="pref_navbar_section_more_hint">Enabled tabs below appear inside More</string>
   <string name="pref_navbar_tab_disabled">Hidden from navigation bar and More</string>
   <string name="pref_navbar_customize_tabs_divider_hint">Drag across the divider to move tabs between the navigation bar and More. Toggle a switch off to hide it from both.</string>
+  <string name="settings_section_look_and_feel">Look &amp; Feel</string>
+  <string name="settings_section_reading">Reading Experience</string>
+  <string name="settings_section_library_discovery">Library &amp; Discovery</string>
+  <string name="settings_section_sync_integrations">Sync &amp; Integrations</string>
+  <string name="settings_section_system_data">System, Privacy &amp; Data</string>
+  <string name="pref_navigation_customization_summary">Bar style, labels, tabs &amp; startup</string>
+  <string name="tracker_account_logout_message">Log out of %1$s? You can keep local tracking rows for later re-login, or delete them now.</string>
+  <string name="tracker_account_logout_keep_rows">Keep rows</string>
+  <string name="tracker_account_logout_delete_rows">Delete rows</string>
 </resources>
