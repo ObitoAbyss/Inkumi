@@ -15,11 +15,7 @@ import com.materialkolor.PaletteStyle
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.AnimationSpeed
 import eu.kanade.domain.ui.model.AppTheme
-import eu.kanade.domain.ui.model.NavBarStyle
-import eu.kanade.domain.ui.model.NavLabelMode
-import eu.kanade.domain.ui.model.NavTabId
 import eu.kanade.domain.ui.model.NavTabPolicy
-import eu.kanade.domain.ui.model.NavigationRailAlignment
 import eu.kanade.domain.ui.model.StatsCoverStyle
 import eu.kanade.domain.ui.model.TabletUiMode
 import eu.kanade.domain.ui.model.ThemeMode
@@ -29,7 +25,6 @@ import eu.kanade.presentation.more.settings.PreferenceDependency
 import eu.kanade.presentation.more.settings.screen.appearance.AppCustomThemeColorPickerRoute
 import eu.kanade.presentation.more.settings.screen.appearance.AppCustomThemeColorPickerScreen
 import eu.kanade.presentation.more.settings.screen.appearance.AppLanguageScreen
-import eu.kanade.presentation.more.settings.screen.appearance.SettingsNavbarTabsRoute
 import eu.kanade.presentation.more.settings.widget.AppThemeModePreferenceWidget
 import eu.kanade.presentation.more.settings.widget.AppThemePreferenceWidget
 import eu.kanade.tachiyomi.util.view.appMotionDurationScale
@@ -266,15 +261,6 @@ data object SettingsAppearanceRoute : NavKey, SearchableRoute {
                         true
                     },
                 ),
-                // KMK -->
-                Preference.PreferenceItem.ListPreference(
-                    preference = uiPreferences.railButtonAlignment(),
-                    entries = NavigationRailAlignment.entries
-                        .associateWith { stringResource(it.titleRes) }
-                        .toImmutableMap(),
-                    title = stringResource(KMR.strings.pref_rail_button_alignment),
-                ),
-                // KMK <--
                 // INKUMI -->
                 Preference.PreferenceItem.SwitchPreference(
                     preference = uiPreferences.headerAutoHideOnScroll(),
@@ -412,6 +398,7 @@ data object SettingsAppearanceRoute : NavKey, SearchableRoute {
         remember(uiPreferences) {
             uiPreferences.ensureNavBarMigrated()
         }
+        val navBarStyle by uiPreferences.navBarStyle().collectAsState()
         val orderedTabs by uiPreferences.navTabOrderFlow().collectAsState(initial = uiPreferences.getOrderedNavTabs())
         val hiddenTabs by uiPreferences.hiddenNavTabsFlow().collectAsState(initial = uiPreferences.getHiddenNavTabs())
         val visibleTabs = remember(orderedTabs, hiddenTabs) {
@@ -420,50 +407,15 @@ data object SettingsAppearanceRoute : NavKey, SearchableRoute {
         val tabsSummary = visibleTabs
             .map { stringResource(it.titleRes) }
             .joinToString(" · ")
+        val summary = "${stringResource(navBarStyle.titleRes)} · $tabsSummary"
 
         return Preference.PreferenceGroup(
             stringResource(SYMR.strings.pref_category_navbar),
             preferenceItems = persistentListOf(
-                Preference.PreferenceItem.ListPreference(
-                    preference = uiPreferences.navBarStyle(),
-                    entries = NavBarStyle.entries
-                        .associateWith { stringResource(it.titleRes) }
-                        .toImmutableMap(),
-                    title = stringResource(KMR.strings.pref_navbar_style),
-                ),
-                Preference.PreferenceItem.ListPreference(
-                    preference = uiPreferences.navBarLabelMode(),
-                    entries = NavLabelMode.entries
-                        .associateWith { stringResource(it.titleRes) }
-                        .toImmutableMap(),
-                    title = stringResource(KMR.strings.pref_navbar_labels),
-                    onValueChanged = { mode ->
-                        uiPreferences.bottomBarLabels().set(mode == NavLabelMode.ALWAYS)
-                        true
-                    },
-                ),
-                Preference.PreferenceItem.SwitchPreference(
-                    preference = uiPreferences.navBarAutoHideOnScroll(),
-                    title = stringResource(KMR.strings.pref_navbar_auto_hide_scroll),
-                    subtitle = stringResource(KMR.strings.pref_navbar_auto_hide_scroll_summary),
-                    dependsOn = PreferenceDependency(uiPreferences.navBarStyle(), NavBarStyle.FLOATING),
-                    grayOut = true,
-                ),
-                Preference.PreferenceItem.ListPreference(
-                    preference = uiPreferences.navBarStartTab(),
-                    entries = visibleTabs
-                        .ifEmpty { NavTabId.defaultOrder }
-                        .associateWith { stringResource(it.titleRes) }
-                        .toImmutableMap(),
-                    title = stringResource(KMR.strings.pref_navbar_start_tab),
-                    subtitleProvider = { value, entries ->
-                        entries[value] ?: stringResource(NavTabPolicy.resolveStartTab(value, visibleTabs).titleRes)
-                    },
-                ),
                 Preference.PreferenceItem.TextPreference(
-                    title = stringResource(KMR.strings.pref_navbar_customize_tabs),
-                    subtitle = tabsSummary,
-                    onClick = { backStack.add(SettingsNavbarTabsRoute) },
+                    title = stringResource(KMR.strings.pref_navigation_customization),
+                    subtitle = summary,
+                    onClick = { backStack.add(SettingsNavigationRoute) },
                 ),
             ),
         )

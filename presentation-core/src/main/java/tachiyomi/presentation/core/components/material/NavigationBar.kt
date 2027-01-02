@@ -2,9 +2,15 @@ package tachiyomi.presentation.core.components.material
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -23,6 +29,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarDefaults
@@ -176,6 +183,128 @@ fun RowScope.FloatingNavigationBarItem(
                         exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
                     ) {
                         Box(modifier = Modifier.padding(top = 2.dp)) {
+                            label()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Nekoyomi-style expanding floating pill navigation bar.
+ *
+ * The selected tab expands smoothly via weight animation and reveals its label beside the icon.
+ * Callers should wrap only the icon glyph itself in `BadgedBox` so badges never shift the label.
+ */
+@Composable
+fun ExpandingFloatingNavigationBar(
+    modifier: Modifier = Modifier,
+    outerModifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+    contentColor: Color = MaterialTheme.colorScheme.contentColorFor(containerColor),
+    tonalElevation: Dp = 6.dp,
+    shadowElevation: Dp = 8.dp,
+    windowInsets: WindowInsets = NavigationBarDefaults.windowInsets,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Box(
+        modifier = outerModifier
+            .fillMaxWidth()
+            .windowInsetsPadding(windowInsets)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.material3.Surface(
+            shape = RoundedCornerShape(percent = 50),
+            color = containerColor,
+            contentColor = contentColor,
+            tonalElevation = tonalElevation,
+            shadowElevation = shadowElevation,
+            border = BorderStroke(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+            ),
+            modifier = modifier
+                .fillMaxWidth()
+                .widthIn(max = 460.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .padding(horizontal = 6.dp)
+                    .selectableGroup(),
+                verticalAlignment = Alignment.CenterVertically,
+                content = content,
+            )
+        }
+    }
+}
+
+@Composable
+fun RowScope.ExpandingFloatingNavigationBarItem(
+    selected: Boolean,
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    label: (@Composable () -> Unit)? = null,
+    showLabel: Boolean = true,
+) {
+    val itemWeight by animateFloatAsState(
+        targetValue = if (selected) 2.0f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "expandingNavWeight",
+    )
+    val pillColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            Color.Transparent
+        },
+        label = "expandingNavPill",
+    )
+    val itemContentColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        label = "expandingNavContent",
+    )
+
+    Box(
+        modifier = modifier
+            .weight(itemWeight)
+            .fillMaxHeight()
+            .padding(horizontal = 2.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(percent = 50))
+            .background(pillColor)
+            .selectable(
+                selected = selected,
+                onClick = onClick,
+                role = Role.Tab,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        CompositionLocalProvider(LocalContentColor provides itemContentColor) {
+            Row(
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 8.dp),
+            ) {
+                icon()
+                if (label != null) {
+                    AnimatedVisibility(
+                        visible = selected && showLabel,
+                        enter = expandHorizontally(expandFrom = Alignment.Start) + fadeIn(tween(180)),
+                        exit = shrinkHorizontally(shrinkTowards = Alignment.Start) + fadeOut(tween(120)),
+                    ) {
+                        Box(modifier = Modifier.padding(start = 8.dp)) {
                             label()
                         }
                     }

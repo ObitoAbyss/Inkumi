@@ -7,6 +7,7 @@ import tachiyomi.i18n.kmk.KMR
 enum class NavBarStyle(val titleRes: StringResource) {
     DOCKED(KMR.strings.pref_navbar_style_docked),
     FLOATING(KMR.strings.pref_navbar_style_floating),
+    FLOATING_PILL(KMR.strings.pref_navbar_style_floating_pill),
 }
 
 enum class NavLabelMode(val titleRes: StringResource) {

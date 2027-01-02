@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DragHandle
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +58,8 @@ import sh.calvin.reorderable.ReorderableCollectionItemScope
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import tachiyomi.i18n.kmk.KMR
+import tachiyomi.presentation.core.components.material.ExpandingFloatingNavigationBar
+import tachiyomi.presentation.core.components.material.ExpandingFloatingNavigationBarItem
 import tachiyomi.presentation.core.components.material.FloatingNavigationBar
 import tachiyomi.presentation.core.components.material.FloatingNavigationBarItem
 import tachiyomi.presentation.core.components.material.NavigationBar
@@ -68,6 +71,8 @@ import tachiyomi.presentation.core.util.plus
 
 @Serializable
 data object SettingsNavbarTabsRoute : NavKey
+
+private const val NAVBAR_MORE_DIVIDER_KEY = "navbar-more-divider"
 
 @Composable
 fun SettingsNavbarTabsScreen() {
@@ -85,14 +90,16 @@ fun SettingsNavbarTabsScreen() {
     val labelMode by uiPreferences.navBarLabelMode().collectAsState()
     val startTab by uiPreferences.navBarStartTab().collectAsState()
 
-    val tabOrderState = remember { orderedTabs.toMutableStateList() }
+    val liveOrder = remember { orderedTabs.toMutableStateList() }
+    var liveHidden by remember { mutableStateOf(hiddenTabs) }
     var pendingDrop by remember { mutableStateOf(false) }
 
     val resetTabsAction: () -> Unit = {
         uiPreferences.resetNavTabsCustomization()
         pendingDrop = false
-        tabOrderState.clear()
-        tabOrderState.addAll(NavTabId.defaultOrder)
+        liveOrder.clear()
+        liveOrder.addAll(NavTabId.defaultOrder)
+        liveHidden = emptySet()
         context.toast(KMR.strings.pref_navbar_reset_done)
     }
 
@@ -116,30 +123,98 @@ fun SettingsNavbarTabsScreen() {
         val lazyListState = rememberLazyListState()
         val listPadding = contentPadding + PaddingValues(horizontal = MaterialTheme.padding.medium)
         val reorderableState = rememberReorderableLazyListState(lazyListState, listPadding) { from, to ->
-            val fromIndex = tabOrderState.indexOfFirst { it.storageKey == from.key }
-            val toIndex = tabOrderState.indexOfFirst { it.storageKey == to.key }
-            if (fromIndex == -1 || toIndex == -1 || fromIndex == toIndex) return@rememberReorderableLazyListState
-            val moved = tabOrderState.removeAt(fromIndex)
-            tabOrderState.add(toIndex, moved)
-            pendingDrop = true
+            val movedTab = liveOrder.firstOrNull { it.storageKey == from.key }
+                ?: return@rememberReorderableLazyListState
+            val currentlyHidden = movedTab in liveHidden
+            val toKey = to.key as? String ?: return@rememberReorderableLazyListState
+
+            if (toKey == NAVBAR_MORE_DIVIDER_KEY) {
+                if (currentlyHidden) {
+                    liveHidden = liveHidden - movedTab
+                    val currentIdx = liveOrder.indexOf(movedTab)
+                    if (currentIdx != -1) {
+                        liveOrder.removeAt(currentIdx)
+                        val lastVisibleIdx = liveOrder.indexOfLast { it !in liveHidden }
+                        val insertAt = if (lastVisibleIdx == -1) liveOrder.size else lastVisibleIdx + 1
+                        liveOrder.add(insertAt.coerceIn(0, liveOrder.size), movedTab)
+                    }
+                    pendingDrop = true
+                } else if (!movedTab.lockedVisible && NavTabPolicy.canSetVisible(movedTab, false, liveHidden)) {
+                    liveHidden = liveHidden + movedTab
+                    val currentIdx = liveOrder.indexOf(movedTab)
+                    if (currentIdx != -1) {
+                        liveOrder.removeAt(currentIdx)
+                        liveOrder.add(0, movedTab)
+                    }
+                    pendingDrop = true
+                }
+                return@rememberReorderableLazyListState
+            }
+
+            val targetTab = liveOrder.firstOrNull { it.storageKey == toKey }
+                ?: return@rememberReorderableLazyListState
+            if (movedTab == targetTab) return@rememberReorderableLazyListState
+            val targetHidden = targetTab in liveHidden
+            if (targetHidden && movedTab.lockedVisible) return@rememberReorderableLazyListState
+            if (!currentlyHidden && targetHidden) {
+                if (!NavTabPolicy.canSetVisible(movedTab, false, liveHidden)) {
+                    return@rememberReorderableLazyListState
+                }
+                liveHidden = liveHidden + movedTab
+            } else if (currentlyHidden && !targetHidden) {
+                liveHidden = liveHidden - movedTab
+            }
+            val fromIndex = liveOrder.indexOf(movedTab)
+            val toIndex = liveOrder.indexOf(targetTab)
+            if (fromIndex != -1 && toIndex != -1 && fromIndex != toIndex) {
+                val moved = liveOrder.removeAt(fromIndex)
+                liveOrder.add(toIndex, moved)
+                pendingDrop = true
+            }
         }
 
         LaunchedEffect(reorderableState.isAnyItemDragging) {
             if (!reorderableState.isAnyItemDragging && pendingDrop) {
                 pendingDrop = false
-                uiPreferences.setNavTabOrder(tabOrderState.toList())
+                uiPreferences.setNavTabOrder(liveOrder.toList())
+                val persistedHidden = uiPreferences.getHiddenNavTabs()
+                for (tab in NavTabId.entries) {
+                    val shouldBeVisible = tab !in liveHidden
+                    val wasVisible = tab !in persistedHidden
+                    if (shouldBeVisible != wasVisible) {
+                        uiPreferences.setNavTabVisible(tab, shouldBeVisible)
+                    }
+                }
+                val visibleNow = uiPreferences.getVisibleNavTabs()
+                if (startTab !in visibleNow) {
+                    uiPreferences.navBarStartTab().set(NavTabPolicy.resolveStartTab(startTab, visibleNow))
+                }
             }
         }
 
-        LaunchedEffect(orderedTabs) {
+        LaunchedEffect(orderedTabs, hiddenTabs) {
             if (!reorderableState.isAnyItemDragging) {
-                tabOrderState.clear()
-                tabOrderState.addAll(orderedTabs)
+                liveOrder.clear()
+                liveOrder.addAll(orderedTabs)
+                liveHidden = hiddenTabs
             }
         }
 
-        val liveVisibleTabs = remember(tabOrderState.toList(), hiddenTabs) {
-            NavTabPolicy.visibleTabs(tabOrderState, hiddenTabs)
+        val liveOrderSnapshot = liveOrder.toList()
+        val liveVisibleTabs = remember(liveOrderSnapshot, liveHidden) {
+            NavTabPolicy.visibleTabs(liveOrderSnapshot, liveHidden)
+        }
+        val liveHiddenTabs = remember(liveOrderSnapshot, liveHidden) {
+            liveOrderSnapshot.filter { it in liveHidden && !it.lockedVisible }
+        }
+        val onToggleTabVisible: (NavTabId, Boolean) -> Unit = { tab, nextVisible ->
+            if (uiPreferences.setNavTabVisible(tab, nextVisible)) {
+                liveHidden = uiPreferences.getHiddenNavTabs()
+                if (!nextVisible && startTab == tab) {
+                    val nextStart = NavTabPolicy.resolveStartTab(startTab, uiPreferences.getVisibleNavTabs())
+                    uiPreferences.navBarStartTab().set(nextStart)
+                }
+            }
         }
 
         LazyColumn(
@@ -159,7 +234,7 @@ fun SettingsNavbarTabsScreen() {
 
             item(key = "navbar-hint") {
                 Text(
-                    text = stringResource(KMR.strings.pref_navbar_customize_tabs_hint),
+                    text = stringResource(KMR.strings.pref_navbar_customize_tabs_divider_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(
@@ -169,30 +244,78 @@ fun SettingsNavbarTabsScreen() {
                 )
             }
 
+            item(key = "navbar-visible-header") {
+                Text(
+                    text = stringResource(KMR.strings.pref_navbar_section_bar),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = MaterialTheme.padding.extraSmall),
+                )
+            }
+
             items(
-                items = tabOrderState,
+                items = liveVisibleTabs,
                 key = { it.storageKey },
             ) { tab ->
-                val isVisible = tab !in hiddenTabs
                 val toggleEnabled = if (tab.lockedVisible) {
                     false
                 } else {
-                    NavTabPolicy.canSetVisible(tab, visible = !isVisible, currentHidden = hiddenTabs)
+                    NavTabPolicy.canSetVisible(tab, visible = false, currentHidden = liveHidden)
                 }
 
                 ReorderableItem(reorderableState, tab.storageKey) {
                     NavbarTabEditorRow(
                         modifier = Modifier.animateItem(),
                         tab = tab,
-                        isVisible = isVisible,
+                        isVisible = true,
                         toggleEnabled = toggleEnabled,
                         isStartupTab = startTab == tab,
-                        onToggleVisible = { nextVisible ->
-                            if (uiPreferences.setNavTabVisible(tab, nextVisible) && !nextVisible && startTab == tab) {
-                                val nextStart = NavTabPolicy.resolveStartTab(startTab, uiPreferences.getVisibleNavTabs())
-                                uiPreferences.navBarStartTab().set(nextStart)
-                            }
-                        },
+                        onToggleVisible = { nextVisible -> onToggleTabVisible(tab, nextVisible) },
+                    )
+                }
+            }
+
+            item(key = NAVBAR_MORE_DIVIDER_KEY) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = MaterialTheme.padding.small),
+                    verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
+                ) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = MaterialTheme.padding.extraSmall),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = stringResource(KMR.strings.pref_navbar_section_more),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = stringResource(KMR.strings.pref_navbar_section_more_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            items(
+                items = liveHiddenTabs,
+                key = { it.storageKey },
+            ) { tab ->
+                ReorderableItem(reorderableState, tab.storageKey) {
+                    NavbarTabEditorRow(
+                        modifier = Modifier.animateItem(),
+                        tab = tab,
+                        isVisible = false,
+                        toggleEnabled = true,
+                        isStartupTab = false,
+                        onToggleVisible = { nextVisible -> onToggleTabVisible(tab, nextVisible) },
                     )
                 }
             }
@@ -237,72 +360,109 @@ private fun NavbarLivePreviewCard(
                     .padding(top = 14.dp),
                 contentAlignment = Alignment.BottomCenter,
             ) {
-                if (navBarStyle == NavBarStyle.FLOATING) {
-                    FloatingNavigationBar(
-                        windowInsets = WindowInsets(0),
-                        hasLabels = labelMode != NavLabelMode.NEVER,
-                    ) {
-                        visibleTabs.forEach { tab ->
-                            val isSelected = tab == resolvedSelected
-                            val showLabel = when (labelMode) {
-                                NavLabelMode.ALWAYS -> true
-                                NavLabelMode.SELECTED_ONLY -> isSelected
-                                NavLabelMode.NEVER -> false
-                            }
-                            FloatingNavigationBarItem(
-                                selected = isSelected,
-                                onClick = { selectedTab = tab },
-                                icon = {
-                                    Icon(
-                                        imageVector = tab.icon(),
-                                        contentDescription = stringResource(tab.titleRes),
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                },
-                                label = if (labelMode == NavLabelMode.NEVER) {
-                                    null
-                                } else {
-                                    {
-                                        Text(
-                                            text = stringResource(tab.titleRes),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            overflow = TextOverflow.Ellipsis,
+                when (navBarStyle) {
+                    NavBarStyle.FLOATING_PILL -> {
+                        ExpandingFloatingNavigationBar(
+                            windowInsets = WindowInsets(0),
+                        ) {
+                            visibleTabs.forEach { tab ->
+                                val isSelected = tab == resolvedSelected
+                                ExpandingFloatingNavigationBarItem(
+                                    selected = isSelected,
+                                    onClick = { selectedTab = tab },
+                                    icon = {
+                                        Icon(
+                                            imageVector = tab.icon(),
+                                            contentDescription = stringResource(tab.titleRes),
+                                            modifier = Modifier.size(20.dp),
                                         )
-                                    }
-                                },
-                                showLabel = showLabel,
-                            )
+                                    },
+                                    label = if (labelMode == NavLabelMode.NEVER) {
+                                        null
+                                    } else {
+                                        {
+                                            Text(
+                                                text = stringResource(tab.titleRes),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    },
+                                    showLabel = labelMode != NavLabelMode.NEVER,
+                                )
+                            }
                         }
                     }
-                } else {
-                    NavigationBar(windowInsets = WindowInsets(0)) {
-                        visibleTabs.forEach { tab ->
-                            val isSelected = tab == resolvedSelected
-                            NavigationBarItem(
-                                selected = isSelected,
-                                onClick = { selectedTab = tab },
-                                icon = {
-                                    Icon(
-                                        imageVector = tab.icon(),
-                                        contentDescription = stringResource(tab.titleRes),
-                                    )
-                                },
-                                label = if (labelMode == NavLabelMode.NEVER) {
-                                    null
-                                } else {
-                                    {
-                                        Text(
-                                            text = stringResource(tab.titleRes),
-                                            style = MaterialTheme.typography.labelLarge,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
+                    NavBarStyle.FLOATING -> {
+                        FloatingNavigationBar(
+                            windowInsets = WindowInsets(0),
+                            hasLabels = labelMode != NavLabelMode.NEVER,
+                        ) {
+                            visibleTabs.forEach { tab ->
+                                val isSelected = tab == resolvedSelected
+                                val showLabel = when (labelMode) {
+                                    NavLabelMode.ALWAYS -> true
+                                    NavLabelMode.SELECTED_ONLY -> isSelected
+                                    NavLabelMode.NEVER -> false
+                                }
+                                FloatingNavigationBarItem(
+                                    selected = isSelected,
+                                    onClick = { selectedTab = tab },
+                                    icon = {
+                                        Icon(
+                                            imageVector = tab.icon(),
+                                            contentDescription = stringResource(tab.titleRes),
+                                            modifier = Modifier.size(20.dp),
                                         )
-                                    }
-                                },
-                                alwaysShowLabel = labelMode == NavLabelMode.ALWAYS,
-                            )
+                                    },
+                                    label = if (labelMode == NavLabelMode.NEVER) {
+                                        null
+                                    } else {
+                                        {
+                                            Text(
+                                                text = stringResource(tab.titleRes),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    },
+                                    showLabel = showLabel,
+                                )
+                            }
+                        }
+                    }
+                    NavBarStyle.DOCKED -> {
+                        NavigationBar(windowInsets = WindowInsets(0)) {
+                            visibleTabs.forEach { tab ->
+                                val isSelected = tab == resolvedSelected
+                                NavigationBarItem(
+                                    selected = isSelected,
+                                    onClick = { selectedTab = tab },
+                                    icon = {
+                                        Icon(
+                                            imageVector = tab.icon(),
+                                            contentDescription = stringResource(tab.titleRes),
+                                        )
+                                    },
+                                    label = if (labelMode == NavLabelMode.NEVER) {
+                                        null
+                                    } else {
+                                        {
+                                            Text(
+                                                text = stringResource(tab.titleRes),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    },
+                                    alwaysShowLabel = labelMode == NavLabelMode.ALWAYS,
+                                )
+                            }
                         }
                     }
                 }

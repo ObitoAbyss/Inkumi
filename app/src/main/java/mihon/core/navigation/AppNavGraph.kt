@@ -521,7 +521,10 @@ fun EntryProviderScope<NavKey>.appEntries() {
         eu.kanade.presentation.more.settings.screen.SettingsAppIdentityRoute.Content()
     }
     // KMK <--
-    // INKUMI --> Floating navbar tab order & visibility editor
+    // INKUMI --> Floating navbar customization & tab order/visibility editor
+    entry<eu.kanade.presentation.more.settings.screen.SettingsNavigationRoute> {
+        eu.kanade.presentation.more.settings.screen.SettingsNavigationRoute.Content()
+    }
     entry<eu.kanade.presentation.more.settings.screen.appearance.SettingsNavbarTabsRoute> {
         eu.kanade.presentation.more.settings.screen.appearance.SettingsNavbarTabsScreen()
     }

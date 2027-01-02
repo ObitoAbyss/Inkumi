@@ -11,7 +11,7 @@ package eu.kanade.domain.ui.model
  */
 object NavTabPolicy {
 
-    const val MIN_VISIBLE_TABS = 2
+    const val MIN_VISIBLE_TABS = 1
 
     fun parseOrder(raw: String): List<NavTabId> {
         if (raw.isBlank()) return NavTabId.defaultOrder

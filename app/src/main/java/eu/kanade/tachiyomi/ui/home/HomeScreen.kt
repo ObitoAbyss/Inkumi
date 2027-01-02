@@ -90,6 +90,8 @@ import mihon.presentation.core.util.isTabletUi
 import soup.compose.material.motion.animation.materialFadeThroughIn
 import soup.compose.material.motion.animation.materialFadeThroughOut
 import tachiyomi.i18n.MR
+import tachiyomi.presentation.core.components.material.ExpandingFloatingNavigationBar
+import tachiyomi.presentation.core.components.material.ExpandingFloatingNavigationBarItem
 import tachiyomi.presentation.core.components.material.FloatingNavigationBar
 import tachiyomi.presentation.core.components.material.FloatingNavigationBarItem
 import tachiyomi.presentation.core.components.material.LocalFloatingNavBottomPadding
@@ -228,7 +230,7 @@ fun HomeScreen() {
         bottomNavVisible = it.visible
     }
 
-    val isFloatingPhoneNav = navBarStyle == NavBarStyle.FLOATING && !tabletUi
+    val isFloatingPhoneNav = navBarStyle != NavBarStyle.DOCKED && !tabletUi
     var hiddenByScroll by remember { mutableStateOf(false) }
     LaunchedEffect(topLevelBackStack.topLevelKey, isFloatingPhoneNav, autoHideOnScroll, bottomNavVisible) {
         hiddenByScroll = false
@@ -307,14 +309,26 @@ fun HomeScreen() {
                         enter = InkumiMotion.floatingBarEnter(reducedMotion),
                         exit = InkumiMotion.floatingBarExit(reducedMotion),
                     ) {
-                        FloatingNavigationBar(
-                            outerModifier = Modifier.onSizeChanged {
-                                if (it.height > 0) floatingBarHeightPx = it.height
-                            },
-                            hasLabels = labelMode != NavLabelMode.NEVER,
-                        ) {
-                            visibleTabs.fastForEach {
-                                HomeFloatingNavigationBarItem(it, labelMode)
+                        if (navBarStyle == NavBarStyle.FLOATING_PILL) {
+                            ExpandingFloatingNavigationBar(
+                                outerModifier = Modifier.onSizeChanged {
+                                    if (it.height > 0) floatingBarHeightPx = it.height
+                                },
+                            ) {
+                                visibleTabs.fastForEach {
+                                    HomeExpandingFloatingNavigationBarItem(it, labelMode)
+                                }
+                            }
+                        } else {
+                            FloatingNavigationBar(
+                                outerModifier = Modifier.onSizeChanged {
+                                    if (it.height > 0) floatingBarHeightPx = it.height
+                                },
+                                hasLabels = labelMode != NavLabelMode.NEVER,
+                            ) {
+                                visibleTabs.fastForEach {
+                                    HomeFloatingNavigationBarItem(it, labelMode)
+                                }
                             }
                         }
                     }
@@ -505,6 +519,36 @@ private fun handleNavTabClick(
             result = Unit,
         )
     }
+}
+
+@Composable
+private fun RowScope.HomeExpandingFloatingNavigationBarItem(
+    tab: TopLevelRoute,
+    labelMode: NavLabelMode,
+) {
+    val topLevelBackStack = LocalTopLevelBackStack.current
+    val resultEventBus = LocalResultEventBus.current
+    val selected = topLevelBackStack.topLevelKey == tab
+    val lastClick = remember { longArrayOf(0L) }
+    ExpandingFloatingNavigationBarItem(
+        selected = selected,
+        onClick = { handleNavTabClick(tab, selected, topLevelBackStack, resultEventBus, lastClick) },
+        icon = { NavigationIconItem(tab, selected) },
+        label = if (labelMode == NavLabelMode.NEVER) {
+            null
+        } else {
+            {
+                Text(
+                    text = tab.options(selected).title,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+        showLabel = labelMode != NavLabelMode.NEVER,
+    )
 }
 
 @Composable

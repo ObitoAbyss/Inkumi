@@ -1128,4 +1128,11 @@
   <string name="edit_manga_copy_original_cover_url">Copy original URL</string>
   <string name="edit_manga_copied_current_cover_url">Copied current cover URL</string>
   <string name="edit_manga_copied_original_cover_url">Copied original cover URL</string>
+  <string name="pref_navbar_style_floating_pill">Floating pill</string>
+  <string name="pref_navigation_customization">Navigation customization</string>
+  <string name="pref_navigation_rail_category">Tablet navigation rail</string>
+  <string name="pref_navbar_section_bar">Navigation bar</string>
+  <string name="pref_navbar_section_more">More tab</string>
+  <string name="pref_navbar_section_more_hint">Tabs below appear inside More</string>
+  <string name="pref_navbar_customize_tabs_divider_hint">Drag handles to reorder tabs or drag across the divider to move them between the navigation bar and More.</string>
 </resources>

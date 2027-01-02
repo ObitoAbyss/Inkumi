@@ -31,12 +31,15 @@ class NavTabPolicyTest {
     }
 
     @Test
-    fun `canSetVisible refuses hiding More or dropping below minimum visible tabs`() {
+    fun `canSetVisible refuses hiding More while allowing hiding all other tabs`() {
         NavTabPolicy.canSetVisible(NavTabId.MORE, visible = false, currentHidden = emptySet()) shouldBe false
 
         val threeHidden = setOf(NavTabId.UPDATES, NavTabId.HISTORY, NavTabId.BROWSE)
-        NavTabPolicy.canSetVisible(NavTabId.LIBRARY, visible = false, currentHidden = threeHidden) shouldBe false
+        NavTabPolicy.canSetVisible(NavTabId.LIBRARY, visible = false, currentHidden = threeHidden) shouldBe true
+        NavTabPolicy.canSetVisible(NavTabId.MORE, visible = false, currentHidden = threeHidden + NavTabId.LIBRARY) shouldBe false
         NavTabPolicy.canSetVisible(NavTabId.UPDATES, visible = true, currentHidden = threeHidden) shouldBe true
+
+        NavTabPolicy.resolveStartTab(NavTabId.LIBRARY, listOf(NavTabId.MORE)) shouldBe NavTabId.MORE
     }
 
     @Test

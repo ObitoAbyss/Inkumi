@@ -20,6 +20,7 @@ object SettingsCatalog {
         SettingsAppearanceRoute,
         // KMK -->
         SettingsAppIdentityRoute,
+        SettingsNavigationRoute,
         // KMK <--
         SettingsLibraryRoute,
         SettingsReaderRoute,
