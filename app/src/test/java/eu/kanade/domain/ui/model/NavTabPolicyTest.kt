@@ -43,6 +43,30 @@ class NavTabPolicyTest {
     }
 
     @Test
+    fun `3-state partition separates navigation bar, More overflow, and disabled tabs`() {
+        val order = listOf(
+            NavTabId.LIBRARY,
+            NavTabId.UPDATES,
+            NavTabId.HISTORY,
+            NavTabId.BROWSE,
+            NavTabId.MORE,
+        )
+        val overflow = setOf(NavTabId.HISTORY, NavTabId.BROWSE, NavTabId.MORE)
+        val disabled = setOf(NavTabId.UPDATES, NavTabId.BROWSE)
+
+        NavTabPolicy.parseOverflow("history, browse, more, unknown") shouldBe setOf(NavTabId.HISTORY, NavTabId.BROWSE)
+        NavTabPolicy.serializeOverflow(overflow) shouldBe "history,browse"
+
+        // State 1: enabled AND above divider
+        NavTabPolicy.barTabs(order, disabled, overflow) shouldBe listOf(NavTabId.LIBRARY, NavTabId.MORE)
+        // State 2: enabled AND below divider (More tab)
+        NavTabPolicy.moreTabs(order, disabled, overflow) shouldBe listOf(NavTabId.HISTORY)
+        // Section lists preserve disabled tabs at their exact row positions
+        NavTabPolicy.barSectionTabs(order, overflow) shouldBe listOf(NavTabId.LIBRARY, NavTabId.UPDATES, NavTabId.MORE)
+        NavTabPolicy.moreSectionTabs(order, overflow) shouldBe listOf(NavTabId.HISTORY, NavTabId.BROWSE)
+    }
+
+    @Test
     fun `resolveStartTab falls back when configured tab is hidden`() {
         val visible = listOf(NavTabId.BROWSE, NavTabId.MORE)
         NavTabPolicy.resolveStartTab(NavTabId.LIBRARY, visible) shouldBe NavTabId.BROWSE

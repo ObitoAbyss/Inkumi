@@ -223,9 +223,10 @@ fun HomeScreen() {
         uiPreferences.predictiveBackAnimation().asState(scope)
     }
     val orderedTabs by uiPreferences.navTabOrderFlow().collectAsState(initial = uiPreferences.getOrderedNavTabs())
-    val hiddenTabs by uiPreferences.hiddenNavTabsFlow().collectAsState(initial = uiPreferences.getHiddenNavTabs())
-    val visibleTabs = remember(orderedTabs, hiddenTabs) {
-        NavTabPolicy.visibleTabs(orderedTabs, hiddenTabs).map { it.toTopLevelRoute() }
+    val disabledTabs by uiPreferences.hiddenNavTabsFlow().collectAsState(initial = uiPreferences.getHiddenNavTabs())
+    val overflowTabs by uiPreferences.overflowNavTabsFlow().collectAsState(initial = uiPreferences.getOverflowNavTabs())
+    val visibleTabs = remember(orderedTabs, disabledTabs, overflowTabs) {
+        NavTabPolicy.barTabs(orderedTabs, disabledTabs, overflowTabs).map { it.toTopLevelRoute() }
     }
     val railAlignment by remember {
         uiPreferences.railButtonAlignment().asState(scope)

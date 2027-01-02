@@ -1,13 +1,18 @@
 package eu.kanade.domain.ui.model
 
 /**
- * Pure policy for navigation bar tab ordering, visibility, and startup resolution.
+ * Pure policy for navigation bar tab ordering, overflow placement, enable/disable visibility,
+ * and startup resolution.
  *
  * Kept free of UI and framework dependencies so callers in preferences, HomeScreen,
  * MoreScreen, and unit tests share one authoritative invariant set:
  * - Tab order always contains every [NavTabId] exactly once.
- * - [NavTabId.lockedVisible] tabs (`More`) can be reordered but never hidden.
- * - At least [MIN_VISIBLE_TABS] tabs remain visible so navigation can never become stranded.
+ * - [NavTabId.lockedVisible] tabs (`More`) stay enabled and on the navigation bar.
+ * - Each non-locked tab has 3 orthogonal states:
+ *   1. Enabled + above divider -> navigation bar ([barTabs]).
+ *   2. Enabled + below divider -> More tab ([moreTabs]).
+ *   3. Disabled (in `hidden`/`disabled`) -> hidden from both, regardless of divider placement.
+ * - At least [MIN_VISIBLE_TABS] tabs remain enabled on the bar so Settings stays reachable.
  */
 object NavTabPolicy {
 
@@ -49,13 +54,56 @@ object NavTabPolicy {
             .joinToString(",") { it.storageKey }
     }
 
+    fun parseOverflow(raw: String): Set<NavTabId> {
+        if (raw.isBlank()) return emptySet()
+        return raw.splitToSequence(',')
+            .mapNotNull { NavTabId.fromStorageKey(it) }
+            .filterNot { it.lockedVisible }
+            .toSet()
+    }
+
+    fun serializeOverflow(overflow: Set<NavTabId>): String =
+        NavTabId.defaultOrder
+            .filter { it in overflow && !it.lockedVisible }
+            .joinToString(",") { it.storageKey }
+
+    fun barTabs(
+        order: List<NavTabId>,
+        disabled: Set<NavTabId>,
+        overflow: Set<NavTabId>,
+    ): List<NavTabId> {
+        val clampedDisabled = clampHiddenSet(disabled)
+        val normalizedOverflow = overflow.filterNotTo(mutableSetOf()) { it.lockedVisible }
+        return normalizeOrder(order)
+            .filter { it.lockedVisible || (it !in clampedDisabled && it !in normalizedOverflow) }
+    }
+
+    fun moreTabs(
+        order: List<NavTabId>,
+        disabled: Set<NavTabId>,
+        overflow: Set<NavTabId>,
+    ): List<NavTabId> {
+        val clampedDisabled = clampHiddenSet(disabled)
+        val normalizedOverflow = overflow.filterNotTo(mutableSetOf()) { it.lockedVisible }
+        return normalizeOrder(order)
+            .filter { !it.lockedVisible && it in normalizedOverflow && it !in clampedDisabled }
+    }
+
+    fun barSectionTabs(order: List<NavTabId>, overflow: Set<NavTabId>): List<NavTabId> {
+        val normalizedOverflow = overflow.filterNotTo(mutableSetOf()) { it.lockedVisible }
+        return normalizeOrder(order).filter { it.lockedVisible || it !in normalizedOverflow }
+    }
+
+    fun moreSectionTabs(order: List<NavTabId>, overflow: Set<NavTabId>): List<NavTabId> {
+        val normalizedOverflow = overflow.filterNotTo(mutableSetOf()) { it.lockedVisible }
+        return normalizeOrder(order).filter { !it.lockedVisible && it in normalizedOverflow }
+    }
+
     fun visibleTabs(orderRaw: String, hiddenRaw: String): List<NavTabId> =
         visibleTabs(parseOrder(orderRaw), parseHidden(hiddenRaw))
 
-    fun visibleTabs(order: List<NavTabId>, hidden: Set<NavTabId>): List<NavTabId> {
-        val clampedHidden = clampHiddenSet(hidden)
-        return normalizeOrder(order).filterNot { it in clampedHidden }
-    }
+    fun visibleTabs(order: List<NavTabId>, hidden: Set<NavTabId>): List<NavTabId> =
+        barTabs(order = order, disabled = hidden, overflow = emptySet())
 
     fun canSetVisible(
         tab: NavTabId,

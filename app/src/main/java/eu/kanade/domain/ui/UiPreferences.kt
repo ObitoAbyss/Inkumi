@@ -159,6 +159,8 @@ class UiPreferences(
 
     fun hiddenNavTabs() = preferenceStore.getString("pref_nav_tabs_hidden", "")
 
+    fun overflowNavTabs() = preferenceStore.getString("pref_nav_tabs_overflow", "")
+
     private fun navTabsLegacyMigrated() = preferenceStore.getBoolean("pref_nav_tabs_legacy_migrated", false)
 
     private fun ensureNavStyleMigrated() {
@@ -206,8 +208,13 @@ class UiPreferences(
         return NavTabPolicy.parseHidden(hiddenNavTabs().get())
     }
 
+    fun getOverflowNavTabs(): Set<NavTabId> {
+        ensureNavBarMigrated()
+        return NavTabPolicy.parseOverflow(overflowNavTabs().get())
+    }
+
     fun getVisibleNavTabs(): List<NavTabId> =
-        NavTabPolicy.visibleTabs(getOrderedNavTabs(), getHiddenNavTabs())
+        NavTabPolicy.barTabs(getOrderedNavTabs(), getHiddenNavTabs(), getOverflowNavTabs())
 
     fun navTabOrderFlow(): Flow<List<NavTabId>> {
         ensureNavBarMigrated()
@@ -219,9 +226,26 @@ class UiPreferences(
         return hiddenNavTabs().changes().map { NavTabPolicy.parseHidden(it) }
     }
 
+    fun overflowNavTabsFlow(): Flow<Set<NavTabId>> {
+        ensureNavBarMigrated()
+        return overflowNavTabs().changes().map { NavTabPolicy.parseOverflow(it) }
+    }
+
     fun setNavTabOrder(order: List<NavTabId>) {
         ensureNavBarMigrated()
         navTabOrder().set(NavTabPolicy.serializeOrder(order))
+    }
+
+    /**
+     * Persists both the tab order and the bar-vs-More partition together so observers never
+     * render a half-updated layout after a drag across the divider.
+     */
+    fun setNavTabLayout(order: List<NavTabId>, overflow: Set<NavTabId>) {
+        ensureNavBarMigrated()
+        val serializedOrder = NavTabPolicy.serializeOrder(order)
+        val serializedOverflow = NavTabPolicy.serializeOverflow(overflow)
+        navTabOrder().set(serializedOrder)
+        overflowNavTabs().set(serializedOverflow)
     }
 
     fun setNavTabVisible(tab: NavTabId, visible: Boolean): Boolean {
@@ -253,6 +277,7 @@ class UiPreferences(
         ensureNavBarMigrated()
         navTabOrder().delete()
         hiddenNavTabs().delete()
+        overflowNavTabs().delete()
         showNavUpdates().set(true)
         showNavHistory().set(true)
         navBarStartTab().set(NavTabId.LIBRARY)

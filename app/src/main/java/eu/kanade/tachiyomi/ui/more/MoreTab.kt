@@ -19,6 +19,7 @@ import eu.kanade.core.preference.asState
 import eu.kanade.domain.base.BasePreferences
 import eu.kanade.domain.ui.UiPreferences
 import eu.kanade.domain.ui.model.NavTabId
+import eu.kanade.domain.ui.model.NavTabPolicy
 import eu.kanade.presentation.more.MoreScreen
 import eu.kanade.tachiyomi.data.connections.discord.DiscordRPCService
 import eu.kanade.tachiyomi.data.connections.discord.DiscordScreen
@@ -109,13 +110,17 @@ class MoreViewModel(
     val hiddenNavTabs: StateFlow<List<NavTabId>> = combine(
         uiPreferences.navTabOrderFlow(),
         uiPreferences.hiddenNavTabsFlow(),
-    ) { order, hidden ->
-        order.filter { it in hidden && !it.lockedVisible }
+        uiPreferences.overflowNavTabsFlow(),
+    ) { order, disabled, overflow ->
+        NavTabPolicy.moreTabs(order = order, disabled = disabled, overflow = overflow)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = uiPreferences.getOrderedNavTabs()
-            .filter { it in uiPreferences.getHiddenNavTabs() && !it.lockedVisible },
+        initialValue = NavTabPolicy.moreTabs(
+            order = uiPreferences.getOrderedNavTabs(),
+            disabled = uiPreferences.getHiddenNavTabs(),
+            overflow = uiPreferences.getOverflowNavTabs(),
+        ),
     )
 
     private var _downloadQueueState: MutableStateFlow<DownloadQueueState> = MutableStateFlow(DownloadQueueState.Stopped)

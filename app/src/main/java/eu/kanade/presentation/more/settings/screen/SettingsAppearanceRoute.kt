@@ -400,9 +400,10 @@ data object SettingsAppearanceRoute : NavKey, SearchableRoute {
         }
         val navBarStyle by uiPreferences.navBarStyle().collectAsState()
         val orderedTabs by uiPreferences.navTabOrderFlow().collectAsState(initial = uiPreferences.getOrderedNavTabs())
-        val hiddenTabs by uiPreferences.hiddenNavTabsFlow().collectAsState(initial = uiPreferences.getHiddenNavTabs())
-        val visibleTabs = remember(orderedTabs, hiddenTabs) {
-            NavTabPolicy.visibleTabs(orderedTabs, hiddenTabs)
+        val disabledTabs by uiPreferences.hiddenNavTabsFlow().collectAsState(initial = uiPreferences.getHiddenNavTabs())
+        val overflowTabs by uiPreferences.overflowNavTabsFlow().collectAsState(initial = uiPreferences.getOverflowNavTabs())
+        val visibleTabs = remember(orderedTabs, disabledTabs, overflowTabs) {
+            NavTabPolicy.barTabs(orderedTabs, disabledTabs, overflowTabs)
         }
         val tabsSummary = visibleTabs
             .map { stringResource(it.titleRes) }

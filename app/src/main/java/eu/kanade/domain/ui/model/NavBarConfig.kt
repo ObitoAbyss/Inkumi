@@ -14,6 +14,11 @@ enum class NavLabelPosition(val titleRes: StringResource) {
     BESIDE_ICON(KMR.strings.pref_navbar_label_position_beside),
 }
 
+enum class NavTabPlacement {
+    BAR,
+    MORE,
+}
+
 enum class NavLabelMode(val titleRes: StringResource) {
     ALWAYS(KMR.strings.pref_navbar_labels_always),
     SELECTED_ONLY(KMR.strings.pref_navbar_labels_selected),
