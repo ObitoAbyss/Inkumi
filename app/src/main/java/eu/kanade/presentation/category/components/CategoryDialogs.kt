@@ -5,7 +5,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -75,7 +74,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
@@ -844,7 +842,6 @@ private fun FloatingCategorySheet(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 tonalElevation = 3.dp,
                 shadowElevation = 12.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Box(
@@ -917,12 +914,6 @@ private fun SelectableCategoryCard(
         isMixed -> MaterialTheme.colorScheme.onTertiaryContainer
         else -> MaterialTheme.colorScheme.onSurface
     }
-    val border = when {
-        isIncluded -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
-        isMixed -> BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary)
-        !row.isTopLevel -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-        else -> BorderStroke(1.dp, Color.Transparent)
-    }
     val branchColor = MaterialTheme.colorScheme.outlineVariant
 
     Row(
@@ -963,7 +954,6 @@ private fun SelectableCategoryCard(
             shape = cardShape,
             color = containerColor,
             contentColor = contentColor,
-            border = border,
         ) {
             CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
                 Row(

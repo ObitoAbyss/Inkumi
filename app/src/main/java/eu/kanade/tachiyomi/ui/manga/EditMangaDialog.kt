@@ -5,7 +5,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -72,7 +71,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -383,13 +381,12 @@ fun EditMangaDialog(
                     .statusBarsPadding()
                     .navigationBarsPadding()
                     .imePadding()
-                    .padding(horizontal = 18.dp, vertical = 20.dp)
-                    .fillMaxHeight(0.78f)
-                    .heightIn(max = 620.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .fillMaxHeight(0.86f)
+                    .heightIn(max = 740.dp)
                     .graphicsLayer { translationY = offsetY.value },
                 shape = RoundedCornerShape(26.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 tonalElevation = 3.dp,
                 shadowElevation = 12.dp,
             ) {
@@ -625,14 +622,6 @@ fun EditMangaDialog(
                                         } else {
                                             MaterialTheme.colorScheme.onSurfaceVariant
                                         },
-                                        border = BorderStroke(
-                                            width = 1.dp,
-                                            color = if (selected) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                Color.Transparent
-                                            },
-                                        ),
                                         modifier = Modifier.height(28.dp),
                                     ) {
                                         Row(
@@ -967,11 +956,11 @@ private fun CompactTonalTextField(
 
         Surface(
             shape = shape,
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            border = BorderStroke(
-                width = 1.dp,
-                color = if (focused) MaterialTheme.colorScheme.primary else Color.Transparent,
-            ),
+            color = if (focused) {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            } else {
+                MaterialTheme.colorScheme.surfaceContainer
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (singleLine) Modifier.height(36.dp) else Modifier),
