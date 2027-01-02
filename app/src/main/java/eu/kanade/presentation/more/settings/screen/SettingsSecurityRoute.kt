@@ -40,6 +40,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.text.HtmlCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.navigation3.runtime.NavKey
 import dev.icerock.moko.resources.StringResource
@@ -51,6 +52,7 @@ import eu.kanade.tachiyomi.ui.category.biometric.BiometricTimesScreen
 import eu.kanade.tachiyomi.util.system.AuthenticatorUtil.authenticate
 import eu.kanade.tachiyomi.util.system.AuthenticatorUtil.isAuthenticationSupported
 import eu.kanade.tachiyomi.util.system.telemetryIncluded
+import exh.util.toAnnotatedString
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.serialization.Serializable
@@ -184,6 +186,55 @@ data object SettingsSecurityRoute : NavKey, SearchableRoute {
                         securityPreferences.cbzPassword().set("")
                     },
                 ),
+                run {
+                    var enableEncryptDatabase by rememberSaveable { mutableStateOf(false) }
+
+                    if (enableEncryptDatabase) {
+                        val dismiss = { enableEncryptDatabase = false }
+                        AlertDialog(
+                            onDismissRequest = dismiss,
+                            title = { Text(text = stringResource(SYMR.strings.encrypt_database)) },
+                            text = {
+                                Text(
+                                    text = remember {
+                                        HtmlCompat.fromHtml(
+                                            context.stringResource(SYMR.strings.encrypt_database_message),
+                                            HtmlCompat.FROM_HTML_MODE_COMPACT,
+                                        ).toAnnotatedString()
+                                    },
+                                )
+                            },
+                            dismissButton = {
+                                TextButton(onClick = dismiss) {
+                                    Text(text = stringResource(MR.strings.action_cancel))
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(
+                                    onClick = {
+                                        dismiss()
+                                        securityPreferences.encryptDatabase().set(true)
+                                    },
+                                ) {
+                                    Text(text = stringResource(MR.strings.action_ok))
+                                }
+                            },
+                        )
+                    }
+                    Preference.PreferenceItem.SwitchPreference(
+                        preference = securityPreferences.encryptDatabase(),
+                        title = stringResource(SYMR.strings.encrypt_database),
+                        subtitle = stringResource(SYMR.strings.encrypt_database_subtitle),
+                        onValueChanged = {
+                            if (it) {
+                                enableEncryptDatabase = true
+                                false
+                            } else {
+                                true
+                            }
+                        },
+                    )
+                },
                 run {
                     val backStack = LocalBackStack.current
                     val count by securityPreferences.authenticatorTimeRanges().collectAsState()

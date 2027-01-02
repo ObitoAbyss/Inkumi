@@ -1,5 +1,33 @@
 package eu.kanade.presentation.more.settings.screen
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.PlaylistAddCheck
+import androidx.compose.material.icons.automirrored.outlined.Sort
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.Autorenew
+import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.outlined.Bookmarks
+import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.CheckBox
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.Downloading
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.FolderSpecial
+import androidx.compose.material.icons.outlined.LibraryAdd
+import androidx.compose.material.icons.outlined.Merge
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SwipeLeft
+import androidx.compose.material.icons.outlined.SwipeRight
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.Title
+import androidx.compose.material.icons.outlined.Update
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.collectAsState
@@ -16,21 +44,25 @@ import androidx.navigation3.runtime.NavKey
 import eu.kanade.presentation.category.hierarchicalVisualName
 import eu.kanade.presentation.category.sortedByHierarchy
 import eu.kanade.presentation.more.settings.Preference
+import eu.kanade.presentation.more.settings.PreferenceDependency
 import eu.kanade.presentation.more.settings.widget.TriStateListDialog
+import eu.kanade.tachiyomi.data.coil.MangaCoverMetadata
 import eu.kanade.tachiyomi.data.library.LibraryUpdateJob
-import eu.kanade.tachiyomi.ui.category.CategoryScreen
-import eu.kanade.tachiyomi.ui.category.genre.SortTagScreen
+import eu.kanade.tachiyomi.util.system.toast
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableMap
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import mihon.app.di.globalAppGraph
 import mihon.core.navigation.CategoryRoute
 import mihon.core.navigation.SortTagRoute
 import mihon.core.navigation.util.LocalBackStack
-import tachiyomi.domain.category.interactor.GetCategories
-import tachiyomi.domain.category.interactor.ResetCategoryFlags
+import tachiyomi.core.common.i18n.stringResource
+import tachiyomi.core.common.util.lang.launchNonCancellable
+import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.domain.category.model.Category
 import tachiyomi.domain.library.model.GroupLibraryMode
 import tachiyomi.domain.library.model.SubcategoryUpdateScope
@@ -44,6 +76,7 @@ import tachiyomi.domain.library.service.LibraryPreferences.Companion.MANGA_NON_R
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.MANGA_OUTSIDE_RELEASE_PERIOD
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.MARK_DUPLICATE_CHAPTER_READ_EXISTING
 import tachiyomi.domain.library.service.LibraryPreferences.Companion.MARK_DUPLICATE_CHAPTER_READ_NEW
+import tachiyomi.domain.manga.model.asMangaCover
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
@@ -102,12 +135,14 @@ data object SettingsLibraryRoute : NavKey, SearchableRoute {
                         count = userCategoriesCount,
                         userCategoriesCount,
                     ),
+                    icon = Icons.Outlined.Edit,
                     onClick = { backStack.add(CategoryRoute) },
                 ),
                 Preference.PreferenceItem.ListPreference(
                     preference = libraryPreferences.defaultCategory(),
                     entries = ids.zip(labels).toMap().toImmutableMap(),
                     title = stringResource(MR.strings.default_category),
+                    icon = Icons.Outlined.Bookmark,
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = libraryPreferences.categorizedDisplaySettings(),
@@ -120,6 +155,7 @@ data object SettingsLibraryRoute : NavKey, SearchableRoute {
                         }
                         true
                     },
+                    icon = Icons.Outlined.Widgets,
                 ),
             ),
         )
@@ -177,6 +213,7 @@ data object SettingsLibraryRoute : NavKey, SearchableRoute {
                         168 to stringResource(MR.strings.update_weekly),
                     ),
                     title = stringResource(MR.strings.pref_library_update_interval),
+                    icon = Icons.Outlined.Schedule,
                     onValueChanged = {
                         LibraryUpdateJob.setupTask(context, it)
                         true
@@ -191,6 +228,7 @@ data object SettingsLibraryRoute : NavKey, SearchableRoute {
                     ),
                     title = stringResource(MR.strings.pref_library_update_restriction),
                     subtitle = stringResource(MR.strings.restrictions),
+                    icon = Icons.Outlined.CheckBox,
                     enabled = autoUpdateInterval > 0,
                     onValueChanged = {
                         // Post to event looper to allow the preference to be updated.
@@ -205,6 +243,7 @@ data object SettingsLibraryRoute : NavKey, SearchableRoute {
                         included = included,
                         excluded = excluded,
                     ),
+                    icon = Icons.Outlined.Category,
                     onClick = { showCategoriesDialog = true },
                 ),
                 // SY -->
@@ -217,12 +256,14 @@ data object SettingsLibraryRoute : NavKey, SearchableRoute {
                         GroupLibraryMode.ALL to stringResource(SYMR.strings.library_group_updates_all),
                     ),
                     title = stringResource(SYMR.strings.library_group_updates),
+                    icon = Icons.Outlined.Update,
                 ),
                 // SY <--
                 Preference.PreferenceItem.SwitchPreference(
                     preference = libraryPreferences.autoUpdateMetadata(),
                     title = stringResource(MR.strings.pref_library_update_refresh_metadata),
                     subtitle = stringResource(MR.strings.pref_library_update_refresh_metadata_summary),
+                    icon = Icons.Outlined.Autorenew,
                 ),
                 // KMK -->
                 Preference.PreferenceItem.ListPreference(
@@ -234,6 +275,7 @@ data object SettingsLibraryRoute : NavKey, SearchableRoute {
                             stringResource(KMR.strings.pref_subcategory_update_scope_subcategory_only),
                     ),
                     title = stringResource(KMR.strings.pref_subcategory_update_scope),
+                    icon = Icons.Outlined.CreateNewFolder,
                 ),
                 // KMK <--
                 Preference.PreferenceItem.MultiSelectListPreference(
@@ -245,15 +287,18 @@ data object SettingsLibraryRoute : NavKey, SearchableRoute {
                         MANGA_OUTSIDE_RELEASE_PERIOD to stringResource(MR.strings.pref_update_only_in_release_period),
                     ),
                     title = stringResource(MR.strings.pref_library_update_smart_update),
+                    icon = Icons.Outlined.AutoFixHigh,
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = libraryPreferences.newShowUpdatesCount(),
                     title = stringResource(MR.strings.pref_library_update_show_tab_badge),
+                    icon = Icons.Outlined.Bookmarks,
                 ),
                 // KMK -->
                 Preference.PreferenceItem.SwitchPreference(
                     preference = libraryPreferences.showUpdatingProgressBanner(),
                     title = stringResource(KMR.strings.pref_show_updating_progress_banner),
+                    icon = Icons.Outlined.Downloading,
                 ),
                 // KMK <--
             ),
@@ -264,6 +309,10 @@ data object SettingsLibraryRoute : NavKey, SearchableRoute {
     private fun getBehaviorGroup(
         libraryPreferences: LibraryPreferences,
     ): Preference.PreferenceGroup {
+        val context = LocalContext.current
+        val scope = rememberCoroutineScope()
+        val uiPreferences = remember { globalAppGraph.uiPreferences }
+
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.pref_behavior),
             preferenceItems = persistentListOf(
@@ -280,6 +329,7 @@ data object SettingsLibraryRoute : NavKey, SearchableRoute {
                             stringResource(MR.strings.action_download),
                     ),
                     title = stringResource(MR.strings.pref_chapter_swipe_start),
+                    icon = Icons.Outlined.SwipeLeft,
                 ),
                 Preference.PreferenceItem.ListPreference(
                     preference = libraryPreferences.swipeToEndAction(),
@@ -294,6 +344,7 @@ data object SettingsLibraryRoute : NavKey, SearchableRoute {
                             stringResource(MR.strings.action_download),
                     ),
                     title = stringResource(MR.strings.pref_chapter_swipe_end),
+                    icon = Icons.Outlined.SwipeRight,
                 ),
                 Preference.PreferenceItem.MultiSelectListPreference(
                     preference = libraryPreferences.markDuplicateReadChapterAsRead(),
@@ -304,39 +355,109 @@ data object SettingsLibraryRoute : NavKey, SearchableRoute {
                             stringResource(MR.strings.pref_mark_duplicate_read_chapter_read_new),
                     ),
                     title = stringResource(MR.strings.pref_mark_duplicate_read_chapter_read),
+                    icon = Icons.Outlined.ContentCopy,
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = libraryPreferences.hideMissingChapters(),
                     title = stringResource(MR.strings.pref_hide_missing_chapter_indicators),
+                    icon = Icons.Outlined.VisibilityOff,
                 ),
                 // KMK -->
                 Preference.PreferenceItem.SwitchPreference(
                     preference = libraryPreferences.showEmptyCategoriesSearch(),
                     title = stringResource(KMR.strings.pref_show_empty_categories_search),
+                    icon = Icons.Outlined.Search,
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = libraryPreferences.subcategoryFolderLayout(),
                     title = stringResource(KMR.strings.pref_subcategory_folder_layout),
                     subtitle = stringResource(KMR.strings.pref_subcategory_folder_layout_summary),
+                    icon = Icons.Outlined.FolderSpecial,
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = libraryPreferences.hideSubcategoryAllChip(),
                     title = stringResource(KMR.strings.pref_hide_subcategory_all_chip),
+                    icon = Icons.Outlined.FilterList,
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = libraryPreferences.fetchMetadataOnAdd(),
                     title = stringResource(KMR.strings.pref_fetch_manga_metadata_on_add),
                     subtitle = stringResource(KMR.strings.pref_fetch_manga_metadata_on_add_description),
+                    icon = Icons.Outlined.Sync,
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = libraryPreferences.fetchChaptersOnAdd(),
                     title = stringResource(KMR.strings.pref_fetch_manga_chapters_on_add),
                     subtitle = stringResource(KMR.strings.pref_fetch_manga_chapters_on_add_description),
+                    icon = Icons.Outlined.LibraryAdd,
                 ),
                 Preference.PreferenceItem.SwitchPreference(
                     preference = libraryPreferences.librarySearchAstEnabled(),
                     title = stringResource(KMR.strings.pref_library_search_ast),
                     subtitle = stringResource(KMR.strings.pref_library_search_ast_summary),
+                    icon = Icons.AutoMirrored.Outlined.PlaylistAddCheck,
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = uiPreferences.preloadLibraryColor(),
+                    title = stringResource(KMR.strings.preload_library_cover_color),
+                    subtitle = stringResource(KMR.strings.preload_library_cover_color_summary),
+                    icon = Icons.Outlined.Palette,
+                    onValueChanged = { enabled ->
+                        if (enabled) {
+                            scope.launchNonCancellable {
+                                withUIContext {
+                                    context.toast(KMR.strings.preload_library_cover_color_start)
+                                }
+                                val processed = withContext(Dispatchers.IO) {
+                                    val favorites = globalAppGraph.getFavorites.await()
+                                    val coverCache = globalAppGraph.coverCache
+                                    val onlyDominantColor = !uiPreferences.themeCoverBased().get()
+                                    var count = 0
+                                    for (manga in favorites) {
+                                        val file = coverCache.getCustomCoverFile(manga.id).takeIf { it.exists() }
+                                            ?: coverCache.getCoverFile(manga.thumbnailUrl)?.takeIf { it.exists() }
+                                        if (file != null) {
+                                            val extracted = MangaCoverMetadata.setRatioAndColors(
+                                                mangaCover = manga.asMangaCover(),
+                                                ogFile = file,
+                                                onlyDominantColor = onlyDominantColor,
+                                            )
+                                            if (extracted) {
+                                                count++
+                                            }
+                                        }
+                                    }
+                                    MangaCoverMetadata.savePrefsAndAwait()
+                                    count
+                                }
+                                withUIContext {
+                                    context.toast(
+                                        context.stringResource(KMR.strings.preload_library_cover_color_done, processed),
+                                    )
+                                }
+                            }
+                        }
+                        true
+                    },
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = libraryPreferences.updateMangaTitles(),
+                    title = stringResource(MR.strings.pref_update_library_manga_titles),
+                    subtitle = stringResource(MR.strings.pref_update_library_manga_titles_summary),
+                    icon = Icons.Outlined.Title,
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = libraryPreferences.smartScanlatorMerge(),
+                    title = stringResource(KMR.strings.pref_smart_scanlator_merge),
+                    subtitle = stringResource(KMR.strings.pref_smart_scanlator_merge_summary),
+                    icon = Icons.Outlined.Merge,
+                ),
+                Preference.PreferenceItem.SwitchPreference(
+                    preference = libraryPreferences.showSmartScanlatorInDetails(),
+                    title = stringResource(KMR.strings.pref_show_smart_scanlator_details),
+                    subtitle = stringResource(KMR.strings.pref_show_smart_scanlator_details_summary),
+                    dependsOn = PreferenceDependency(libraryPreferences.smartScanlatorMerge()),
+                    icon = Icons.Outlined.AutoAwesome,
                 ),
                 // KMK <--
             ),
@@ -353,6 +474,7 @@ data object SettingsLibraryRoute : NavKey, SearchableRoute {
                 Preference.PreferenceItem.TextPreference(
                     title = stringResource(SYMR.strings.pref_tag_sorting),
                     subtitle = pluralStringResource(SYMR.plurals.pref_tag_sorting_desc, tagCount.size, tagCount.size),
+                    icon = Icons.AutoMirrored.Outlined.Sort,
                     onClick = {
                         backStack.add(SortTagRoute)
                     },

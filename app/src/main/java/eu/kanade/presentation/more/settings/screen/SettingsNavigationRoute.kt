@@ -1,5 +1,13 @@
 package eu.kanade.presentation.more.settings.screen
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Label
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Reorder
+import androidx.compose.material.icons.outlined.Style
+import androidx.compose.material.icons.outlined.VerticalAlignCenter
+import androidx.compose.material.icons.outlined.ViewCarousel
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.collectAsState
@@ -60,6 +68,7 @@ data object SettingsNavigationRoute : NavKey, SearchableRoute {
                             .associateWith { stringResource(it.titleRes) }
                             .toImmutableMap(),
                         title = stringResource(KMR.strings.pref_navbar_style),
+                        icon = Icons.Outlined.Style,
                     ),
                     Preference.PreferenceItem.ListPreference(
                         preference = uiPreferences.navLabelPosition(),
@@ -67,6 +76,7 @@ data object SettingsNavigationRoute : NavKey, SearchableRoute {
                             .associateWith { stringResource(it.titleRes) }
                             .toImmutableMap(),
                         title = stringResource(KMR.strings.pref_navbar_label_position),
+                        icon = Icons.Outlined.ViewCarousel,
                     ),
                     Preference.PreferenceItem.ListPreference(
                         preference = uiPreferences.navBarLabelMode(),
@@ -74,6 +84,7 @@ data object SettingsNavigationRoute : NavKey, SearchableRoute {
                             .associateWith { stringResource(it.titleRes) }
                             .toImmutableMap(),
                         title = stringResource(KMR.strings.pref_navbar_labels),
+                        icon = Icons.AutoMirrored.Outlined.Label,
                         onValueChanged = { mode ->
                             uiPreferences.bottomBarLabels().set(mode == NavLabelMode.ALWAYS)
                             true
@@ -85,6 +96,7 @@ data object SettingsNavigationRoute : NavKey, SearchableRoute {
                         subtitle = stringResource(KMR.strings.pref_navbar_auto_hide_scroll_summary),
                         dependsOn = PreferenceDependency(uiPreferences.navBarStyle(), NavBarStyle.FLOATING),
                         grayOut = true,
+                        icon = Icons.Outlined.VisibilityOff,
                     ),
                     Preference.PreferenceItem.ListPreference(
                         preference = uiPreferences.navBarStartTab(),
@@ -96,10 +108,12 @@ data object SettingsNavigationRoute : NavKey, SearchableRoute {
                         subtitleProvider = { value, entries ->
                             entries[value] ?: stringResource(NavTabPolicy.resolveStartTab(value, visibleTabs).titleRes)
                         },
+                        icon = Icons.Outlined.Home,
                     ),
                     Preference.PreferenceItem.TextPreference(
                         title = stringResource(KMR.strings.pref_navbar_customize_tabs),
                         subtitle = tabsSummary,
+                        icon = Icons.Outlined.Reorder,
                         onClick = { backStack.add(SettingsNavbarTabsRoute) },
                     ),
                 ),
@@ -113,6 +127,7 @@ data object SettingsNavigationRoute : NavKey, SearchableRoute {
                             .associateWith { stringResource(it.titleRes) }
                             .toImmutableMap(),
                         title = stringResource(KMR.strings.pref_rail_button_alignment),
+                        icon = Icons.Outlined.VerticalAlignCenter,
                     ),
                 ),
             ),

@@ -1147,4 +1147,10 @@
   <string name="tracker_account_logout_message">Log out of %1$s? You can keep local tracking rows for later re-login, or delete them now.</string>
   <string name="tracker_account_logout_keep_rows">Keep rows</string>
   <string name="tracker_account_logout_delete_rows">Delete rows</string>
+  <string name="pref_category_eink">E-Ink</string>
+  <string name="pref_legacy_viewer_only">Legacy viewer only</string>
+  <string name="pref_legacy_viewer_only_value">%s (Legacy viewer only)</string>
+  <string name="pref_legacy_viewer_only_suffix">%1$s (Legacy viewer only)</string>
+  <string name="pref_category_suggestions_discovery">Suggestions &amp; Discovery</string>
+  <string name="pref_category_diagnostics">Diagnostics &amp; Logs</string>
 </resources>

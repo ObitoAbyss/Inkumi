@@ -2,29 +2,16 @@ package eu.kanade.presentation.more.settings.screen
 
 import android.webkit.WebStorage
 import android.webkit.WebView
-import android.widget.Toast
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.text.HtmlCompat
 import eu.kanade.domain.source.service.SourcePreferences.DataSaver
 import eu.kanade.presentation.more.settings.Preference
 import eu.kanade.presentation.more.settings.PreferenceDependency
 import eu.kanade.presentation.more.settings.framework.toItems
-import eu.kanade.tachiyomi.R
-import eu.kanade.tachiyomi.data.download.DownloadManager
 import eu.kanade.tachiyomi.network.NetworkPreferences
 import eu.kanade.tachiyomi.network.PREF_DOH_360
 import eu.kanade.tachiyomi.network.PREF_DOH_ADGUARD
@@ -37,8 +24,6 @@ import eu.kanade.tachiyomi.network.PREF_DOH_NJALLA
 import eu.kanade.tachiyomi.network.PREF_DOH_QUAD101
 import eu.kanade.tachiyomi.network.PREF_DOH_QUAD9
 import eu.kanade.tachiyomi.network.PREF_DOH_SHECAN
-import eu.kanade.tachiyomi.network.interceptor.FlareSolverr
-import eu.kanade.tachiyomi.util.storage.DiskUtil
 import eu.kanade.tachiyomi.util.system.isDebugBuildType
 import eu.kanade.tachiyomi.util.system.setDefaultSettings
 import eu.kanade.tachiyomi.util.system.toast
@@ -49,7 +34,6 @@ import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
 import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import logcat.LogPriority
@@ -57,15 +41,11 @@ import mihon.app.di.globalAppGraph
 import mihon.core.navigation.util.LocalBackStack
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import tachiyomi.core.common.i18n.pluralStringResource
 import tachiyomi.core.common.i18n.stringResource
-import tachiyomi.core.common.util.lang.launchNonCancellable
-import tachiyomi.core.common.util.lang.withUIContext
 import tachiyomi.core.common.util.system.logcat
 import tachiyomi.i18n.MR
 import tachiyomi.i18n.kmk.KMR
 import tachiyomi.i18n.sy.SYMR
-import tachiyomi.presentation.core.components.LabeledCheckbox
 import tachiyomi.presentation.core.i18n.stringResource
 import tachiyomi.presentation.core.util.collectAsState
 import java.io.File
@@ -227,136 +207,6 @@ internal suspend fun testFlareSolverrAndUpdateUserAgent(
 
 // SY -->
 @Composable
-fun CleanupDownloadsDialog(
-    onDismissRequest: () -> Unit,
-    onCleanupDownloads: (removeRead: Boolean, removeNonFavorite: Boolean) -> Unit,
-) {
-    val resources = LocalResources.current
-    val options = remember(resources) { resources.getStringArray(R.array.clean_up_downloads).toList() }
-    val selection = remember {
-        options.toMutableStateList()
-    }
-    AlertDialog(
-        onDismissRequest = onDismissRequest,
-        title = { Text(text = stringResource(SYMR.strings.clean_up_downloaded_chapters)) },
-        text = {
-            LazyColumn {
-                options.forEachIndexed { index, option ->
-                    item {
-                        LabeledCheckbox(
-                            label = option,
-                            checked = index == 0 || selection.contains(option),
-                            onCheckedChange = {
-                                when (it) {
-                                    true -> selection.add(option)
-                                    false -> selection.remove(option)
-                                }
-                            },
-                        )
-                    }
-                }
-            }
-        },
-        properties = DialogProperties(
-            usePlatformDefaultWidth = true,
-        ),
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    val removeRead = options[1] in selection
-                    val removeNonFavorite = options[2] in selection
-                    onCleanupDownloads(removeRead, removeNonFavorite)
-                },
-            ) {
-                Text(text = stringResource(MR.strings.action_ok))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismissRequest) {
-                Text(text = stringResource(MR.strings.action_cancel))
-            }
-        },
-    )
-}
-
-@Composable
-internal fun getDownloaderGroup(): Preference.PreferenceGroup {
-    val scope = rememberCoroutineScope()
-    val context = LocalContext.current
-    var dialogOpen by remember { mutableStateOf(false) }
-    if (dialogOpen) {
-        CleanupDownloadsDialog(
-            onDismissRequest = { dialogOpen = false },
-            onCleanupDownloads = { removeRead, removeNonFavorite ->
-                dialogOpen = false
-                if (job?.isActive == true) return@CleanupDownloadsDialog
-                context.toast(SYMR.strings.starting_cleanup)
-                job = scope.launchNonCancellable {
-                    val mangaList = globalAppGraph.getAllManga.await()
-                    val downloadManager: DownloadManager = globalAppGraph.downloadManager
-                    var foldersCleared = 0
-                    globalAppGraph.sourceManager.getOnlineSources().forEach { source ->
-                        val mangaFolders = downloadManager.getMangaFolders(source)
-                        val sourceManga = mangaList
-                            .asSequence()
-                            .filter { it.source == source.id }
-                            .map { it to DiskUtil.buildValidFilename(it.ogTitle) }
-                            .toList()
-
-                        mangaFolders.forEach mangaFolder@{ mangaFolder ->
-                            val manga =
-                                sourceManga.find { (_, folderName) ->
-                                    folderName == mangaFolder.name
-                                }?.first
-                            if (manga == null) {
-                                // download is orphaned delete it
-                                foldersCleared += 1 + (
-                                    mangaFolder.listFiles()
-                                        .orEmpty().size
-                                    )
-                                mangaFolder.delete()
-                            } else {
-                                val chapterList = globalAppGraph.getChaptersByMangaId.await(manga.id)
-                                foldersCleared += downloadManager.cleanupChapters(
-                                    chapterList,
-                                    manga,
-                                    source,
-                                    removeRead,
-                                    removeNonFavorite,
-                                )
-                            }
-                        }
-                    }
-                    withUIContext {
-                        val cleanupString =
-                            if (foldersCleared == 0) {
-                                context.stringResource(SYMR.strings.no_folders_to_cleanup)
-                            } else {
-                                context.pluralStringResource(
-                                    SYMR.plurals.cleanup_done,
-                                    foldersCleared,
-                                    foldersCleared,
-                                )
-                            }
-                        context.toast(cleanupString, Toast.LENGTH_LONG)
-                    }
-                }
-            },
-        )
-    }
-    return Preference.PreferenceGroup(
-        title = stringResource(MR.strings.download_notifier_downloader_title),
-        preferenceItems = persistentListOf(
-            Preference.PreferenceItem.TextPreference(
-                title = stringResource(SYMR.strings.clean_up_downloaded_chapters),
-                subtitle = stringResource(SYMR.strings.delete_unused_chapters),
-                onClick = { dialogOpen = true },
-            ),
-        ),
-    )
-}
-
-@Composable
 internal fun getDataSaverGroup(): Preference.PreferenceGroup {
     val sourcePreferences = remember { globalAppGraph.sourcePreferences }
     return Preference.PreferenceGroup(
@@ -464,7 +314,6 @@ internal fun getDeveloperToolsGroup(): Preference.PreferenceGroup {
     val backStack = LocalBackStack.current
     val sourcePreferences = remember { globalAppGraph.sourcePreferences }
     val exhPreferences = remember { globalAppGraph.exhPreferences }
-    val securityPreferences = remember { globalAppGraph.securityPreferences }
     // KMK -->
     val delegateSourcePreferences = remember { globalAppGraph.delegateSourcePreferences }
     // KMK <--
@@ -528,55 +377,6 @@ internal fun getDeveloperToolsGroup(): Preference.PreferenceGroup {
                 title = stringResource(SYMR.strings.log_level),
                 subtitle = stringResource(SYMR.strings.log_level_summary),
             ),
-            run {
-                var enableEncryptDatabase by rememberSaveable { mutableStateOf(false) }
-
-                if (enableEncryptDatabase) {
-                    val dismiss = { enableEncryptDatabase = false }
-                    AlertDialog(
-                        onDismissRequest = dismiss,
-                        title = { Text(text = stringResource(SYMR.strings.encrypt_database)) },
-                        text = {
-                            Text(
-                                text = remember {
-                                    HtmlCompat.fromHtml(
-                                        context.stringResource(SYMR.strings.encrypt_database_message),
-                                        HtmlCompat.FROM_HTML_MODE_COMPACT,
-                                    ).toAnnotatedString()
-                                },
-                            )
-                        },
-                        dismissButton = {
-                            TextButton(onClick = dismiss) {
-                                Text(text = stringResource(MR.strings.action_cancel))
-                            }
-                        },
-                        confirmButton = {
-                            TextButton(
-                                onClick = {
-                                    dismiss()
-                                    securityPreferences.encryptDatabase().set(true)
-                                },
-                            ) {
-                                Text(text = stringResource(MR.strings.action_ok))
-                            }
-                        },
-                    )
-                }
-                Preference.PreferenceItem.SwitchPreference(
-                    preference = securityPreferences.encryptDatabase(),
-                    title = stringResource(SYMR.strings.encrypt_database),
-                    subtitle = stringResource(SYMR.strings.encrypt_database_subtitle),
-                    onValueChanged = {
-                        if (it) {
-                            enableEncryptDatabase = true
-                            false
-                        } else {
-                            true
-                        }
-                    },
-                )
-            },
             Preference.PreferenceItem.TextPreference(
                 title = stringResource(SYMR.strings.open_debug_menu),
                 subtitle = remember {
@@ -590,6 +390,4 @@ internal fun getDeveloperToolsGroup(): Preference.PreferenceGroup {
         ),
     )
 }
-
-private var job: Job? = null
 // SY <--

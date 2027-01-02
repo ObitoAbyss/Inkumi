@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.navigation3.runtime.NavKey
 import com.hippo.unifile.UniFile
+import eu.kanade.domain.ui.model.RemovedCoverRetention
 import eu.kanade.presentation.category.hierarchicalVisualName
 import eu.kanade.presentation.category.sortedByHierarchy
 import eu.kanade.presentation.more.settings.Preference
@@ -67,12 +68,14 @@ import eu.kanade.tachiyomi.util.system.toast
 import exh.log.xLogE
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import logcat.LogPriority
 import mihon.app.di.globalAppGraph
+import mihon.core.navigation.ClearDatabaseRoute
 import mihon.core.navigation.CreateBackupRoute
 import mihon.core.navigation.DownloadedContentRoute
 import mihon.core.navigation.ImportSessionsRoute
@@ -438,6 +441,9 @@ data object SettingsDataRoute : NavKey, SearchableRoute {
         var pagePreviewReadableSizeSema by remember { mutableIntStateOf(0) }
         val pagePreviewReadableSize = remember(pagePreviewReadableSizeSema) { pagePreviewCache.readableSize }
         // SY <--
+        // KMK -->
+        val uiPreferences = remember { globalAppGraph.uiPreferences }
+        // KMK <--
 
         return Preference.PreferenceGroup(
             title = stringResource(MR.strings.pref_storage_usage),
@@ -528,6 +534,39 @@ data object SettingsDataRoute : NavKey, SearchableRoute {
                     onClick = { bulkDeleteScope = BulkDeleteScope.All },
                 ),
                 // KMK <--
+                // KMK --> Retention is a window, not a size, so it reads better as a list of periods
+                // than as a raw day count the user has to interpret.
+                Preference.PreferenceItem.ListPreference(
+                    preference = uiPreferences.removedCoverRetention(),
+                    title = stringResource(KMR.strings.pref_removed_cover_retention),
+                    subtitle = stringResource(KMR.strings.pref_removed_cover_retention_summary),
+                    entries = RemovedCoverRetention.entries.associateWith { retention ->
+                        stringResource(
+                            when (retention) {
+                                RemovedCoverRetention.IMMEDIATE -> KMR.strings.pref_removed_cover_retention_immediate
+                                RemovedCoverRetention.ONE_DAY -> KMR.strings.pref_removed_cover_retention_1_day
+                                RemovedCoverRetention.THREE_DAYS -> KMR.strings.pref_removed_cover_retention_3_days
+                                RemovedCoverRetention.SEVEN_DAYS -> KMR.strings.pref_removed_cover_retention_7_days
+                                RemovedCoverRetention.THIRTY_DAYS -> KMR.strings.pref_removed_cover_retention_30_days
+                            },
+                        )
+                    }
+                        .toImmutableMap(),
+                ),
+                // KMK <--
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(MR.strings.pref_invalidate_download_cache),
+                    subtitle = stringResource(MR.strings.pref_invalidate_download_cache_summary),
+                    onClick = {
+                        globalAppGraph.downloadCache.invalidateCache()
+                        context.toast(MR.strings.download_cache_invalidated)
+                    },
+                ),
+                Preference.PreferenceItem.TextPreference(
+                    title = stringResource(MR.strings.pref_clear_database),
+                    subtitle = stringResource(MR.strings.pref_clear_database_summary),
+                    onClick = { backStack.add(ClearDatabaseRoute) },
+                ),
             ),
         )
     }

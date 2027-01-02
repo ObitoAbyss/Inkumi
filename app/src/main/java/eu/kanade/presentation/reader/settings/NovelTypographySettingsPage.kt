@@ -260,6 +260,14 @@ internal fun NovelTypographyPage(
         pref = novelPrefs.coverFirst,
     )
 
+    val smoothText by novelPrefs.smoothText.collectAsState()
+    ToggleRow(
+        label = stringResource(KMR.strings.pref_novel_smooth_text),
+        support = stringResource(KMR.strings.pref_novel_smooth_text_summary),
+        checked = smoothText,
+        onChange = { novelPrefs.smoothText.set(it) },
+    )
+
     // ---------------------------------------------------------------- shape
 
     PrefSliderItem(
