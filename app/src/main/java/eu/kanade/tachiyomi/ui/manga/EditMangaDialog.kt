@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -50,16 +51,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
-import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -75,6 +71,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -85,6 +84,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
@@ -354,7 +354,6 @@ fun EditMangaDialog(
             offsetY.snapTo((offsetY.value + delta).coerceAtLeast(0f))
         }
     }
-    val fieldShape = RoundedCornerShape(14.dp)
 
     Dialog(
         onDismissRequest = onDismissRequest,
@@ -386,9 +385,9 @@ fun EditMangaDialog(
                     .imePadding()
                     .padding(horizontal = 18.dp, vertical = 20.dp)
                     .fillMaxHeight(0.78f)
-                    .heightIn(max = 640.dp)
+                    .heightIn(max = 620.dp)
                     .graphicsLayer { translationY = offsetY.value },
-                shape = RoundedCornerShape(28.dp),
+                shape = RoundedCornerShape(26.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 tonalElevation = 3.dp,
@@ -399,7 +398,7 @@ fun EditMangaDialog(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(24.dp)
+                            .height(20.dp)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
@@ -433,7 +432,7 @@ fun EditMangaDialog(
                         contentAlignment = Alignment.Center,
                     ) {
                         Surface(
-                            modifier = Modifier.size(width = 36.dp, height = 4.dp),
+                            modifier = Modifier.size(width = 34.dp, height = 3.5.dp),
                             shape = RoundedCornerShape(percent = 50),
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f),
                         ) {}
@@ -443,20 +442,20 @@ fun EditMangaDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 20.dp, end = 15.dp, top = 4.dp, bottom = 12.dp),
+                            .padding(start = 18.dp, end = 12.dp, top = 2.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         val previewModel: Any = thumbnailUrl.trim().takeIf { it.isNotBlank() } ?: manga
                         val coverModifier = if (usePanoramaCover) {
                             Modifier
-                                .size(width = 72.dp, height = 44.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .size(width = 64.dp, height = 40.dp)
+                                .clip(RoundedCornerShape(8.dp))
                                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         } else {
                             Modifier
-                                .size(width = 40.dp, height = 54.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .size(width = 34.dp, height = 46.dp)
+                                .clip(RoundedCornerShape(8.dp))
                                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         }
                         AsyncImage(
@@ -468,11 +467,11 @@ fun EditMangaDialog(
 
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(1.dp),
                         ) {
                             Text(
                                 text = stringResource(SYMR.strings.action_edit_info),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -483,7 +482,7 @@ fun EditMangaDialog(
                                 } else {
                                     stringResource(KMR.strings.edit_manga_customized_count, customizedCount)
                                 },
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = if (customizedCount == 0) {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 } else {
@@ -498,18 +497,18 @@ fun EditMangaDialog(
                             FilledTonalButton(
                                 onClick = ::onAutofillClick,
                                 shape = RoundedCornerShape(percent = 50),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                                modifier = Modifier.height(34.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                modifier = Modifier.height(28.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.AutoAwesome,
                                     contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
+                                    modifier = Modifier.size(14.dp),
                                 )
-                                Spacer(modifier = Modifier.width(5.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
                                 Text(
                                     text = stringResource(KMR.strings.edit_manga_autofill),
-                                    style = MaterialTheme.typography.labelLarge,
+                                    style = MaterialTheme.typography.labelMedium,
                                     maxLines = 1,
                                 )
                             }
@@ -517,11 +516,12 @@ fun EditMangaDialog(
                             Box {
                                 IconButton(
                                     onClick = { menuExpanded = true },
-                                    modifier = Modifier.size(34.dp),
+                                    modifier = Modifier.size(28.dp),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.MoreVert,
                                         contentDescription = stringResource(MR.strings.action_menu_overflow_description),
+                                        modifier = Modifier.size(18.dp),
                                     )
                                 }
                                 DropdownMenu(
@@ -557,299 +557,195 @@ fun EditMangaDialog(
                             .fillMaxWidth()
                             .weight(1f)
                             .verticalScroll(rememberScrollState())
-                            .padding(vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                            .padding(vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(9.dp),
                     ) {
-                        OutlinedTextField(
+                        CompactTonalTextField(
                             value = title,
                             onValueChange = { title = it },
-                            label = { Text(stringResource(MR.strings.title)) },
-                            placeholder = {
-                                Text(
-                                    text = titlePlaceholder,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
+                            label = stringResource(MR.strings.title),
+                            placeholder = titlePlaceholder,
                             singleLine = true,
-                            shape = fieldShape,
-                            trailingIcon = if (title.isNotEmpty()) {
-                                {
-                                    IconButton(onClick = { title = "" }) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.RestartAlt,
-                                            contentDescription = stringResource(KMR.strings.edit_manga_revert_field),
-                                        )
-                                    }
-                                }
-                            } else {
-                                null
-                            },
+                            onRevert = if (title.isNotEmpty()) ({ title = "" }) else null,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 20.dp),
+                                .padding(horizontal = 18.dp),
                         )
 
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 20.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                .padding(horizontal = 18.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            OutlinedTextField(
+                            CompactTonalTextField(
                                 value = author,
                                 onValueChange = { author = it },
-                                label = { Text(stringResource(MR.strings.author)) },
-                                placeholder = {
-                                    Text(
-                                        text = authorPlaceholder,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
+                                label = stringResource(MR.strings.author),
+                                placeholder = authorPlaceholder,
                                 singleLine = true,
-                                shape = fieldShape,
-                                trailingIcon = if (author.isNotEmpty()) {
-                                    {
-                                        IconButton(onClick = { author = "" }) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.RestartAlt,
-                                                contentDescription = stringResource(KMR.strings.edit_manga_revert_field),
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    null
-                                },
+                                onRevert = if (author.isNotEmpty()) ({ author = "" }) else null,
                                 modifier = Modifier.weight(1f),
                             )
-                            OutlinedTextField(
+                            CompactTonalTextField(
                                 value = artist,
                                 onValueChange = { artist = it },
-                                label = { Text(stringResource(MR.strings.artist)) },
-                                placeholder = {
-                                    Text(
-                                        text = artistPlaceholder,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
+                                label = stringResource(MR.strings.artist),
+                                placeholder = artistPlaceholder,
                                 singleLine = true,
-                                shape = fieldShape,
-                                trailingIcon = if (artist.isNotEmpty()) {
-                                    {
-                                        IconButton(onClick = { artist = "" }) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.RestartAlt,
-                                                contentDescription = stringResource(KMR.strings.edit_manga_revert_field),
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    null
-                                },
+                                onRevert = if (artist.isNotEmpty()) ({ artist = "" }) else null,
                                 modifier = Modifier.weight(1f),
                             )
                         }
 
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(
                                 text = stringResource(MR.strings.status),
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 20.dp),
+                                modifier = Modifier.padding(horizontal = 18.dp),
                             )
                             LazyRow(
                                 modifier = Modifier.fillMaxWidth(),
-                                contentPadding = PaddingValues(horizontal = 20.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                contentPadding = PaddingValues(horizontal = 18.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 itemsIndexed(statusLabels) { index, labelRes ->
                                     val selected = statusIndex == index
-                                    FilterChip(
-                                        selected = selected,
+                                    Surface(
                                         onClick = { statusIndex = index },
-                                        label = { Text(stringResource(labelRes)) },
-                                        leadingIcon = if (selected) {
-                                            {
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.secondaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainer
+                                        },
+                                        contentColor = if (selected) {
+                                            MaterialTheme.colorScheme.onSecondaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        border = BorderStroke(
+                                            width = 1.dp,
+                                            color = if (selected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                Color.Transparent
+                                            },
+                                        ),
+                                        modifier = Modifier.height(28.dp),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            if (selected) {
                                                 Icon(
                                                     imageVector = Icons.Outlined.Check,
                                                     contentDescription = null,
-                                                    modifier = Modifier.size(FilterChipDefaults.IconSize),
+                                                    modifier = Modifier.size(13.dp),
                                                 )
                                             }
-                                        } else {
-                                            null
-                                        },
-                                    )
+                                            Text(
+                                                text = stringResource(labelRes),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
 
+                        CompactTonalTextField(
+                            value = description,
+                            onValueChange = { description = it },
+                            label = stringResource(KMR.strings.edit_manga_description),
+                            placeholder = descriptionPlaceholder,
+                            singleLine = false,
+                            minLines = 2,
+                            maxLines = 4,
+                            onResetInCaption = if (description.isNotEmpty()) ({ description = "" }) else null,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp),
+                        )
+
+                        // Inline Tags Section (no nested card container)
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 20.dp),
+                                .padding(horizontal = 18.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    text = stringResource(KMR.strings.edit_manga_description),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                if (description.isNotEmpty()) {
+                            CompactTonalTextField(
+                                value = tagInput,
+                                onValueChange = { tagInput = it },
+                                label = stringResource(KMR.strings.edit_manga_tags_count, tags.size),
+                                placeholder = stringResource(SYMR.strings.multi_tags_comma_separated),
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardActions = KeyboardActions(onDone = { appendTagsFromInput() }),
+                                onResetInCaption = if (tagsDiffer) (::resetTagsToOriginal) else null,
+                                trailingContent = {
                                     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-                                        TextButton(
-                                            onClick = { description = "" },
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                            modifier = Modifier.height(28.dp),
+                                        FilledTonalButton(
+                                            onClick = ::appendTagsFromInput,
+                                            enabled = tagInput.isNotBlank(),
+                                            shape = RoundedCornerShape(8.dp),
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                            modifier = Modifier.height(26.dp),
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Outlined.RestartAlt,
+                                                imageVector = Icons.Outlined.Add,
                                                 contentDescription = null,
-                                                modifier = Modifier.size(14.dp),
+                                                modifier = Modifier.size(13.dp),
                                             )
-                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Spacer(modifier = Modifier.width(3.dp))
                                             Text(
-                                                text = stringResource(MR.strings.action_reset),
-                                                style = MaterialTheme.typography.labelMedium,
+                                                text = stringResource(MR.strings.action_add),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                maxLines = 1,
                                             )
                                         }
                                     }
-                                }
-                            }
-                            OutlinedTextField(
-                                value = description,
-                                onValueChange = { description = it },
-                                placeholder = {
-                                    Text(
-                                        text = descriptionPlaceholder,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
                                 },
-                                minLines = 3,
-                                maxLines = 6,
-                                shape = fieldShape,
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                        }
 
-                        // Tags Card
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp),
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Row(
+                            if (tags.isNotEmpty()) {
+                                FlowRow(
                                     modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp),
                                 ) {
-                                    Text(
-                                        text = stringResource(KMR.strings.edit_manga_tags_count, tags.size),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                    if (tagsDiffer) {
-                                        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-                                            TextButton(
-                                                onClick = ::resetTagsToOriginal,
-                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                                modifier = Modifier.height(28.dp),
+                                    tags.forEach { tag ->
+                                        Surface(
+                                            onClick = { tags = tags - tag },
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            contentColor = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.height(26.dp),
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(start = 9.dp, end = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                                             ) {
                                                 Text(
-                                                    text = stringResource(MR.strings.action_reset),
-                                                    style = MaterialTheme.typography.labelMedium,
+                                                    text = tag,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Close,
+                                                    contentDescription = stringResource(MR.strings.action_delete),
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(13.dp),
                                                 )
                                             }
-                                        }
-                                    }
-                                }
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    OutlinedTextField(
-                                        value = tagInput,
-                                        onValueChange = { tagInput = it },
-                                        placeholder = {
-                                            Text(
-                                                text = stringResource(SYMR.strings.multi_tags_comma_separated),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        },
-                                        singleLine = true,
-                                        shape = fieldShape,
-                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                        keyboardActions = KeyboardActions(onDone = { appendTagsFromInput() }),
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    FilledTonalButton(
-                                        onClick = ::appendTagsFromInput,
-                                        enabled = tagInput.isNotBlank(),
-                                        shape = fieldShape,
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                                        modifier = Modifier.height(56.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Add,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = stringResource(MR.strings.action_add),
-                                            style = MaterialTheme.typography.labelLarge,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                }
-
-                                if (tags.isNotEmpty()) {
-                                    FlowRow(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        tags.forEach { tag ->
-                                            InputChip(
-                                                selected = false,
-                                                onClick = { tags = tags - tag },
-                                                label = {
-                                                    Text(
-                                                        text = tag,
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                    )
-                                                },
-                                                shape = RoundedCornerShape(9.dp),
-                                                trailingIcon = {
-                                                    Icon(
-                                                        imageVector = Icons.Outlined.Close,
-                                                        contentDescription = stringResource(MR.strings.action_delete),
-                                                        modifier = Modifier.size(InputChipDefaults.IconSize),
-                                                    )
-                                                },
-                                            )
                                         }
                                     }
                                 }
@@ -859,34 +755,16 @@ fun EditMangaDialog(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 20.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                .padding(horizontal = 18.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            OutlinedTextField(
+                            CompactTonalTextField(
                                 value = thumbnailUrl,
                                 onValueChange = { thumbnailUrl = it },
-                                label = { Text(stringResource(SYMR.strings.thumbnail_url)) },
-                                placeholder = {
-                                    Text(
-                                        text = thumbnailPlaceholder,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
+                                label = stringResource(SYMR.strings.thumbnail_url),
+                                placeholder = thumbnailPlaceholder,
                                 singleLine = true,
-                                shape = fieldShape,
-                                trailingIcon = if (thumbnailUrl.isNotEmpty()) {
-                                    {
-                                        IconButton(onClick = { thumbnailUrl = "" }) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.RestartAlt,
-                                                contentDescription = stringResource(KMR.strings.edit_manga_revert_field),
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    null
-                                },
+                                onResetInCaption = if (thumbnailUrl.isNotEmpty()) ({ thumbnailUrl = "" }) else null,
                                 modifier = Modifier.fillMaxWidth(),
                             )
 
@@ -900,7 +778,7 @@ fun EditMangaDialog(
                             CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     FilledTonalButton(
                                         onClick = {
@@ -912,20 +790,20 @@ fun EditMangaDialog(
                                         },
                                         enabled = !currentCoverUrl.isNullOrBlank(),
                                         shape = RoundedCornerShape(percent = 50),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(36.dp),
+                                            .height(30.dp),
                                     ) {
                                         Icon(
                                             imageVector = Icons.Outlined.ContentCopy,
                                             contentDescription = null,
-                                            modifier = Modifier.size(14.dp),
+                                            modifier = Modifier.size(13.dp),
                                         )
-                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
                                         Text(
                                             text = copyCurrentLabel,
-                                            style = MaterialTheme.typography.labelMedium,
+                                            style = MaterialTheme.typography.labelSmall,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -940,20 +818,20 @@ fun EditMangaDialog(
                                         },
                                         enabled = !originalCoverUrl.isNullOrBlank(),
                                         shape = RoundedCornerShape(percent = 50),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(36.dp),
+                                            .height(30.dp),
                                     ) {
                                         Icon(
                                             imageVector = Icons.Outlined.ContentCopy,
                                             contentDescription = null,
-                                            modifier = Modifier.size(14.dp),
+                                            modifier = Modifier.size(13.dp),
                                         )
-                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
                                         Text(
                                             text = copyOriginalLabel,
-                                            style = MaterialTheme.typography.labelMedium,
+                                            style = MaterialTheme.typography.labelSmall,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -965,34 +843,47 @@ fun EditMangaDialog(
 
                     // Sticky Bottom Footer
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 8.dp, end = 20.dp, top = 10.dp, bottom = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        TextButton(
-                            onClick = onDismissRequest,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text(stringResource(MR.strings.action_cancel))
-                        }
-                        Button(
-                            onClick = {
-                                onPositiveClick(
-                                    title.ifBlank { null },
-                                    author.ifBlank { null },
-                                    artist.ifBlank { null },
-                                    thumbnailUrl.ifBlank { null },
-                                    description.ifBlank { null },
-                                    tags.mapNotNull { it.trimOrNull() },
-                                    statusSMangaFromIndex(statusIndex),
+                            TextButton(
+                                onClick = onDismissRequest,
+                                shape = RoundedCornerShape(percent = 50),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                                modifier = Modifier.height(36.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(MR.strings.action_cancel),
+                                    style = MaterialTheme.typography.labelLarge,
                                 )
-                                onDismissRequest()
-                            },
-                        ) {
-                            Text(stringResource(MR.strings.action_save))
+                            }
+                            Button(
+                                onClick = {
+                                    onPositiveClick(
+                                        title.ifBlank { null },
+                                        author.ifBlank { null },
+                                        artist.ifBlank { null },
+                                        thumbnailUrl.ifBlank { null },
+                                        description.ifBlank { null },
+                                        tags.mapNotNull { it.trimOrNull() },
+                                        statusSMangaFromIndex(statusIndex),
+                                    )
+                                    onDismissRequest()
+                                },
+                                shape = RoundedCornerShape(percent = 50),
+                                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 0.dp),
+                                modifier = Modifier.height(36.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(MR.strings.action_save),
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
                         }
                     }
                 }
@@ -1010,6 +901,148 @@ fun EditMangaDialog(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun CompactTonalTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    maxLines: Int = if (singleLine) 1 else 4,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    onRevert: (() -> Unit)? = null,
+    onResetInCaption: (() -> Unit)? = null,
+    trailingContent: (@Composable () -> Unit)? = null,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(11.dp)
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                color = if (focused) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (onResetInCaption != null) {
+                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                    TextButton(
+                        onClick = onResetInCaption,
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                        modifier = Modifier.height(20.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.RestartAlt,
+                            contentDescription = null,
+                            modifier = Modifier.size(12.dp),
+                        )
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text(
+                            text = stringResource(MR.strings.action_reset),
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                }
+            }
+        }
+
+        Surface(
+            shape = shape,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (focused) MaterialTheme.colorScheme.primary else Color.Transparent,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (singleLine) Modifier.height(36.dp) else Modifier),
+        ) {
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = singleLine,
+                minLines = minLines,
+                maxLines = maxLines,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                    color = MaterialTheme.colorScheme.onSurface,
+                ),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                keyboardOptions = keyboardOptions,
+                keyboardActions = keyboardActions,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (singleLine) Modifier.fillMaxHeight() else Modifier)
+                    .onFocusChanged { focused = it.isFocused },
+                decorationBox = { innerTextField ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                start = 10.dp,
+                                end = when {
+                                    trailingContent != null -> 5.dp
+                                    onRevert != null -> 6.dp
+                                    else -> 10.dp
+                                },
+                                top = if (singleLine) 0.dp else 8.dp,
+                                bottom = if (singleLine) 0.dp else 8.dp,
+                            ),
+                        verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (value.isEmpty()) {
+                                Text(
+                                    text = placeholder,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                    maxLines = if (singleLine) 1 else 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            innerTextField()
+                        }
+                        if (onRevert != null) {
+                            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                                IconButton(
+                                    onClick = onRevert,
+                                    modifier = Modifier.size(24.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.RestartAlt,
+                                        contentDescription = stringResource(KMR.strings.edit_manga_revert_field),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                        }
+                        if (trailingContent != null) {
+                            trailingContent()
+                        }
+                    }
+                },
+            )
+        }
     }
 }
 
